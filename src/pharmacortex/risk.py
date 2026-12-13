@@ -31,7 +31,8 @@ class Snapshot:
         self.params = {**DEFAULT_PARAMS, **(self.params or {})}
         d = self.ds
         self._demand = d.demand[d.demand.date <= self.as_of]
-        self._inv = d.inventory[d.inventory.date == self.as_of]
+        self._inv_hist = d.inventory[d.inventory.date <= self.as_of]
+        self._inv = self._inv_hist[self._inv_hist.date == self.as_of]
         self._series = {k: g.set_index("date").demanded for k, g in self._demand.groupby(["location_id", "med_id"])}
         lots = d.lots[d.lots.date <= self.as_of]
         self._lot_date = lots.date.max()

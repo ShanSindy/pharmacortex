@@ -63,6 +63,7 @@ def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS, slow_movers: 
     if slow_movers:
         catalog = pd.concat([catalog, _slow_movers(seed, n_meds, slow_movers)], ignore_index=True)
     true_means: dict = {}
+    policy: dict = {}
     locations = pd.DataFrame({"location_id": ["LOC-A", "LOC-B", "LOC-C"], "name": ["Synthetic Central", "Synthetic Eastside", "Synthetic Rural"],
                               "scale": [1.0, 0.7, 0.35]})
     suppliers = pd.DataFrame({"supplier_id": [f"SUP-{i}" for i in range(1, 5)], "lead_mean": [2.0, 3.0, 4.5, 6.0], "lead_sd": [0.5, 1.0, 1.5, 2.5]})
@@ -98,6 +99,7 @@ def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS, slow_movers: 
                     demanded[d] = 0; label[d] = "outage"
             # inventory simulation (s, S) with FEFO lots
             lead_m = sup.lead_mean; s_lvl = mean[:30].mean() * (lead_m + 4 + 2 * sup.lead_sd) ; S_lvl = s_lvl + mean[:30].mean() * 12
+            policy[(loc.location_id, m.med_id)] = (float(s_lvl), float(S_lvl))
             lots: deque = deque([[int(S_lvl), dates[0] + pd.Timedelta(days=int(m.shelf_life_days * rng.uniform(0.35, 0.9)))]])
             pending: list = []  # (arrival_date, qty, po_id)
             for t, day in enumerate(dates):
@@ -140,7 +142,7 @@ def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS, slow_movers: 
     return Dataset(catalog, locations, suppliers, cols(demand_rows, ["date", "location_id", "med_id", "demanded", "dispensed"]),
                    cols(inv_rows, ["date", "location_id", "med_id", "on_hand"]), cols(lot_rows, ["date", "location_id", "med_id", "qty", "expiry"]),
                    pd.DataFrame(po_rows), cols(so_rows, ["date", "location_id", "med_id", "shortfall"]), cols(waste_rows, ["date", "location_id", "med_id", "qty"]),
-                   {"anomalies": pd.DataFrame(anomalies), "disruptions": disruptions, "seed": seed, "demand_mean": true_means})
+                   {"anomalies": pd.DataFrame(anomalies), "disruptions": disruptions, "seed": seed, "demand_mean": true_means, "policy": policy})
 
 
 def split_dates(days: int = DAYS, train: float = 0.70, val: float = 0.15):

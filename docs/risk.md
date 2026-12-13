@@ -1,0 +1,31 @@
+# Stockout risk: investigation and improved detector (synthetic data)
+
+Outcome: any recorded stockout day within 7 days of the snapshot. 3 seeds x 36 items x 3 locations, weekly snapshots; thresholds selected on VALIDATION (F2, recall-weighted because a missed stockout costs more than a false alert), test reported once. Base rate: 10.3% validation, 3.9% test (the test window has far fewer stockouts, so precision falls for every method). Raw: `docs/results/stockout_benchmark.json` (current), `stockout_benchmark_v1_no_reorder.json` (first probabilistic attempt, kept).
+
+## Why the original detector was weak
+The cover rule compares days of cover with the next replenishment wait. It (1) ignores that the reorder policy keeps placing orders inside the horizon, (2) treats a late purchase order as if the schedule still held, (3) has no notion of demand variability, supplier delay distribution or partial fills, and (4) uses a spike-contaminated trailing mean. Its precision was 0.20 on the previous test window.
+
+## Improved method (`src/pharmacortex/risk_prob.py`)
+Seeded Monte Carlo (400 paths; RNG derived from snapshot date, location and item, so results are reproducible and independent of any LLM): negative-binomial daily demand around a spike-clipped trailing mean; open purchase orders arrive at expected date + resampled delay and deliver qty x resampled fill (recent supplier history weighted 3x to capture disruptions; overdue orders condition on already being late); an (s, S) reorder policy is inferred from the series' own past orders (inventory position before and after each order; recovered within 25% in a test) and replayed inside the horizon with resampled lead times. Only data on or before the snapshot date is used (tested by corrupting future rows). Inputs assumed: policy is stable, lead times are drawn from history.
+
+## Results on the test window (n = 4,860 series-snapshots, 190 stockouts)
+| detector | precision | recall | F1 | alerts / location-week |
+|---|---|---|---|---|
+| cover rule, default buffer | 0.167 | 0.426 | 0.24 | - |
+| cover rule, buffer tuned on validation (3 d) | 0.154 | 0.589 | 0.245 | 5.4 |
+| probabilistic v1 (no reorder, no spike clipping), p >= 0.15 | 0.149 | 0.705 | 0.246 | - |
+| **probabilistic v2, p >= 0.15 (chosen on validation F2)** | **0.224** | **0.653** | 0.333 | 4.1 |
+| probabilistic v2, p >= 0.35 (best validation F1, for comparison) | 0.385 | 0.421 | 0.402 | - |
+
+Calibration (Brier, test): v2 0.031 vs constant base-rate 0.042 vs v1 0.067. Reliability is reasonable: predicted 0.07 -> observed 0.065; 0.29 -> 0.17; 0.50 -> 0.34; 0.69 -> 0.61; 0.85 -> 0.91 (somewhat over-predicting mid-range, i.e. conservative).
+Operational reading: at the validation-chosen threshold roughly 1 in 4-5 alerts precedes a stockout (vs 1 in 6.5), while about 35% of stockouts are still missed. The rule would raise 5.4 alerts per location-week; v2 raises 4.1.
+
+## Residual weaknesses (not fixed)
+- Precision stays low in absolute terms (0.22); tuned on a window with 2.6x the test base rate, so thresholds do not transfer across regimes (a re-tuning/monitoring requirement for any deployment).
+- Respiratory items (strong seasonality) had almost no stockouts in test, so per-class precision is not estimable for several classes; allergy (declining season) dominates the positives.
+- Intermittent specialty items: recall about 0.49, precision 0.14.
+- The policy inference assumes the (s, S) rule that generated the data; real ordering is messier.
+- Demand shocks (anomaly spikes) inside the horizon cannot be anticipated. Supplier disruption onset is only visible after the first late order.
+
+## Decision
+Use v2 probability (threshold 0.15 chosen on validation) as the stockout alert, always displayed with its probability and assumptions; keep the cover rule as an explainable cross-check. Advisory only; humans decide orders.
