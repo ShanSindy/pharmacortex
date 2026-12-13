@@ -1,0 +1,58 @@
+import { useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../api";
+import { useSession } from "../session";
+import { LocationSelect, PageHeader } from "../components/Page";
+import { AssistantAnswer, type AssistantResult } from "../components/AssistantAnswer";
+import { ErrorBanner, Icon } from "../components/States";
+
+const EXAMPLES = ["Which medications are at highest stockout risk at LOC-C?", "What is the forecast for MED-001 at LOC-A?", "Are there demand anomalies at LOC-B this week?", "What is the lead time for supplier SUP-2?"];
+
+export default function AssistantPage() {
+  const { client } = useSession();
+  const [q, setQ] = useState("");
+  const [loc, setLoc] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [history, setHistory] = useState<{ q: string; r: AssistantResult }[]>([]);
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  async function ask(e: FormEvent) {
+    e.preventDefault();
+    const question = q.trim();
+    if (question.length < 3) { setErr("Enter a question of at least 3 characters."); ref.current?.focus(); return; }
+    setBusy(true); setErr(null);
+    try {
+      const r = await client.post<AssistantResult>("/assistant/ask", { question, location: loc || null });
+      setHistory((h) => [{ q: question, r }, ...h].slice(0, 10)); setQ("");
+    } catch (x) { setErr(x instanceof ApiError ? x.message : "The assistant request failed."); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="page">
+      <PageHeader title="Operations assistant">
+        Ask about stock, forecasts, risks, anomalies and suppliers. A local model explains results from read-only tools; every figure is checked against the deterministic results.
+        If the answer cannot be verified or the model is unavailable, you get a deterministic summary instead.
+      </PageHeader>
+      <div className="banner banner-info"><Icon name="info" /> Not clinical advice. The assistant cannot change inventory, place orders or give dosing guidance.</div>
+      <form className="card ask" onSubmit={ask} aria-busy={busy}>
+        <label htmlFor="question">Question</label>
+        <textarea id="question" ref={ref} rows={3} value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} aria-describedby="q-help" />
+        <p id="q-help" className="muted small">{q.length}/500 characters. Answers can take several seconds on the local model.</p>
+        <div className="toolbar">
+          <LocationSelect value={loc} onChange={setLoc} id="aloc" />
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Working…" : "Ask"}</button>
+        </div>
+        <div className="examples"><span className="muted small">Examples:</span>{EXAMPLES.map((x) => <button key={x} type="button" className="chip" onClick={() => { setQ(x); ref.current?.focus(); }}>{x}</button>)}</div>
+      </form>
+      {err && <ErrorBanner message={err} />}
+      <div aria-live="polite">{busy && <p className="state state-loading" role="status"><span className="spinner" aria-hidden="true" />Checking tools and verifying the answer…</p>}</div>
+      {history.map((h, i) => (
+        <article key={history.length - i} className="qa">
+          <h2 className="h-small">Q: {h.q}</h2>
+          <AssistantAnswer result={h.r} />
+          {h.r.disclaimer && <p className="muted small">{h.r.disclaimer}</p>}
+        </article>
+      ))}
+    </div>
+  );
+}

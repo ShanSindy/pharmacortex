@@ -26,3 +26,12 @@ __pycache__/
 .swarm/
 .claude/proven-config.json
 .claude/.proven-config-version
+
+# frontend build and test artifacts
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+frontend/test-results/
+frontend/playwright-report/
+frontend/coverage/
+.coverage
+htmlcov/

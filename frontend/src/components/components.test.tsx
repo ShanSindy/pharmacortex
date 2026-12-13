@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { AssistantAnswer } from "./AssistantAnswer";
+import { DataTable } from "./DataTable";
+import { ForecastChart } from "./ForecastChart";
+
+describe("AssistantAnswer", () => {
+  it("labels a verified AI explanation and lists its cited sources", () => {
+    render(<AssistantAnswer result={{ ai_generated: true, verified: true, status: "answered", answer: "On hand is 41 units.", claims: [{ text: "on hand", value: 41, source_id: "riskprob:LOC-A:MED-001:2026-12-31" }], fallback_reason: null, as_of: "2026-12-31" }} />);
+    const panel = screen.getByRole("region", { name: /ai explanation/i });
+    expect(within(panel).getByText(/verified against deterministic results/i)).toBeInTheDocument();
+    expect(within(panel).getByText("riskprob:LOC-A:MED-001:2026-12-31")).toBeInTheDocument();
+    expect(screen.queryByText(/deterministic summary/i)).not.toBeInTheDocument();
+  });
+
+  it("shows a plain reason for model failures and keeps the raw error behind a disclosure", () => {
+    render(<AssistantAnswer result={{ ai_generated: false, verified: false, answer: "x", claims: [], sources: [], fallback_reason: "model unavailable or failed: JSONDecodeError: Expecting value", as_of: "2026-12-31" }} />);
+    expect(screen.getByText(/local model did not return a usable answer/i)).toBeVisible();
+    expect(screen.getByText(/JSONDecodeError/)).not.toBeVisible();
+  });
+
+  it("labels a deterministic fallback and states why AI was not used", () => {
+    render(<AssistantAnswer result={{ ai_generated: false, verified: false, answer: "LOC-A MED-005: 27% chance", claims: [], sources: ["riskprob:LOC-A:MED-005:2026-12-31"], fallback_reason: "answer failed verification", as_of: "2026-12-31" }} />);
+    const panel = screen.getByRole("region", { name: /deterministic summary/i });
+    expect(within(panel).getByText(/answer failed verification/i)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /ai explanation/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("DataTable", () => {
+  const rows = [{ id: "b", qty: 2 }, { id: "a", qty: 10 }];
+  const cols = [{ key: "id", header: "Item" }, { key: "qty", header: "Quantity", numeric: true }] as const;
+
+  it("sorts by a column and exposes aria-sort", async () => {
+    render(<DataTable caption="Stock" rows={rows} columns={[...cols]} rowKey={(r) => r.id} />);
+    const qtyHeader = screen.getByRole("columnheader", { name: /quantity/i });
+    await userEvent.click(within(qtyHeader).getByRole("button"));
+    expect(qtyHeader).toHaveAttribute("aria-sort", "ascending");
+    const cells = screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[1].textContent);
+    expect(cells).toEqual(["2", "10"]);
+    await userEvent.click(within(qtyHeader).getByRole("button"));
+    expect(qtyHeader).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("shows an explicit empty state", () => {
+    render(<DataTable caption="Stock" rows={[]} columns={[...cols]} rowKey={(r: { id: string }) => r.id} empty="No items match." />);
+    expect(screen.getByText("No items match.")).toBeInTheDocument();
+  });
+});
+
+describe("ForecastChart", () => {
+  it("describes the chart in text and offers a data table", async () => {
+    const history = Array.from({ length: 30 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, "0")}`, units: i % 7 }));
+    render(<ForecastChart history={history} forecast={4.2} interval={[2.1, 6.3]} horizonDays={7} unit="units per day" />);
+    expect(screen.getByRole("img", { name: /forecast 4\.2 units per day/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /show data table/i }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+});
