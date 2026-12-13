@@ -30,6 +30,7 @@ class Analytics:
         self.as_of: pd.Timestamp | None = None
         self._snap: Snapshot | None = None
         self._W: pd.DataFrame | None = None
+        self._prob: dict[tuple[str, str], dict[str, Any]] = {}
 
     def refresh(self, session: Session) -> None:
         with self._lock:
@@ -38,6 +39,15 @@ class Analytics:
             self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
             self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
             self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+            self._prob = {}
+
+    def stockout_prob(self, loc: str, med: str) -> dict[str, Any]:
+        """Memoised per loaded snapshot: the simulation is seeded, so the result only changes when the data is refreshed."""
+        snap = self.snap
+        key = (loc, med)
+        if key not in self._prob:
+            self._prob[key] = stockout_probability(snap, loc, med)
+        return self._prob[key]
 
     def ready(self) -> bool:
         return self.ds is not None and self._snap is not None
@@ -93,7 +103,7 @@ def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int =
         if location and loc != location:
             continue
         for med in snap._catalog.index:
-            r = stockout_probability(snap, loc, med)
+            r = STATE.stockout_prob(loc, med)
             if r["p_stockout"] >= min_p:
                 out.append({"location_id": loc, "med_id": med, "p_stockout_7d": round(r["p_stockout"], 3), "on_hand": r["on_hand"], "forecast_daily": r["forecast_daily"],
                             "pending_orders": r["pending_orders"], "alert": r["p_stockout"] >= P_THRESHOLD, "source_id": r["source_id"]})

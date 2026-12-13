@@ -1,0 +1,50 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { NavLink, useLocation } from "react-router";
+import { useSession } from "../session";
+import { navFor } from "../nav";
+import { applyTheme, initialTheme, type Theme } from "../theme";
+import { Icon } from "./States";
+
+export function Layout({ children }: { children: ReactNode }) {
+  const { user, signOut } = useSession();
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const loc = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => applyTheme(theme), [theme]);
+  // Move focus to the page on navigation so keyboard and screen-reader users land on the new content.
+  // Not on first mount, so the skip link stays the first Tab stop after sign-in.
+  const prevPath = useRef(loc.pathname);
+  useEffect(() => {
+    if (prevPath.current === loc.pathname) return;
+    prevPath.current = loc.pathname;
+    setMenuOpen(false);
+    mainRef.current?.focus();
+  }, [loc.pathname]);
+  if (!user) return null;
+  const next: Theme = theme === "dark" ? "light" : "dark";
+  return (
+    <div className="shell">
+      <a className="skip-link" href="#main">Skip to content</a>
+      <header className="topbar">
+        <button type="button" className="btn btn-ghost menu-btn" aria-expanded={menuOpen} aria-controls="side-nav" onClick={() => setMenuOpen((o) => !o)}>Menu</button>
+        <span className="brand"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" className="brand-mark" /><path d="M8 12h8M12 8v8" className="brand-cross" /></svg>PharmaCortex</span>
+        <span className="tag">Synthetic data · advisory only</span>
+        <span className="spacer" />
+        <button type="button" className="btn btn-ghost" onClick={() => setTheme(next)} aria-label={`Switch to ${next} theme`}>
+          <Icon name={next === "dark" ? "moon" : "sun"} />
+        </button>
+        <span className="who"><span className="who-name">{user.username}</span> <span className="role">{user.role}</span></span>
+        <button type="button" className="btn btn-small" onClick={() => signOut()}>Sign out</button>
+      </header>
+      <nav id="side-nav" className={menuOpen ? "sidenav open" : "sidenav"} aria-label="Main">
+        <ul>
+          {navFor(user.role).map((n) => (
+            <li key={n.path}><NavLink to={n.path} end={n.path === "/"} className={({ isActive }) => (isActive ? "navlink active" : "navlink")}>{n.label}</NavLink></li>
+          ))}
+        </ul>
+      </nav>
+      <main id="main" ref={mainRef} tabIndex={-1} className="main">{children}</main>
+    </div>
+  );
+}

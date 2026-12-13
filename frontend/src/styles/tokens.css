@@ -1,0 +1,27 @@
+/* Design tokens: design-system/pharmacortex/MASTER.md. Light is default; dark via data-theme or OS preference before JS runs. */
+:root {
+  color-scheme: light;
+  --bg: #F8FAFC; --surface: #FFFFFF; --surface-2: #F1F5F9; --text: #0F172A; --text-muted: #475569; --border: #E2E8F0;
+  --primary: #4338CA; --primary-hover: #3730A3; --primary-contrast: #FFFFFF; --accent: #6D28D9; --accent-bg: #F5F3FF; --focus: #6366F1;
+  --critical: #B91C1C; --critical-bg: #FEF2F2; --warning: #B45309; --warning-bg: #FFFBEB; --ok: #15803D; --ok-bg: #F0FDF4; --info: #1D4ED8; --info-bg: #EFF6FF;
+  --series-observed: #4338CA; --series-forecast: #C2410C; --grid: #E2E8F0;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --radius: 6px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0F172A; --surface: #1E293B; --surface-2: #172033; --text: #E2E8F0; --text-muted: #94A3B8; --border: #334155;
+  --primary: #A5B4FC; --primary-hover: #C7D2FE; --primary-contrast: #0F172A; --accent: #C4B5FD; --accent-bg: #2E1065; --focus: #A5B4FC;
+  --critical: #FCA5A5; --critical-bg: #450A0A; --warning: #FCD34D; --warning-bg: #451A03; --ok: #86EFAC; --ok-bg: #052E16; --info: #93C5FD; --info-bg: #172554;
+  --series-observed: #818CF8; --series-forecast: #EA580C; --grid: #334155;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #0F172A; --surface: #1E293B; --surface-2: #172033; --text: #E2E8F0; --text-muted: #94A3B8; --border: #334155;
+    --primary: #A5B4FC; --primary-hover: #C7D2FE; --primary-contrast: #0F172A; --accent: #C4B5FD; --accent-bg: #2E1065; --focus: #A5B4FC;
+    --critical: #FCA5A5; --critical-bg: #450A0A; --warning: #FCD34D; --warning-bg: #451A03; --ok: #86EFAC; --ok-bg: #052E16; --info: #93C5FD; --info-bg: #172554;
+    --series-observed: #818CF8; --series-forecast: #EA580C; --grid: #334155;
+  }
+}

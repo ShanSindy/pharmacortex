@@ -154,3 +154,21 @@ def test_combined_server_serves_api_under_prefix_and_spa_with_strict_csp(api_env
         csp = page.headers["content-security-policy"]
         assert "script-src 'self'" in csp and "unsafe-eval" not in csp and "frame-ancestors 'none'" in csp
         assert c.get("/inventory").status_code == 200                           # SPA deep link falls back to index.html
+
+
+def test_stockout_simulation_is_computed_once_per_loaded_snapshot(client, tokens, monkeypatch):
+    """The Monte Carlo stockout estimate is deterministic for a snapshot, so repeated requests must reuse it; a data refresh must recompute."""
+    from pharmacortex.api import db, services
+    calls = []
+    real = services.stockout_probability
+    monkeypatch.setattr(services, "stockout_probability", lambda snap, loc, med: calls.append((loc, med)) or real(snap, loc, med))
+    with db.session() as s:
+        services.STATE.refresh(s)
+    first = services.stockout_risks(limit=500)
+    n = len(calls)
+    assert n > 0
+    assert services.stockout_risks(limit=500) == first and len(calls) == n
+    with db.session() as s:
+        services.STATE.refresh(s)
+    services.stockout_risks(limit=500)
+    assert len(calls) == 2 * n
