@@ -20,6 +20,12 @@ describe("AssistantAnswer", () => {
     expect(screen.getByText(/JSONDecodeError/)).not.toBeVisible();
   });
 
+  it("labels a policy-guard refusal as such, not as a data summary", () => {
+    render(<AssistantAnswer result={{ ai_generated: false, verified: false, status: "cannot_answer", guard: "clinical", answer: "I cannot help with this.", claims: [], sources: [], fallback_reason: "request outside the assistant's scope (policy guard)", as_of: "2026-12-31" }} />);
+    expect(screen.getByRole("region", { name: /policy refusal/i })).toHaveTextContent("I cannot help with this.");
+    expect(screen.queryByRole("region", { name: /deterministic summary/i })).not.toBeInTheDocument();
+  });
+
   it("labels a deterministic fallback and states why AI was not used", () => {
     render(<AssistantAnswer result={{ ai_generated: false, verified: false, answer: "LOC-A MED-005: 27% chance", claims: [], sources: ["riskprob:LOC-A:MED-005:2026-12-31"], fallback_reason: "answer failed verification", as_of: "2026-12-31" }} />);
     const panel = screen.getByRole("region", { name: /deterministic summary/i });
