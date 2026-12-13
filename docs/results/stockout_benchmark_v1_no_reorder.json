@@ -1,0 +1,275 @@
+{
+ "seeds": [
+  2026,
+  11,
+  12
+ ],
+ "val_rows": 3564,
+ "test_rows": 4860,
+ "base_rate_val": 0.1033,
+ "base_rate_test": 0.0391,
+ "rule": {
+  "buffer_chosen_on_val": 3.0,
+  "val": {
+   "precision": 0.431,
+   "recall": 0.796,
+   "F1": 0.559,
+   "F2": 0.681,
+   "tp": 293,
+   "fp": 387,
+   "fn": 75
+  },
+  "test": {
+   "precision": 0.154,
+   "recall": 0.589,
+   "F1": 0.245,
+   "F2": 0.377,
+   "tp": 112,
+   "fp": 613,
+   "fn": 78
+  },
+  "test_default_buffer0": {
+   "precision": 0.167,
+   "recall": 0.426,
+   "F1": 0.24,
+   "F2": 0.326,
+   "tp": 81,
+   "fp": 403,
+   "fn": 109
+  }
+ },
+ "probabilistic": {
+  "threshold_chosen_on_val_F2": 0.15,
+  "val": {
+   "precision": 0.404,
+   "recall": 0.837,
+   "F1": 0.545,
+   "F2": 0.689,
+   "tp": 308,
+   "fp": 454,
+   "fn": 60
+  },
+  "test": {
+   "precision": 0.149,
+   "recall": 0.705,
+   "F1": 0.246,
+   "F2": 0.404,
+   "tp": 134,
+   "fp": 766,
+   "fn": 56
+  }
+ },
+ "probabilistic_F1_threshold": {
+  "threshold": 0.45,
+  "test": {
+   "precision": 0.209,
+   "recall": 0.489,
+   "F1": 0.293,
+   "F2": 0.386,
+   "tp": 93,
+   "fp": 351,
+   "fn": 97
+  }
+ },
+ "brier_test": {
+  "probabilistic": 0.0673,
+  "constant_base_rate": 0.0417
+ },
+ "calibration_test": [
+  {
+   "bin": "(-0.001, 0.05]",
+   "n": 3553,
+   "mean_pred": 0.004,
+   "observed": 0.01
+  },
+  {
+   "bin": "(0.05, 0.1]",
+   "n": 246,
+   "mean_pred": 0.073,
+   "observed": 0.033
+  },
+  {
+   "bin": "(0.1, 0.2]",
+   "n": 304,
+   "mean_pred": 0.147,
+   "observed": 0.062
+  },
+  {
+   "bin": "(0.2, 0.4]",
+   "n": 270,
+   "mean_pred": 0.294,
+   "observed": 0.107
+  },
+  {
+   "bin": "(0.4, 0.6]",
+   "n": 176,
+   "mean_pred": 0.501,
+   "observed": 0.193
+  },
+  {
+   "bin": "(0.6, 0.8]",
+   "n": 109,
+   "mean_pred": 0.69,
+   "observed": 0.248
+  },
+  {
+   "bin": "(0.8, 1.0]",
+   "n": 202,
+   "mean_pred": 0.933,
+   "observed": 0.188
+  }
+ ],
+ "by_class_test": {
+  "allergy": {
+   "base_rate": 0.139,
+   "rule": {
+    "precision": 0.174,
+    "recall": 0.894,
+    "F1": 0.291,
+    "F2": 0.489,
+    "tp": 84,
+    "fp": 399,
+    "fn": 10
+   },
+   "prob": {
+    "precision": 0.177,
+    "recall": 0.936,
+    "F1": 0.298,
+    "F2": 0.504,
+    "tp": 88,
+    "fp": 409,
+    "fn": 6
+   }
+  },
+  "analgesic": {
+   "base_rate": 0.003,
+   "rule": {
+    "precision": 0.045,
+    "recall": 0.5,
+    "F1": 0.083,
+    "F2": 0.167,
+    "tp": 1,
+    "fp": 21,
+    "fn": 1
+   },
+   "prob": {
+    "precision": 0.071,
+    "recall": 1.0,
+    "F1": 0.133,
+    "F2": 0.278,
+    "tp": 2,
+    "fp": 26,
+    "fn": 0
+   }
+  },
+  "antibiotic": {
+   "base_rate": 0.009,
+   "rule": {
+    "precision": 0.2,
+    "recall": 0.667,
+    "F1": 0.308,
+    "F2": 0.455,
+    "tp": 4,
+    "fp": 16,
+    "fn": 2
+   },
+   "prob": {
+    "precision": 0.188,
+    "recall": 0.5,
+    "F1": 0.273,
+    "F2": 0.375,
+    "tp": 3,
+    "fp": 13,
+    "fn": 3
+   }
+  },
+  "chronic": {
+   "base_rate": 0.012,
+   "rule": {
+    "precision": 0.065,
+    "recall": 0.375,
+    "F1": 0.111,
+    "F2": 0.192,
+    "tp": 3,
+    "fp": 43,
+    "fn": 5
+   },
+   "prob": {
+    "precision": 0.053,
+    "recall": 0.375,
+    "F1": 0.092,
+    "F2": 0.169,
+    "tp": 3,
+    "fp": 54,
+    "fn": 5
+   }
+  },
+  "gi": {
+   "base_rate": 0.003,
+   "rule": {
+    "precision": 0.031,
+    "recall": 0.5,
+    "F1": 0.059,
+    "F2": 0.125,
+    "tp": 1,
+    "fp": 31,
+    "fn": 1
+   },
+   "prob": {
+    "precision": 0.034,
+    "recall": 0.5,
+    "F1": 0.065,
+    "F2": 0.135,
+    "tp": 1,
+    "fp": 28,
+    "fn": 1
+   }
+  },
+  "respiratory": {
+   "base_rate": 0.004,
+   "rule": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "F1": 0.0,
+    "F2": 0.0,
+    "tp": 0,
+    "fp": 5,
+    "fn": 3
+   },
+   "prob": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "F1": 0.0,
+    "F2": 0.0,
+    "tp": 0,
+    "fp": 7,
+    "fn": 3
+   }
+  },
+  "specialty": {
+   "base_rate": 0.093,
+   "rule": {
+    "precision": 0.162,
+    "recall": 0.253,
+    "F1": 0.198,
+    "F2": 0.228,
+    "tp": 19,
+    "fp": 98,
+    "fn": 56
+   },
+   "prob": {
+    "precision": 0.139,
+    "recall": 0.493,
+    "F1": 0.217,
+    "F2": 0.327,
+    "tp": 37,
+    "fp": 229,
+    "fn": 38
+   }
+  }
+ },
+ "alerts_per_location_week_test": {
+  "rule": 5.37,
+  "prob": 6.67
+ }
+}

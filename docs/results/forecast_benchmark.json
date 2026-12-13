@@ -1,0 +1,923 @@
+{
+ "seeds": [
+  2026,
+  11,
+  12,
+  13,
+  14
+ ],
+ "horizons": [
+  1,
+  7,
+  14
+ ],
+ "protocol": "Multi-seed, multi-horizon rolling-origin forecasting benchmark (synthetic data).\nProtocol: hyper-parameters (smoothing alphas) are chosen on VALIDATION pooled over seeds; the GBM uses fixed\nhyper-parameters fitted on training origins only (targets end before the validation boundary). The TEST window is\nevaluated once per configuration and never used for selection. Output: docs/results/forecast_benchmark.json",
+ "horizon": {
+  "1": {
+   "chosen_per_family": {
+    "naive_7d": "naive_7d",
+    "ma28": "ma28",
+    "ma56": "ma56",
+    "robust_ma28": "robust_ma28",
+    "snaive_364": "snaive_364",
+    "ets": "ets_a0.1",
+    "croston": "croston_a0.06",
+    "sba": "sba_a0.06",
+    "tsb": "tsb_a0.06",
+    "gbm": "gbm"
+   },
+   "selected_on_validation": "ets_a0.1",
+   "val_wape": {
+    "naive_7d": 0.3705,
+    "ma28": 0.3571,
+    "ma56": 0.3673,
+    "robust_ma28": 0.3548,
+    "snaive_364": 0.4019,
+    "ets_a0.1": 0.3135,
+    "croston_a0.06": 0.3619,
+    "sba_a0.06": 0.3601,
+    "tsb_a0.06": 0.3617,
+    "gbm": 0.3168
+   },
+   "test": {
+    "naive_7d": {
+     "WAPE": 0.3424,
+     "MAE": 3.2296,
+     "bias": -0.0128,
+     "n": 19980
+    },
+    "ma28": {
+     "WAPE": 0.3307,
+     "MAE": 3.1195,
+     "bias": -0.0362,
+     "n": 19980
+    },
+    "ma56": {
+     "WAPE": 0.3428,
+     "MAE": 3.233,
+     "bias": -0.0659,
+     "n": 19980
+    },
+    "robust_ma28": {
+     "WAPE": 0.3293,
+     "MAE": 3.1059,
+     "bias": -0.045,
+     "n": 19980
+    },
+    "snaive_364": {
+     "WAPE": 0.3596,
+     "MAE": 3.392,
+     "bias": -0.0304,
+     "n": 19980
+    },
+    "ets_a0.1": {
+     "WAPE": 0.286,
+     "MAE": 2.6973,
+     "bias": -0.0336,
+     "n": 19980
+    },
+    "croston_a0.06": {
+     "WAPE": 0.335,
+     "MAE": 3.1597,
+     "bias": -0.0406,
+     "n": 19980
+    },
+    "sba_a0.06": {
+     "WAPE": 0.3366,
+     "MAE": 3.1748,
+     "bias": -0.0693,
+     "n": 19980
+    },
+    "tsb_a0.06": {
+     "WAPE": 0.335,
+     "MAE": 3.1595,
+     "bias": -0.0408,
+     "n": 19980
+    },
+    "gbm": {
+     "WAPE": 0.2868,
+     "MAE": 2.705,
+     "bias": -0.0236,
+     "n": 19980
+    }
+   },
+   "by_class": {
+    "allergy": {
+     "naive_7d": 0.434,
+     "ma28": 0.4274,
+     "ma56": 0.4594,
+     "robust_ma28": 0.4244,
+     "snaive_364": 0.4926,
+     "ets_a0.1": 0.3933,
+     "croston_a0.06": 0.432,
+     "sba_a0.06": 0.4239,
+     "tsb_a0.06": 0.4319,
+     "gbm": 0.397,
+     "n": 2775
+    },
+    "analgesic": {
+     "naive_7d": 0.3225,
+     "ma28": 0.3057,
+     "ma56": 0.303,
+     "robust_ma28": 0.3039,
+     "snaive_364": 0.3376,
+     "ets_a0.1": 0.2509,
+     "croston_a0.06": 0.3095,
+     "sba_a0.06": 0.3111,
+     "tsb_a0.06": 0.3095,
+     "gbm": 0.2527,
+     "n": 2775
+    },
+    "antibiotic": {
+     "naive_7d": 0.3694,
+     "ma28": 0.3464,
+     "ma56": 0.3476,
+     "robust_ma28": 0.3453,
+     "snaive_364": 0.4089,
+     "ets_a0.1": 0.3116,
+     "croston_a0.06": 0.3492,
+     "sba_a0.06": 0.3514,
+     "tsb_a0.06": 0.3493,
+     "gbm": 0.3133,
+     "n": 2775
+    },
+    "chronic": {
+     "naive_7d": 0.2904,
+     "ma28": 0.2766,
+     "ma56": 0.2744,
+     "robust_ma28": 0.2738,
+     "snaive_364": 0.2768,
+     "ets_a0.1": 0.2245,
+     "croston_a0.06": 0.2797,
+     "sba_a0.06": 0.2798,
+     "tsb_a0.06": 0.2797,
+     "gbm": 0.2298,
+     "n": 2775
+    },
+    "gi": {
+     "naive_7d": 0.382,
+     "ma28": 0.3631,
+     "ma56": 0.3598,
+     "robust_ma28": 0.3621,
+     "snaive_364": 0.4166,
+     "ets_a0.1": 0.326,
+     "croston_a0.06": 0.3647,
+     "sba_a0.06": 0.3646,
+     "tsb_a0.06": 0.3648,
+     "gbm": 0.3346,
+     "n": 2775
+    },
+    "respiratory": {
+     "naive_7d": 0.3102,
+     "ma28": 0.3159,
+     "ma56": 0.3695,
+     "robust_ma28": 0.3169,
+     "snaive_364": 0.3233,
+     "ets_a0.1": 0.2751,
+     "croston_a0.06": 0.3242,
+     "sba_a0.06": 0.3328,
+     "tsb_a0.06": 0.324,
+     "gbm": 0.2636,
+     "n": 2775
+    },
+    "specialty": {
+     "naive_7d": 1.483,
+     "ma28": 1.455,
+     "ma56": 1.4543,
+     "robust_ma28": 1.451,
+     "snaive_364": 1.6974,
+     "ets_a0.1": 1.4514,
+     "croston_a0.06": 1.4648,
+     "sba_a0.06": 1.4502,
+     "tsb_a0.06": 1.4606,
+     "gbm": 1.4344,
+     "n": 3330
+    }
+   },
+   "by_seed": {
+    "11": {
+     "naive_7d": 0.34,
+     "ma28": 0.3297,
+     "ma56": 0.3386,
+     "robust_ma28": 0.3286,
+     "snaive_364": 0.3649,
+     "ets_a0.1": 0.2848,
+     "croston_a0.06": 0.3328,
+     "sba_a0.06": 0.3344,
+     "tsb_a0.06": 0.3328,
+     "gbm": 0.3023
+    },
+    "12": {
+     "naive_7d": 0.3462,
+     "ma28": 0.336,
+     "ma56": 0.3488,
+     "robust_ma28": 0.3344,
+     "snaive_364": 0.3538,
+     "ets_a0.1": 0.2875,
+     "croston_a0.06": 0.34,
+     "sba_a0.06": 0.3416,
+     "tsb_a0.06": 0.3399,
+     "gbm": 0.2861
+    },
+    "13": {
+     "naive_7d": 0.3353,
+     "ma28": 0.3276,
+     "ma56": 0.3415,
+     "robust_ma28": 0.3264,
+     "snaive_364": 0.3602,
+     "ets_a0.1": 0.284,
+     "croston_a0.06": 0.3319,
+     "sba_a0.06": 0.3341,
+     "tsb_a0.06": 0.3319,
+     "gbm": 0.285
+    },
+    "14": {
+     "naive_7d": 0.3538,
+     "ma28": 0.3349,
+     "ma56": 0.3453,
+     "robust_ma28": 0.3325,
+     "snaive_364": 0.3663,
+     "ets_a0.1": 0.2955,
+     "croston_a0.06": 0.3403,
+     "sba_a0.06": 0.3415,
+     "tsb_a0.06": 0.3403,
+     "gbm": 0.2898
+    },
+    "2026": {
+     "naive_7d": 0.3368,
+     "ma28": 0.3255,
+     "ma56": 0.3393,
+     "robust_ma28": 0.3246,
+     "snaive_364": 0.3531,
+     "ets_a0.1": 0.278,
+     "croston_a0.06": 0.33,
+     "sba_a0.06": 0.3314,
+     "tsb_a0.06": 0.33,
+     "gbm": 0.2723
+    }
+   },
+   "intervals": {
+    "ets_a0.1": {
+     "nominal": 0.8,
+     "coverage_test": 0.794,
+     "mean_width": 7.368,
+     "coverage_by_class": {
+      "allergy": 0.795,
+      "analgesic": 0.784,
+      "antibiotic": 0.789,
+      "chronic": 0.782,
+      "gi": 0.788,
+      "respiratory": 0.695,
+      "specialty": 0.904
+     }
+    },
+    "gbm": {
+     "nominal": 0.8,
+     "coverage_test": 0.795,
+     "mean_width": 7.5,
+     "coverage_by_class": {
+      "allergy": 0.779,
+      "analgesic": 0.788,
+      "antibiotic": 0.8,
+      "chronic": 0.763,
+      "gi": 0.775,
+      "respiratory": 0.741,
+      "specialty": 0.902
+     }
+    },
+    "ma28": {
+     "nominal": 0.8,
+     "coverage_test": 0.782,
+     "mean_width": 8.227,
+     "coverage_by_class": {
+      "allergy": 0.819,
+      "analgesic": 0.737,
+      "antibiotic": 0.787,
+      "chronic": 0.718,
+      "gi": 0.777,
+      "respiratory": 0.692,
+      "specialty": 0.92
+     }
+    }
+   },
+   "routing": {
+    "route": {
+     "allergy": "ets_a0.1",
+     "analgesic": "ets_a0.1",
+     "antibiotic": "gbm",
+     "chronic": "ets_a0.1",
+     "gi": "ets_a0.1",
+     "respiratory": "gbm",
+     "specialty": "ets_a0.1"
+    },
+    "test_WAPE": 0.2838,
+    "test_MAE": 2.677,
+    "test_bias": -0.0247
+   }
+  },
+  "7": {
+   "chosen_per_family": {
+    "naive_7d": "naive_7d",
+    "ma28": "ma28",
+    "ma56": "ma56",
+    "robust_ma28": "robust_ma28",
+    "snaive_364": "snaive_364",
+    "ets": "ets_a0.1",
+    "croston": "croston_a0.1",
+    "sba": "sba_a0.06",
+    "tsb": "tsb_a0.06",
+    "gbm": "gbm"
+   },
+   "selected_on_validation": "robust_ma28",
+   "val_wape": {
+    "naive_7d": 0.1763,
+    "ma28": 0.1537,
+    "ma56": 0.1666,
+    "robust_ma28": 0.1487,
+    "snaive_364": 0.1781,
+    "ets_a0.1": 0.1529,
+    "croston_a0.1": 0.1537,
+    "sba_a0.06": 0.1519,
+    "tsb_a0.06": 0.1538,
+    "gbm": 0.1515
+   },
+   "test": {
+    "naive_7d": {
+     "WAPE": 0.1664,
+     "MAE": 1.5616,
+     "bias": -0.0136,
+     "n": 18900
+    },
+    "ma28": {
+     "WAPE": 0.1496,
+     "MAE": 1.4045,
+     "bias": -0.0379,
+     "n": 18900
+    },
+    "ma56": {
+     "WAPE": 0.1755,
+     "MAE": 1.6469,
+     "bias": -0.068,
+     "n": 18900
+    },
+    "robust_ma28": {
+     "WAPE": 0.1465,
+     "MAE": 1.3753,
+     "bias": -0.0466,
+     "n": 18900
+    },
+    "snaive_364": {
+     "WAPE": 0.1655,
+     "MAE": 1.5533,
+     "bias": -0.029,
+     "n": 18900
+    },
+    "ets_a0.1": {
+     "WAPE": 0.1495,
+     "MAE": 1.4033,
+     "bias": -0.0359,
+     "n": 18900
+    },
+    "croston_a0.1": {
+     "WAPE": 0.1476,
+     "MAE": 1.385,
+     "bias": -0.0269,
+     "n": 18900
+    },
+    "sba_a0.06": {
+     "WAPE": 0.1561,
+     "MAE": 1.4651,
+     "bias": -0.0705,
+     "n": 18900
+    },
+    "tsb_a0.06": {
+     "WAPE": 0.1516,
+     "MAE": 1.4227,
+     "bias": -0.0419,
+     "n": 18900
+    },
+    "gbm": {
+     "WAPE": 0.1522,
+     "MAE": 1.4286,
+     "bias": -0.0349,
+     "n": 18900
+    }
+   },
+   "by_class": {
+    "allergy": {
+     "naive_7d": 0.2197,
+     "ma28": 0.222,
+     "ma56": 0.2924,
+     "robust_ma28": 0.2155,
+     "snaive_364": 0.2103,
+     "ets_a0.1": 0.2098,
+     "croston_a0.1": 0.2041,
+     "sba_a0.06": 0.2054,
+     "tsb_a0.06": 0.2256,
+     "gbm": 0.2187,
+     "n": 2625
+    },
+    "analgesic": {
+     "naive_7d": 0.1543,
+     "ma28": 0.1202,
+     "ma56": 0.114,
+     "robust_ma28": 0.1149,
+     "snaive_364": 0.1488,
+     "ets_a0.1": 0.1233,
+     "croston_a0.1": 0.1283,
+     "sba_a0.06": 0.1241,
+     "tsb_a0.06": 0.1193,
+     "gbm": 0.1207,
+     "n": 2625
+    },
+    "antibiotic": {
+     "naive_7d": 0.1731,
+     "ma28": 0.1432,
+     "ma56": 0.1524,
+     "robust_ma28": 0.141,
+     "snaive_364": 0.1779,
+     "ets_a0.1": 0.1447,
+     "croston_a0.1": 0.1475,
+     "sba_a0.06": 0.1513,
+     "tsb_a0.06": 0.1424,
+     "gbm": 0.1453,
+     "n": 2625
+    },
+    "chronic": {
+     "naive_7d": 0.1342,
+     "ma28": 0.1065,
+     "ma56": 0.1006,
+     "robust_ma28": 0.1006,
+     "snaive_364": 0.1359,
+     "ets_a0.1": 0.1095,
+     "croston_a0.1": 0.1123,
+     "sba_a0.06": 0.1045,
+     "tsb_a0.06": 0.1042,
+     "gbm": 0.1099,
+     "n": 2625
+    },
+    "gi": {
+     "naive_7d": 0.1883,
+     "ma28": 0.1518,
+     "ma56": 0.1418,
+     "robust_ma28": 0.149,
+     "snaive_364": 0.1869,
+     "ets_a0.1": 0.1566,
+     "croston_a0.1": 0.1596,
+     "sba_a0.06": 0.1508,
+     "tsb_a0.06": 0.15,
+     "gbm": 0.1528,
+     "n": 2625
+    },
+    "respiratory": {
+     "naive_7d": 0.1537,
+     "ma28": 0.1871,
+     "ma56": 0.3037,
+     "robust_ma28": 0.1906,
+     "snaive_364": 0.1521,
+     "ets_a0.1": 0.1797,
+     "croston_a0.1": 0.1622,
+     "sba_a0.06": 0.2224,
+     "tsb_a0.06": 0.2018,
+     "gbm": 0.1945,
+     "n": 2625
+    },
+    "specialty": {
+     "naive_7d": 0.9076,
+     "ma28": 0.7459,
+     "ma56": 0.7096,
+     "robust_ma28": 0.7399,
+     "snaive_364": 0.9654,
+     "ets_a0.1": 0.7624,
+     "croston_a0.1": 0.7086,
+     "sba_a0.06": 0.6834,
+     "tsb_a0.06": 0.7174,
+     "gbm": 0.7404,
+     "n": 3150
+    }
+   },
+   "by_seed": {
+    "11": {
+     "naive_7d": 0.1634,
+     "ma28": 0.1442,
+     "ma56": 0.1667,
+     "robust_ma28": 0.1426,
+     "snaive_364": 0.1648,
+     "ets_a0.1": 0.1441,
+     "croston_a0.1": 0.1433,
+     "sba_a0.06": 0.1511,
+     "tsb_a0.06": 0.1459,
+     "gbm": 0.1485
+    },
+    "12": {
+     "naive_7d": 0.1662,
+     "ma28": 0.1547,
+     "ma56": 0.1802,
+     "robust_ma28": 0.1517,
+     "snaive_364": 0.1677,
+     "ets_a0.1": 0.1531,
+     "croston_a0.1": 0.1506,
+     "sba_a0.06": 0.1599,
+     "tsb_a0.06": 0.1556,
+     "gbm": 0.1553
+    },
+    "13": {
+     "naive_7d": 0.1661,
+     "ma28": 0.1516,
+     "ma56": 0.1785,
+     "robust_ma28": 0.1481,
+     "snaive_364": 0.1659,
+     "ets_a0.1": 0.1506,
+     "croston_a0.1": 0.1481,
+     "sba_a0.06": 0.1572,
+     "tsb_a0.06": 0.1526,
+     "gbm": 0.1551
+    },
+    "14": {
+     "naive_7d": 0.1744,
+     "ma28": 0.1543,
+     "ma56": 0.1794,
+     "robust_ma28": 0.1492,
+     "snaive_364": 0.1689,
+     "ets_a0.1": 0.1558,
+     "croston_a0.1": 0.1548,
+     "sba_a0.06": 0.1619,
+     "tsb_a0.06": 0.1576,
+     "gbm": 0.157
+    },
+    "2026": {
+     "naive_7d": 0.1614,
+     "ma28": 0.1432,
+     "ma56": 0.1719,
+     "robust_ma28": 0.1409,
+     "snaive_364": 0.1603,
+     "ets_a0.1": 0.1436,
+     "croston_a0.1": 0.1408,
+     "sba_a0.06": 0.1502,
+     "tsb_a0.06": 0.1458,
+     "gbm": 0.145
+    }
+   },
+   "intervals": {
+    "robust_ma28": {
+     "nominal": 0.8,
+     "coverage_test": 0.78,
+     "mean_width": 3.766,
+     "coverage_by_class": {
+      "allergy": 0.77,
+      "analgesic": 0.838,
+      "antibiotic": 0.842,
+      "chronic": 0.839,
+      "gi": 0.835,
+      "respiratory": 0.519,
+      "specialty": 0.811
+     }
+    },
+    "gbm": {
+     "nominal": 0.8,
+     "coverage_test": 0.774,
+     "mean_width": 3.898,
+     "coverage_by_class": {
+      "allergy": 0.748,
+      "analgesic": 0.83,
+      "antibiotic": 0.857,
+      "chronic": 0.806,
+      "gi": 0.819,
+      "respiratory": 0.541,
+      "specialty": 0.811
+     }
+    },
+    "ma28": {
+     "nominal": 0.8,
+     "coverage_test": 0.782,
+     "mean_width": 3.835,
+     "coverage_by_class": {
+      "allergy": 0.775,
+      "analgesic": 0.831,
+      "antibiotic": 0.84,
+      "chronic": 0.828,
+      "gi": 0.836,
+      "respiratory": 0.533,
+      "specialty": 0.82
+     }
+    }
+   },
+   "routing": {
+    "route": {
+     "allergy": "robust_ma28",
+     "analgesic": "ma56",
+     "antibiotic": "sba_a0.06",
+     "chronic": "ma56",
+     "gi": "ma56",
+     "respiratory": "snaive_364",
+     "specialty": "sba_a0.06"
+    },
+    "test_WAPE": 0.1384,
+    "test_MAE": 1.2988,
+    "test_bias": -0.0166
+   }
+  },
+  "14": {
+   "chosen_per_family": {
+    "naive_7d": "naive_7d",
+    "ma28": "ma28",
+    "ma56": "ma56",
+    "robust_ma28": "robust_ma28",
+    "snaive_364": "snaive_364",
+    "ets": "ets_a0.1",
+    "croston": "croston_a0.06",
+    "sba": "sba_a0.06",
+    "tsb": "tsb_a0.06",
+    "gbm": "gbm"
+   },
+   "selected_on_validation": "robust_ma28",
+   "val_wape": {
+    "naive_7d": 0.1572,
+    "ma28": 0.1323,
+    "ma56": 0.1458,
+    "robust_ma28": 0.1271,
+    "snaive_364": 0.1339,
+    "ets_a0.1": 0.1315,
+    "croston_a0.06": 0.1319,
+    "sba_a0.06": 0.1312,
+    "tsb_a0.06": 0.132,
+    "gbm": 0.128
+   },
+   "test": {
+    "naive_7d": {
+     "WAPE": 0.1514,
+     "MAE": 1.4203,
+     "bias": -0.0239,
+     "n": 17280
+    },
+    "ma28": {
+     "WAPE": 0.1387,
+     "MAE": 1.3006,
+     "bias": -0.0475,
+     "n": 17280
+    },
+    "ma56": {
+     "WAPE": 0.1689,
+     "MAE": 1.584,
+     "bias": -0.0776,
+     "n": 17280
+    },
+    "robust_ma28": {
+     "WAPE": 0.1359,
+     "MAE": 1.2749,
+     "bias": -0.0561,
+     "n": 17280
+    },
+    "snaive_364": {
+     "WAPE": 0.1259,
+     "MAE": 1.181,
+     "bias": -0.0288,
+     "n": 17280
+    },
+    "ets_a0.1": {
+     "WAPE": 0.1379,
+     "MAE": 1.2934,
+     "bias": -0.0453,
+     "n": 17280
+    },
+    "croston_a0.06": {
+     "WAPE": 0.1415,
+     "MAE": 1.3276,
+     "bias": -0.052,
+     "n": 17280
+    },
+    "sba_a0.06": {
+     "WAPE": 0.1483,
+     "MAE": 1.3906,
+     "bias": -0.0804,
+     "n": 17280
+    },
+    "tsb_a0.06": {
+     "WAPE": 0.1416,
+     "MAE": 1.3281,
+     "bias": -0.0522,
+     "n": 17280
+    },
+    "gbm": {
+     "WAPE": 0.1421,
+     "MAE": 1.3324,
+     "bias": -0.0494,
+     "n": 17280
+    }
+   },
+   "by_class": {
+    "allergy": {
+     "naive_7d": 0.2043,
+     "ma28": 0.2182,
+     "ma56": 0.3044,
+     "robust_ma28": 0.2107,
+     "snaive_364": 0.1586,
+     "ets_a0.1": 0.2028,
+     "croston_a0.06": 0.2247,
+     "sba_a0.06": 0.1986,
+     "tsb_a0.06": 0.2236,
+     "gbm": 0.216,
+     "n": 2400
+    },
+    "analgesic": {
+     "naive_7d": 0.1328,
+     "ma28": 0.098,
+     "ma56": 0.0943,
+     "robust_ma28": 0.0928,
+     "snaive_364": 0.1127,
+     "ets_a0.1": 0.1008,
+     "croston_a0.06": 0.0977,
+     "sba_a0.06": 0.1064,
+     "tsb_a0.06": 0.0978,
+     "gbm": 0.0938,
+     "n": 2400
+    },
+    "antibiotic": {
+     "naive_7d": 0.1565,
+     "ma28": 0.1279,
+     "ma56": 0.1451,
+     "robust_ma28": 0.1266,
+     "snaive_364": 0.133,
+     "ets_a0.1": 0.1293,
+     "croston_a0.06": 0.1287,
+     "sba_a0.06": 0.1426,
+     "tsb_a0.06": 0.1288,
+     "gbm": 0.1288,
+     "n": 2400
+    },
+    "chronic": {
+     "naive_7d": 0.1183,
+     "ma28": 0.0884,
+     "ma56": 0.0814,
+     "robust_ma28": 0.0817,
+     "snaive_364": 0.1059,
+     "ets_a0.1": 0.0912,
+     "croston_a0.06": 0.0859,
+     "sba_a0.06": 0.0878,
+     "tsb_a0.06": 0.0859,
+     "gbm": 0.0897,
+     "n": 2400
+    },
+    "gi": {
+     "naive_7d": 0.1651,
+     "ma28": 0.1203,
+     "ma56": 0.1095,
+     "robust_ma28": 0.1176,
+     "snaive_364": 0.1404,
+     "ets_a0.1": 0.1272,
+     "croston_a0.06": 0.1189,
+     "sba_a0.06": 0.1228,
+     "tsb_a0.06": 0.119,
+     "gbm": 0.1203,
+     "n": 2400
+    },
+    "respiratory": {
+     "naive_7d": 0.1567,
+     "ma28": 0.2152,
+     "ma56": 0.3432,
+     "robust_ma28": 0.2214,
+     "snaive_364": 0.118,
+     "ets_a0.1": 0.2048,
+     "croston_a0.06": 0.2339,
+     "sba_a0.06": 0.2556,
+     "tsb_a0.06": 0.233,
+     "gbm": 0.236,
+     "n": 2400
+    },
+    "specialty": {
+     "naive_7d": 0.7937,
+     "ma28": 0.5884,
+     "ma56": 0.5456,
+     "robust_ma28": 0.5814,
+     "snaive_364": 0.6817,
+     "ets_a0.1": 0.617,
+     "croston_a0.06": 0.5191,
+     "sba_a0.06": 0.5131,
+     "tsb_a0.06": 0.5507,
+     "gbm": 0.5652,
+     "n": 2880
+    }
+   },
+   "by_seed": {
+    "11": {
+     "naive_7d": 0.1488,
+     "ma28": 0.1322,
+     "ma56": 0.1596,
+     "robust_ma28": 0.1309,
+     "snaive_364": 0.124,
+     "ets_a0.1": 0.1315,
+     "croston_a0.06": 0.1351,
+     "sba_a0.06": 0.1418,
+     "tsb_a0.06": 0.1351,
+     "gbm": 0.1395
+    },
+    "12": {
+     "naive_7d": 0.1531,
+     "ma28": 0.1411,
+     "ma56": 0.1711,
+     "robust_ma28": 0.1391,
+     "snaive_364": 0.1284,
+     "ets_a0.1": 0.1413,
+     "croston_a0.06": 0.1441,
+     "sba_a0.06": 0.1507,
+     "tsb_a0.06": 0.1441,
+     "gbm": 0.1455
+    },
+    "13": {
+     "naive_7d": 0.1508,
+     "ma28": 0.1419,
+     "ma56": 0.174,
+     "robust_ma28": 0.1389,
+     "snaive_364": 0.127,
+     "ets_a0.1": 0.141,
+     "croston_a0.06": 0.1445,
+     "sba_a0.06": 0.1512,
+     "tsb_a0.06": 0.1445,
+     "gbm": 0.1446
+    },
+    "14": {
+     "naive_7d": 0.16,
+     "ma28": 0.1442,
+     "ma56": 0.1731,
+     "robust_ma28": 0.1394,
+     "snaive_364": 0.1304,
+     "ets_a0.1": 0.1444,
+     "croston_a0.06": 0.1478,
+     "sba_a0.06": 0.155,
+     "tsb_a0.06": 0.1479,
+     "gbm": 0.144
+    },
+    "2026": {
+     "naive_7d": 0.1443,
+     "ma28": 0.1334,
+     "ma56": 0.1658,
+     "robust_ma28": 0.131,
+     "snaive_364": 0.1198,
+     "ets_a0.1": 0.1309,
+     "croston_a0.06": 0.1357,
+     "sba_a0.06": 0.1421,
+     "tsb_a0.06": 0.1358,
+     "gbm": 0.1367
+    }
+   },
+   "intervals": {
+    "robust_ma28": {
+     "nominal": 0.8,
+     "coverage_test": 0.757,
+     "mean_width": 3.3,
+     "coverage_by_class": {
+      "allergy": 0.72,
+      "analgesic": 0.85,
+      "antibiotic": 0.843,
+      "chronic": 0.857,
+      "gi": 0.862,
+      "respiratory": 0.328,
+      "specialty": 0.827
+     }
+    },
+    "gbm": {
+     "nominal": 0.8,
+     "coverage_test": 0.746,
+     "mean_width": 3.354,
+     "coverage_by_class": {
+      "allergy": 0.653,
+      "analgesic": 0.848,
+      "antibiotic": 0.857,
+      "chronic": 0.819,
+      "gi": 0.845,
+      "respiratory": 0.334,
+      "specialty": 0.848
+     }
+    },
+    "ma28": {
+     "nominal": 0.8,
+     "coverage_test": 0.76,
+     "mean_width": 3.378,
+     "coverage_by_class": {
+      "allergy": 0.74,
+      "analgesic": 0.837,
+      "antibiotic": 0.838,
+      "chronic": 0.837,
+      "gi": 0.861,
+      "respiratory": 0.355,
+      "specialty": 0.834
+     }
+    }
+   },
+   "routing": {
+    "route": {
+     "allergy": "robust_ma28",
+     "analgesic": "ma56",
+     "antibiotic": "sba_a0.06",
+     "chronic": "ma56",
+     "gi": "ma56",
+     "respiratory": "snaive_364",
+     "specialty": "sba_a0.06"
+    },
+    "test_WAPE": 0.1155,
+    "test_MAE": 1.0838,
+    "test_bias": -0.0179
+   }
+  }
+ }
+}

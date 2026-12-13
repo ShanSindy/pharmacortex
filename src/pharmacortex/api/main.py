@@ -1,0 +1,337 @@
+"""FastAPI application. Secure defaults: no open CORS, all data routes need a bearer token, role checks per route, bounded
+pagination, uniform error bodies, security headers, audit of mutating and failed actions."""
+
+import datetime as dt
+import json
+import uuid
+from collections.abc import Callable
+from typing import Annotated, Any
+
+import jwt
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import assistant, lifecycle
+from . import audit, db, repo, security, services, settings
+from . import models as m
+
+LOCKOUT_AFTER = 5
+LOCKOUT_MINUTES = 15
+SessionDep = Annotated[Session, Depends(db.get_session)]
+
+
+class Principal(BaseModel):
+    username: str
+    role: str
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="PharmaCortex API", version="0.1.0", docs_url="/docs", redoc_url=None,
+                  description="Synthetic-data pharmacy operations intelligence. Advisory only; not clinical software.")
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next: Callable) -> Any:
+        resp = await call_next(request)
+        resp.headers.update({"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+                             "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" if not request.url.path.startswith("/docs") else ""})
+        return resp
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        return JSONResponse({"error": {"code": exc.status_code, "message": exc.detail}}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception) -> JSONResponse:
+        rid = uuid.uuid4().hex[:12]
+        audit.record(None, "unhandled_error", outcome="error", request_id=rid, path=request.url.path, type=type(exc).__name__)
+        return JSONResponse({"error": {"code": 500, "message": "internal error", "request_id": rid}}, status_code=500)
+
+    def current(request: Request) -> Principal:
+        auth = request.headers.get("authorization", "")
+        if not auth.lower().startswith("bearer "):
+            raise HTTPException(401, "authentication required", headers={"WWW-Authenticate": "Bearer"})
+        try:
+            claims = security.decode_token(auth[7:])
+        except jwt.PyJWTError:
+            raise HTTPException(401, "invalid or expired token", headers={"WWW-Authenticate": "Bearer"}) from None
+        return Principal(username=claims["sub"], role=claims.get("role", ""))
+
+    def require(role: str) -> Callable[..., Principal]:
+        def dep(p: Annotated[Principal, Depends(current)], session: SessionDep) -> Principal:
+            user = session.scalar(select(m.User).where(m.User.username == p.username))
+            if user is None or not user.is_active:                 # role comes from the DB, not from the token
+                raise HTTPException(401, "account unavailable")
+            if security.RANK.get(user.role, 0) < security.RANK[role]:
+                audit.record(user.username, "forbidden", outcome="denied", required=role)
+                raise HTTPException(403, "insufficient role")
+            return Principal(username=user.username, role=user.role)
+        return dep
+
+    viewer, analyst, admin = require("viewer"), require("analyst"), require("admin")
+
+    def ensure_loaded(session: Session) -> None:
+        if not services.STATE.ready():
+            services.STATE.refresh(session)
+        if not services.STATE.ready():
+            raise HTTPException(503, "no data loaded; run the seed command")
+
+    # ---- health / auth -------------------------------------------------------------------------
+    @app.get("/health")
+    def health(session: SessionDep) -> dict:
+        session.execute(select(1))
+        return {"status": "ok", "data_loaded": services.STATE.ready()}
+
+    class Login(BaseModel):
+        username: str = Field(max_length=64)
+        password: str = Field(max_length=256)
+
+    @app.post("/auth/login")
+    def login(body: Login, session: SessionDep) -> dict:
+        user = session.scalar(select(m.User).where(m.User.username == body.username))
+        now = dt.datetime.now(dt.UTC)
+        if user is None:
+            security.verify_password(body.password, security.DUMMY_HASH)
+            audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
+            raise HTTPException(401, "invalid credentials")
+        if user.locked_until and user.locked_until > now:
+            audit.record(user.username, "login", outcome="denied", reason="locked")
+            raise HTTPException(429, "account temporarily locked")
+        if not user.is_active or not security.verify_password(body.password, user.password_hash):
+            user.failed_logins += 1
+            if user.failed_logins >= LOCKOUT_AFTER:
+                user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+            session.commit()
+            audit.record(user.username, "login", outcome="failed", reason="bad_password")
+            raise HTTPException(401, "invalid credentials")
+        user.failed_logins = 0; user.locked_until = None
+        session.commit()
+        audit.record(user.username, "login")
+        return {"access_token": security.create_token(user.username, user.role), "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": user.role}
+
+    @app.get("/auth/me")
+    def me(p: Annotated[Principal, Depends(viewer)]) -> Principal:
+        return p
+
+    # ---- catalog / operations ------------------------------------------------------------------
+    def page(total: int, items: list, page_no: int, size: int) -> dict:
+        return {"items": items, "page": page_no, "page_size": size, "total": total}
+
+    @app.get("/overview")
+    def overview(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        ensure_loaded(session)
+        return services.overview(session)
+
+    @app.get("/medications")
+    def medications(p: Annotated[Principal, Depends(viewer)], session: SessionDep, category: str | None = None, q: Annotated[str | None, Query(max_length=64)] = None,
+                    page_no: Annotated[int, Query(alias="page", ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 25) -> dict:
+        stmt = select(m.Medication)
+        if category:
+            stmt = stmt.where(m.Medication.category == category)
+        if q:
+            stmt = stmt.where(m.Medication.name.ilike(f"%{q.replace('%', '').replace('_', '')}%"))
+        total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        rows = session.scalars(stmt.order_by(m.Medication.med_id).offset((page_no - 1) * page_size).limit(page_size)).all()
+        return page(total, [{"med_id": r.med_id, "name": r.name, "category": r.category, "shelf_life_days": r.shelf_life_days, "unit_cost": r.unit_cost, "supplier_id": r.supplier_id} for r in rows], page_no, page_size)
+
+    @app.get("/suppliers")
+    def suppliers(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        rows = session.scalars(select(m.Supplier).order_by(m.Supplier.supplier_id)).all()
+        late = {r[0]: (r[1], r[2]) for r in session.execute(
+            select(m.PurchaseOrder.supplier_id, func.avg(m.PurchaseOrder.receipt_date - m.PurchaseOrder.order_date), func.count()).where(m.PurchaseOrder.receipt_date.is_not(None)).group_by(m.PurchaseOrder.supplier_id)).all()}
+        return {"items": [{"supplier_id": r.supplier_id, "nominal_lead_days": r.lead_mean, "lead_sd_days": r.lead_sd, "observed_mean_lead_days": None if r.supplier_id not in late else round(float(late[r.supplier_id][0]), 2),
+                           "received_orders": 0 if r.supplier_id not in late else late[r.supplier_id][1]} for r in rows]}
+
+    @app.get("/inventory/balances")
+    def balances(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, page_no: Annotated[int, Query(alias="page", ge=1)] = 1,
+                 page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 50) -> dict:
+        d = repo.data_as_of(session)
+        stmt = select(m.InventoryBalance).where(m.InventoryBalance.date == d)
+        if location:
+            stmt = stmt.where(m.InventoryBalance.location_id == location)
+        total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        rows = session.scalars(stmt.order_by(m.InventoryBalance.location_id, m.InventoryBalance.med_id).offset((page_no - 1) * page_size).limit(page_size)).all()
+        return {**page(total, [{"date": str(r.date), "location_id": r.location_id, "med_id": r.med_id, "on_hand": r.on_hand} for r in rows], page_no, page_size), "as_of": str(d)}
+
+    @app.get("/inventory/movements")
+    def movements(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str, med: str, days: Annotated[int, Query(ge=1, le=180)] = 30) -> dict:
+        d = repo.data_as_of(session)
+        if d is None:
+            raise HTTPException(503, "no data loaded")
+        start = d - dt.timedelta(days=days)
+        out: list[dict] = []
+        out += [{"date": str(r.date), "kind": "dispense", "qty": -r.dispensed} for r in session.scalars(select(m.DemandDaily).where(m.DemandDaily.location_id == location, m.DemandDaily.med_id == med, m.DemandDaily.date > start, m.DemandDaily.dispensed > 0))]
+        out += [{"date": str(r.receipt_date), "kind": "receipt", "qty": r.qty_received, "po_id": r.po_id} for r in session.scalars(select(m.PurchaseOrder).where(m.PurchaseOrder.location_id == location, m.PurchaseOrder.med_id == med, m.PurchaseOrder.receipt_date > start))]
+        out += [{"date": str(r.date), "kind": "expiry_waste", "qty": -r.qty} for r in session.scalars(select(m.WasteEvent).where(m.WasteEvent.location_id == location, m.WasteEvent.med_id == med, m.WasteEvent.date > start))]
+        out.sort(key=lambda x: x["date"], reverse=True)
+        return {"location_id": location, "med_id": med, "as_of": str(d), "items": out[:500]}
+
+    @app.get("/lots/expiring")
+    def lots(p: Annotated[Principal, Depends(viewer)], session: SessionDep, days: Annotated[int, Query(ge=1, le=365)] = 60, location: str | None = None) -> dict:
+        d = session.scalar(select(func.max(m.Lot.snapshot_date)))
+        stmt = select(m.Lot).where(m.Lot.snapshot_date == d, m.Lot.expiry <= (d or dt.date.min) + dt.timedelta(days=days))
+        if location:
+            stmt = stmt.where(m.Lot.location_id == location)
+        rows = session.scalars(stmt.order_by(m.Lot.expiry).limit(500)).all()
+        return {"snapshot_date": str(d), "items": [{"location_id": r.location_id, "med_id": r.med_id, "qty": r.qty, "expiry": str(r.expiry), "days_to_expiry": (r.expiry - d).days if d else None} for r in rows]}
+
+    @app.get("/demand/{location}/{med}")
+    def demand(location: str, med: str, p: Annotated[Principal, Depends(viewer)], session: SessionDep, days: Annotated[int, Query(ge=7, le=730)] = 90) -> dict:
+        d = repo.data_as_of(session)
+        rows = session.scalars(select(m.DemandDaily).where(m.DemandDaily.location_id == location, m.DemandDaily.med_id == med, m.DemandDaily.date > (d or dt.date.min) - dt.timedelta(days=days)).order_by(m.DemandDaily.date)).all()
+        if not rows:
+            raise HTTPException(404, "series not found")
+        return {"location_id": location, "med_id": med, "unit": "units per day", "items": [{"date": str(r.date), "demanded": r.demanded, "dispensed": r.dispensed} for r in rows]}
+
+    # ---- analytics -----------------------------------------------------------------------------
+    @app.get("/forecast/{location}/{med}")
+    def forecast(location: str, med: str, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        ensure_loaded(session)
+        try:
+            return services.forecast(session, location, med)
+        except KeyError:
+            raise HTTPException(404, "series not found") from None
+
+    @app.get("/risks/stockout")
+    def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
+        ensure_loaded(session)
+        return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit)}
+
+    @app.get("/risks/expiry")
+    def risks_expiry(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
+        ensure_loaded(session)
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location)}
+
+    @app.get("/anomalies")
+    def anomalies(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
+        ensure_loaded(session)
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location)}
+
+    # ---- recommendations (advisory, human review) --------------------------------------------
+    @app.get("/recommendations")
+    def recommendations(p: Annotated[Principal, Depends(viewer)], session: SessionDep, status: str | None = None) -> dict:
+        stmt = select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(200)
+        if status:
+            stmt = stmt.where(m.Recommendation.status == status)
+        rows = session.scalars(stmt).all()
+        return {"advisory_only": True, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
+                                                   "reviewed_by": r.reviewed_by, "review_note": r.review_note, "rationale": r.rationale} for r in rows]}
+
+    @app.post("/recommendations/generate")
+    def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
+        ensure_loaded(session)
+        created = services.make_recommendations(session, location)
+        audit.record(p.username, "recommendations.generate", entity="recommendation", created=len(created))
+        return {"created": len(created)}
+
+    class Review(BaseModel):
+        decision: Annotated[str, Field(pattern="^(accepted|rejected)$")]
+        note: Annotated[str, Field(min_length=3, max_length=500)]
+
+    @app.post("/recommendations/{rec_id}/review")
+    def review(rec_id: int, body: Review, p: Annotated[Principal, Depends(analyst)], session: SessionDep) -> dict:
+        rec = session.get(m.Recommendation, rec_id)
+        if rec is None:
+            raise HTTPException(404, "not found")
+        if rec.status != "pending":
+            raise HTTPException(409, "already reviewed")
+        rec.status, rec.reviewed_by, rec.review_note = body.decision, p.username, body.note
+        session.commit()
+        audit.record(p.username, "recommendation.review", entity="recommendation", entity_id=str(rec_id), decision=body.decision)
+        return {"id": rec.id, "status": rec.status, "note": "Recorded as a human decision only; no order is placed by this system."}
+
+    # ---- model lifecycle -----------------------------------------------------------------------
+    @app.get("/models")
+    def models_list(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        rows = session.scalars(select(m.ModelVersion).order_by(m.ModelVersion.id.desc())).all()
+        return {"items": [{"id": r.id, "name": r.name, "version": r.version, "status": r.status, "fingerprint": r.fingerprint, "metrics": r.metrics, "provenance": r.provenance,
+                           "created_by": r.created_by, "promoted_by": r.promoted_by, "promotion_note": r.promotion_note} for r in rows]}
+
+    class Register(BaseModel):
+        config: dict
+
+    @app.post("/models")
+    def register(body: Register, p: Annotated[Principal, Depends(admin)], session: SessionDep) -> dict:
+        try:
+            cfg = lifecycle.load_config(json.dumps(body.config))
+        except (ValueError, KeyError) as e:
+            raise HTTPException(422, f"invalid model config: {e}") from None
+        version = (session.scalar(select(func.max(m.ModelVersion.version)).where(m.ModelVersion.name == "forecast_router")) or 0) + 1
+        mv = m.ModelVersion(name="forecast_router", version=version, status="candidate", fingerprint=cfg["fingerprint"], config=cfg, metrics=cfg.get("metrics", {}),
+                            provenance=cfg.get("provenance", {}), created_by=p.username)
+        session.add(mv); session.commit()
+        audit.record(p.username, "model.register", entity="model", entity_id=str(mv.id), version=version)
+        return {"id": mv.id, "version": version, "status": mv.status}
+
+    class Promote(BaseModel):
+        note: Annotated[str, Field(min_length=10, max_length=500)]
+        override_gate: bool = False
+
+    @app.post("/models/{model_id}/promote")
+    def promote(model_id: int, body: Promote, p: Annotated[Principal, Depends(admin)], session: SessionDep) -> dict:
+        mv = session.get(m.ModelVersion, model_id)
+        if mv is None:
+            raise HTTPException(404, "not found")
+        gate = promotion_gate(session, mv)
+        if not gate["passed"] and not body.override_gate:
+            audit.record(p.username, "model.promote", entity="model", entity_id=str(model_id), outcome="denied", gate=gate)
+            raise HTTPException(422, {"message": "promotion gate failed", "gate": gate})
+        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active")):
+            other.status = "retired"
+        mv.status, mv.promoted_by, mv.promotion_note = "active", p.username, body.note
+        session.commit()
+        audit.record(p.username, "model.promote", entity="model", entity_id=str(model_id), gate=gate, override=body.override_gate)
+        return {"id": mv.id, "status": mv.status, "gate": gate}
+
+    @app.post("/models/{model_id}/rollback")
+    def rollback(model_id: int, p: Annotated[Principal, Depends(admin)], session: SessionDep) -> dict:
+        mv = session.get(m.ModelVersion, model_id)
+        if mv is None or mv.status != "retired":
+            raise HTTPException(409, "only a retired version can be restored")
+        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active")):
+            other.status = "retired"
+        mv.status = "active"
+        session.commit()
+        audit.record(p.username, "model.rollback", entity="model", entity_id=str(model_id))
+        return {"id": mv.id, "status": mv.status}
+
+    def promotion_gate(session: Session, mv: m.ModelVersion) -> dict:
+        """Multi-criteria gate: not worse than the moving-average baseline on the held-out window, interval coverage within 10 points of
+        nominal, no WAPE regression against the active model, and a bounded bias. Failing any criterion blocks promotion unless an admin overrides (audited)."""
+        mt = mv.metrics or {}
+        checks = {
+            "beats_or_matches_ma28": mt.get("test_WAPE", 9) <= mt.get("test_ma28_WAPE", 0) * 1.02,
+            "coverage_within_10pts": abs(mt.get("test_interval_coverage", 0) - mt.get("interval_nominal", 0.8)) <= 0.10,
+            "abs_bias_below_10pct": abs(mt.get("test_bias", 1)) <= 0.10,
+        }
+        active = session.scalar(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active"))
+        checks["no_regression_vs_active"] = True if active is None else mt.get("test_WAPE", 9) <= (active.metrics or {}).get("test_WAPE", 9) * 1.02
+        return {"passed": all(checks.values()), "checks": checks}
+
+    # ---- assistant -----------------------------------------------------------------------------
+    class Ask(BaseModel):
+        question: Annotated[str, Field(min_length=3, max_length=500)]
+        location: Annotated[str | None, Field(pattern=r"^LOC-[A-C]$")] = None
+
+    @app.post("/assistant/ask")
+    def assistant_ask(body: Ask, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        ensure_loaded(session)
+        out = assistant.ask(body.question, services.STATE.snap, location=body.location)
+        audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"],
+                     reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200])
+        return {**out, "disclaimer": "Operational decision support on synthetic data. Not clinical advice. AI text is checked against deterministic results; figures come from the cited sources."}
+
+    # ---- audit ---------------------------------------------------------------------------------
+    @app.get("/audit")
+    def audit_list(p: Annotated[Principal, Depends(admin)], session: SessionDep, limit: Annotated[int, Query(ge=1, le=200)] = 50, action: str | None = None) -> dict:
+        stmt = select(m.AuditLog).order_by(m.AuditLog.id.desc()).limit(limit)
+        if action:
+            stmt = stmt.where(m.AuditLog.action == action)
+        return {"items": [{"id": r.id, "ts": r.ts.isoformat(), "username": r.username, "action": r.action, "entity": r.entity, "entity_id": r.entity_id, "outcome": r.outcome, "detail": r.detail} for r in session.scalars(stmt)]}
+
+    return app
+
+
+app = create_app()

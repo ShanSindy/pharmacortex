@@ -1,0 +1,127 @@
+import jwt
+import pytest
+
+from pharmacortex.api import settings
+
+
+def test_health_needs_no_auth_but_data_routes_do(client):
+    assert client.get("/health").json()["status"] == "ok"
+    for path in ("/overview", "/medications", "/forecast/LOC-A/MED-001", "/models", "/audit"):
+        r = client.get(path)
+        assert r.status_code == 401 and r.json()["error"]["code"] == 401
+
+
+def test_login_failures_are_generic_and_lock_the_account(client):
+    r1 = client.post("/auth/login", json={"username": "nobody", "password": "x" * 12})
+    r2 = client.post("/auth/login", json={"username": "vera", "password": "wrong-password-1"})
+    assert r1.status_code == r2.status_code == 401 and r1.json() == r2.json()
+    from pharmacortex.api import db, security
+    from pharmacortex.api import models as m
+    with db.session() as s:
+        s.add(m.User(username="locky", password_hash=security.hash_password("locky-test-password-1"), role="viewer")); s.commit()
+    for _ in range(5):
+        client.post("/auth/login", json={"username": "locky", "password": "bad-password-123"})
+    assert client.post("/auth/login", json={"username": "locky", "password": "locky-test-password-1"}).status_code == 429
+
+
+def test_tampered_expired_and_wrong_issuer_tokens_are_rejected(client):
+    from pharmacortex.api import security
+    good = security.create_token("vera", "viewer")
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {good}"}).status_code == 200
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {good[:-3]}abc"}).status_code == 401
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {security.create_token('vera', 'viewer', minutes=-5)}"}).status_code == 401
+    forged = jwt.encode({"sub": "vera", "role": "admin", "iss": "pharmacortex", "exp": 9999999999}, "wrong-secret-wrong-secret-wrong-secret", algorithm="HS256")
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
+    none_alg = jwt.encode({"sub": "vera", "iss": "pharmacortex", "exp": 9999999999}, "", algorithm="none")
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {none_alg}"}).status_code == 401
+
+
+def test_role_comes_from_the_database_not_the_token(client):
+    from pharmacortex.api import security
+    escalated = security.create_token("vera", "admin")           # token claims admin, DB says viewer
+    assert client.get("/audit", headers={"Authorization": f"Bearer {escalated}"}).status_code == 403
+
+
+def test_viewer_cannot_use_analyst_or_admin_routes(client, tokens):
+    h = tokens["vera"]
+    assert client.get("/audit", headers=h).status_code == 403
+    assert client.post("/recommendations/generate", headers=h).status_code == 403
+    assert client.post("/models", headers=h, json={"config": {}}).status_code == 403
+    assert client.get("/overview", headers=h).status_code == 200
+
+
+def test_pagination_is_bounded_and_filters_work(client, tokens):
+    h = tokens["vera"]
+    assert client.get("/medications?page_size=1000", headers=h).status_code == 422
+    r = client.get("/medications?page_size=3&page=2", headers=h).json()
+    assert r["page"] == 2 and len(r["items"]) == 3 and r["total"] == 8
+    assert all(i["category"] == "specialty" for i in client.get("/medications?category=specialty", headers=h).json()["items"])
+    assert client.get("/medications?q=%25%27%3B--", headers=h).status_code == 200        # injection-looking input is inert
+
+
+def test_forecast_returns_interval_history_units_and_limits(client, tokens):
+    r = client.get("/forecast/LOC-A/MED-001", headers=tokens["vera"]).json()
+    assert r["interval_80"][0] <= r["forecast"] <= r["interval_80"][1] and r["unit"] and len(r["history"]) == 90 and r["limitations"]
+    assert client.get("/forecast/LOC-A/NOPE", headers=tokens["vera"]).status_code == 404
+
+
+def test_risks_and_overview_are_consistent(client, tokens):
+    h = tokens["vera"]
+    ov = client.get("/overview", headers=h).json()
+    so = client.get("/risks/stockout?min_p=0.15&limit=200", headers=h).json()["items"]
+    assert ov["stockout_alerts"] == len(so) and all(i["p_stockout_7d"] >= 0.15 for i in so)
+
+
+def test_recommendation_review_flow_is_advisory_and_audited(client, tokens):
+    assert client.post("/recommendations/generate", headers=tokens["ana"]).status_code == 200
+    items = client.get("/recommendations", headers=tokens["vera"]).json()
+    assert items["advisory_only"] is True
+    if items["items"]:
+        rid = items["items"][0]["id"]
+        assert client.post(f"/recommendations/{rid}/review", headers=tokens["vera"], json={"decision": "accepted", "note": "ok ok"}).status_code == 403
+        assert client.post(f"/recommendations/{rid}/review", headers=tokens["ana"], json={"decision": "accepted", "note": "x"}).status_code == 422
+        r = client.post(f"/recommendations/{rid}/review", headers=tokens["ana"], json={"decision": "accepted", "note": "reviewed by buyer"})
+        assert r.status_code == 200 and "no order is placed" in r.json()["note"]
+        assert client.post(f"/recommendations/{rid}/review", headers=tokens["ana"], json={"decision": "rejected", "note": "again again"}).status_code == 409
+    actions = {a["action"] for a in client.get("/audit?limit=200", headers=tokens["adam"]).json()["items"]}
+    assert "recommendations.generate" in actions and "login" in actions
+
+
+def test_model_registration_rejects_unsafe_configs_and_gates_promotion(client, tokens):
+    bad = {"schema": "pharmacortex.router/v1", "routes": {"x": {"method": "os.system"}}, "fallback": {"method": "ma28"}}
+    assert client.post("/models", headers=tokens["adam"], json={"config": bad}).status_code == 422
+    cfg = {"schema": "pharmacortex.router/v1", "horizon_days": 7, "routes": {}, "fallback": {"method": "ma28", "z_lo": -1.2, "z_hi": 1.2}, "fingerprint": "t1",
+           "metrics": {"test_WAPE": 0.3, "test_ma28_WAPE": 0.2, "test_interval_coverage": 0.5, "interval_nominal": 0.8, "test_bias": 0.0}}
+    mid = client.post("/models", headers=tokens["adam"], json={"config": cfg}).json()["id"]
+    denied = client.post(f"/models/{mid}/promote", headers=tokens["adam"], json={"note": "trying to promote a worse model"})
+    assert denied.status_code == 422 and denied.json()["error"]["message"]["gate"]["passed"] is False
+    ok = client.post(f"/models/{mid}/promote", headers=tokens["adam"], json={"note": "explicit audited override for test", "override_gate": True})
+    assert ok.status_code == 200 and client.get("/forecast/LOC-A/MED-001", headers=tokens["vera"]).json()["model_version_id"] == mid
+    assert any(a["action"] == "model.promote" and a["outcome"] == "denied" for a in client.get("/audit?limit=200", headers=tokens["adam"]).json()["items"])
+
+
+def test_security_headers_and_no_open_cors(client):
+    r = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert r.headers["x-content-type-options"] == "nosniff" and "access-control-allow-origin" not in r.headers
+
+
+def test_secrets_are_not_hardcoded():
+    assert "pharmacortex_app:" not in open(settings.__file__, encoding="utf8").read().split("def database_url")[0]
+
+
+@pytest.mark.parametrize("path", ["/forecast/LOC-A/MED-001", "/demand/LOC-A/MED-001"])
+def test_unknown_paths_do_not_leak_internals(client, tokens, path):
+    r = client.get(path.replace("MED-001", "../../etc/passwd"), headers=tokens["vera"])
+    assert r.status_code in (404, 422) and "Traceback" not in r.text
+
+
+def test_assistant_endpoint_falls_back_when_model_is_down_and_is_audited(client, tokens, monkeypatch):
+    from pharmacortex import llm
+    monkeypatch.setattr(llm, "HOST", "http://127.0.0.1:9")            # nothing listens here: simulates Ollama being down
+    r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Which items risk a stockout?"})
+    body = r.json()
+    assert r.status_code == 200 and body["ai_generated"] is False and body["fallback_reason"] and body["disclaimer"]
+    assert client.post("/assistant/ask", headers={}, json={"question": "x y z"}).status_code == 401
+    assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "ok", "location": "LOC-Z; DROP"}).status_code == 422
+    assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "x" * 600}).status_code == 422
+    assert any(a["action"] == "assistant.ask" and a["outcome"] == "fallback" for a in client.get("/audit?limit=100", headers=tokens["adam"]).json()["items"])

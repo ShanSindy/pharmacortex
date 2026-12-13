@@ -1,0 +1,78 @@
+seed 2026 rows 2808
+seed 11 rows 5616
+seed 12 rows 8424
+{
+ "base_rate_val": 0.1033,
+ "base_rate_test": 0.0391,
+ "rule": {
+  "buffer_chosen_on_val": 3.0,
+  "val": {
+   "precision": 0.431,
+   "recall": 0.796,
+   "F1": 0.559,
+   "F2": 0.681,
+   "tp": 293,
+   "fp": 387,
+   "fn": 75
+  },
+  "test": {
+   "precision": 0.154,
+   "recall": 0.589,
+   "F1": 0.245,
+   "F2": 0.377,
+   "tp": 112,
+   "fp": 613,
+   "fn": 78
+  },
+  "test_default_buffer0": {
+   "precision": 0.167,
+   "recall": 0.426,
+   "F1": 0.24,
+   "F2": 0.326,
+   "tp": 81,
+   "fp": 403,
+   "fn": 109
+  }
+ },
+ "probabilistic": {
+  "threshold_chosen_on_val_F2": 0.15,
+  "val": {
+   "precision": 0.404,
+   "recall": 0.837,
+   "F1": 0.545,
+   "F2": 0.689,
+   "tp": 308,
+   "fp": 454,
+   "fn": 60
+  },
+  "test": {
+   "precision": 0.149,
+   "recall": 0.705,
+   "F1": 0.246,
+   "F2": 0.404,
+   "tp": 134,
+   "fp": 766,
+   "fn": 56
+  }
+ },
+ "probabilistic_F1_threshold": {
+  "threshold": 0.45,
+  "test": {
+   "precision": 0.209,
+   "recall": 0.489,
+   "F1": 0.293,
+   "F2": 0.386,
+   "tp": 93,
+   "fp": 351,
+   "fn": 97
+  }
+ },
+ "brier_test": {
+  "probabilistic": 0.0673,
+  "constant_base_rate": 0.0417
+ },
+ "alerts_per_location_week_test": {
+  "rule": 5.37,
+  "prob": 6.67
+ }
+}

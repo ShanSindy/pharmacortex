@@ -1,0 +1,159 @@
+"""Application services. The analytical dataset is loaded from PostgreSQL and cached per process (refreshed after imports)."""
+from __future__ import annotations
+
+import threading
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import forecast as fc
+from ..forecast_eval import forecast_with
+from ..lifecycle import FALLBACK, load_config
+from ..recommend import recommend
+from ..risk import Snapshot
+from ..risk_prob import stockout_probability
+from ..synth import Dataset
+from . import models as m
+from . import repo
+
+DEFAULT_ROUTER = {"schema": "pharmacortex.router/v1", "horizon_days": 7, "routes": {}, "fallback": {"method": FALLBACK, "z_lo": -1.3, "z_hi": 1.3}, "fingerprint": "builtin-fallback"}
+P_THRESHOLD = 0.15
+
+
+class Analytics:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.ds: Dataset | None = None
+        self.as_of: pd.Timestamp | None = None
+        self._snap: Snapshot | None = None
+        self._W: pd.DataFrame | None = None
+
+    def refresh(self, session: Session) -> None:
+        with self._lock:
+            ds = repo.load_dataset(session)
+            self.ds = ds
+            self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
+            self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
+            self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+
+    def ready(self) -> bool:
+        return self.ds is not None and self._snap is not None
+
+    @property
+    def snap(self) -> Snapshot:
+        assert self._snap is not None
+        return self._snap
+
+    @property
+    def W(self) -> pd.DataFrame:
+        assert self._W is not None
+        return self._W
+
+
+STATE = Analytics()
+
+
+def active_router(session: Session) -> tuple[dict[str, Any], int | None]:
+    mv = session.scalar(select(m.ModelVersion).where(m.ModelVersion.name == "forecast_router", m.ModelVersion.status == "active"))
+    if mv is None:
+        return DEFAULT_ROUTER, None
+    import json
+    return load_config(json.dumps(mv.config)), mv.id
+
+
+def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> dict[str, Any]:
+    cfg, model_id = active_router(session)
+    ds, W = STATE.ds, STATE.W
+    assert ds is not None
+    key = (loc, med)
+    if key not in W.columns:
+        raise KeyError("unknown series")
+    cls = str(ds.catalog.set_index("med_id").loc[med, "class"])
+    route = cfg["routes"].get(cls, cfg["fallback"])
+    h = int(cfg["horizon_days"])
+    p = float(forecast_with(route["method"], W[[key]], h).iloc[-1, 0])
+    p = 0.0 if not np.isfinite(p) else max(p, 0.0)
+    sd = np.sqrt(max(p, 0.5))
+    lo, hi = max(p + route["z_lo"] * sd, 0.0), p + route["z_hi"] * sd
+    hist = W[key].iloc[-history_days:]
+    return {"location_id": loc, "med_id": med, "category": cls, "as_of": str(W.index[-1].date()), "horizon_days": h, "unit": "units per day (mean over horizon)",
+            "forecast": round(p, 2), "interval_80": [round(lo, 2), round(hi, 2)], "method": route["method"], "model_version_id": model_id,
+            "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": int(v)} for d, v in hist.items()],
+            "limitations": ["Intervals are empirical (validation residuals) and under-cover strongly seasonal items.", "Synthetic data: not evidence of real-world accuracy."],
+            "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
+
+
+def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
+    snap = STATE.snap
+    out = []
+    for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
+        if location and loc != location:
+            continue
+        for med in snap._catalog.index:
+            r = stockout_probability(snap, loc, med)
+            if r["p_stockout"] >= min_p:
+                out.append({"location_id": loc, "med_id": med, "p_stockout_7d": round(r["p_stockout"], 3), "on_hand": r["on_hand"], "forecast_daily": r["forecast_daily"],
+                            "pending_orders": r["pending_orders"], "alert": r["p_stockout"] >= P_THRESHOLD, "source_id": r["source_id"]})
+    out.sort(key=lambda x: -x["p_stockout_7d"])
+    return out[:limit]
+
+
+def expiry_risks(location: str | None = None) -> list[dict[str, Any]]:
+    snap = STATE.snap
+    out = []
+    for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
+        if location and loc != location:
+            continue
+        for med in snap._catalog.index:
+            r = snap.expiry_risk(loc, med)
+            if r["at_risk"]:
+                out.append(r)
+    out.sort(key=lambda x: -x["expiring_units_30d"])
+    return out
+
+
+def anomalies(location: str | None = None) -> list[dict[str, Any]]:
+    snap = STATE.snap
+    out = []
+    for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
+        if location and loc != location:
+            continue
+        for med in snap._catalog.index:
+            ev = snap.anomalies(loc, med)
+            if ev:
+                out.append({"location_id": loc, "med_id": med, "events": ev, "source_id": f"anomaly:{loc}:{med}:{snap.as_of.date()}"})
+    return out
+
+
+def overview(session: Session) -> dict[str, Any]:
+    snap = STATE.snap
+    so = stockout_risks(min_p=P_THRESHOLD)
+    ex = expiry_risks()
+    an = anomalies()
+    return {"as_of": str(snap.as_of.date()), "medications": int(len(snap._catalog)), "locations": int(len(snap.ds.locations)),  # type: ignore[attr-defined]
+            "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
+            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD,
+            "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
+
+
+def make_recommendations(session: Session, location: str | None = None, only_nonzero: bool = True) -> list[dict[str, Any]]:
+    snap = STATE.snap
+    created = []
+    for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
+        if location and loc != location:
+            continue
+        for med in snap._catalog.index:
+            r = recommend(snap, loc, med)
+            if only_nonzero and r["advised_qty"] == 0:
+                continue
+            exists = session.scalar(select(m.Recommendation).where(m.Recommendation.as_of == snap.as_of.date(), m.Recommendation.location_id == loc, m.Recommendation.med_id == med))
+            if exists:
+                continue
+            rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale=r)
+            session.add(rec)
+            created.append(r)
+    session.commit()
+    return created

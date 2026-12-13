@@ -46,9 +46,24 @@ def _catalog(rng: np.random.Generator, n: int = 30) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS) -> Dataset:
+def _slow_movers(seed: int, start_index: int, n: int) -> pd.DataFrame:
+    """Intermittent, lumpy specialty items. Own RNG stream so core series are unchanged when n changes."""
+    g = np.random.default_rng([seed, 991])
+    rows = [{"med_id": f"MED-{start_index + i + 1:03d}", "name": f"Synthetic Specialty {i + 1:02d}", "class": "specialty",
+             "base_daily": float(g.uniform(0.15, 1.2)), "winter_amp": 0.0, "trend_per_year": float(g.normal(0.0, 0.05)),
+             "shelf_life_days": int(g.choice([90, 120, 240])), "unit_cost": round(float(g.uniform(20, 180)), 2),
+             "supplier_id": f"SUP-{int(g.integers(1, 5))}"} for i in range(n)]
+    return pd.DataFrame(rows)
+
+
+def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS, slow_movers: int = 0) -> Dataset:
+    """slow_movers: extra intermittent/lumpy 'specialty' items appended after the core catalog (v2 dataset profile)."""
     rng = np.random.default_rng(seed)
     catalog = _catalog(rng, n_meds)
+    if slow_movers:
+        catalog = pd.concat([catalog, _slow_movers(seed, n_meds, slow_movers)], ignore_index=True)
+    true_means: dict = {}
+    policy: dict = {}
     locations = pd.DataFrame({"location_id": ["LOC-A", "LOC-B", "LOC-C"], "name": ["Synthetic Central", "Synthetic Eastside", "Synthetic Rural"],
                               "scale": [1.0, 0.7, 0.35]})
     suppliers = pd.DataFrame({"supplier_id": [f"SUP-{i}" for i in range(1, 5)], "lead_mean": [2.0, 3.0, 4.5, 6.0], "lead_sd": [0.5, 1.0, 1.5, 2.5]})
@@ -62,14 +77,19 @@ def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS) -> Dataset:
     dow_f = np.array([1.15, 1.1, 1.05, 1.0, 1.0, 0.7, 0.55])  # Mon..Sun
 
     demand_rows: list = []; inv_rows: list = []; lot_rows: list = []; po_rows: list = []; so_rows: list = []; waste_rows: list = []; anomalies: list = []
-    doy = dates.dayofyear.to_numpy(); dow = dates.dayofweek.to_numpy()
+    doy = dates.dayofyear.to_numpy(); dow = dates.day_of_week.to_numpy()
     po_id = 0
     for _, m in catalog.iterrows():
         sup = suppliers.set_index("supplier_id").loc[m.supplier_id]
         for _, loc in locations.iterrows():
             season = 1 + m.winter_amp * np.cos(2 * np.pi * (doy - 20) / 365.25)  # winter peak
             mean = m.base_daily * loc.scale * np.clip(season, 0.2, None) * dow_f[dow] * (1 + m.trend_per_year * np.arange(days) / 365)
-            demanded = rng.poisson(np.clip(mean, 0.05, None)).astype(float)
+            mean = np.clip(mean, 0.05, None)
+            true_means[(loc.location_id, m.med_id)] = mean.copy()
+            if m["class"] == "specialty":  # gamma-mixed Poisson: bursty orders, many zero days
+                demanded = rng.poisson(mean * rng.gamma(0.4, 1 / 0.4, size=days)).astype(float)
+            else:
+                demanded = rng.poisson(mean).astype(float)
             # injected anomalies (~1.2% of days): spikes (x3-5) and zero-outage days (data/dispensing outage)
             label = np.zeros(days, dtype=object); label[:] = ""
             for d in rng.choice(np.arange(45, days), size=max(1, int(days * 0.012)), replace=False):
@@ -79,6 +99,7 @@ def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS) -> Dataset:
                     demanded[d] = 0; label[d] = "outage"
             # inventory simulation (s, S) with FEFO lots
             lead_m = sup.lead_mean; s_lvl = mean[:30].mean() * (lead_m + 4 + 2 * sup.lead_sd) ; S_lvl = s_lvl + mean[:30].mean() * 12
+            policy[(loc.location_id, m.med_id)] = (float(s_lvl), float(S_lvl))
             lots: deque = deque([[int(S_lvl), dates[0] + pd.Timedelta(days=int(m.shelf_life_days * rng.uniform(0.35, 0.9)))]])
             pending: list = []  # (arrival_date, qty, po_id)
             for t, day in enumerate(dates):
@@ -121,7 +142,7 @@ def generate(seed: int = 2026, n_meds: int = 30, days: int = DAYS) -> Dataset:
     return Dataset(catalog, locations, suppliers, cols(demand_rows, ["date", "location_id", "med_id", "demanded", "dispensed"]),
                    cols(inv_rows, ["date", "location_id", "med_id", "on_hand"]), cols(lot_rows, ["date", "location_id", "med_id", "qty", "expiry"]),
                    pd.DataFrame(po_rows), cols(so_rows, ["date", "location_id", "med_id", "shortfall"]), cols(waste_rows, ["date", "location_id", "med_id", "qty"]),
-                   {"anomalies": pd.DataFrame(anomalies), "disruptions": disruptions, "seed": seed})
+                   {"anomalies": pd.DataFrame(anomalies), "disruptions": disruptions, "seed": seed, "demand_mean": true_means, "policy": policy})
 
 
 def split_dates(days: int = DAYS, train: float = 0.70, val: float = 0.15):

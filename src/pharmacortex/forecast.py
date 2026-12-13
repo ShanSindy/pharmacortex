@@ -37,14 +37,14 @@ def _features(W: pd.DataFrame, origins: pd.DatetimeIndex) -> pd.DataFrame:
     return X
 
 
-def targets(W: pd.DataFrame, origins: pd.DatetimeIndex) -> pd.DataFrame:
-    fut = W[::-1].rolling(H, min_periods=H).mean()[::-1].shift(-1)  # mean over t+1..t+H
+def targets(W: pd.DataFrame, origins: pd.DatetimeIndex, h: int = H) -> pd.DataFrame:
+    fut = W[::-1].rolling(h, min_periods=h).mean()[::-1].shift(-1)  # mean over t+1..t+H
     s = fut.loc[origins].stack(["location_id", "med_id"], future_stack=True); s.name = "y"
     return s.reset_index()
 
 
-def build_frame(W: pd.DataFrame, origins: pd.DatetimeIndex) -> pd.DataFrame:
-    X = _features(W, origins); y = targets(W, origins)
+def build_frame(W: pd.DataFrame, origins: pd.DatetimeIndex, h: int = H) -> pd.DataFrame:
+    X = _features(W, origins); y = targets(W, origins, h)
     key = ["date", "location_id", "med_id"]
     return X.merge(y, on=key, how="left")
 
