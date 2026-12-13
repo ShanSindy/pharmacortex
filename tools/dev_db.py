@@ -5,6 +5,7 @@ Usage: python tools/dev_db.py start|stop|status|uri
        python tools/dev_db.py restore <dump> <new_db>      -> restores into a NEW database only (refuses existing names)
 Secrets live in .local/secrets (git-ignored)."""
 import datetime as dt
+import os
 import secrets
 import subprocess
 import sys
@@ -20,8 +21,24 @@ PORT = 54329
 DB, ROLE = "pharmacortex", "pharmacortex_app"
 
 
+def exe_path(name: str, platform: str = sys.platform) -> Path:
+    return BIN / (f"{name}.exe" if platform == "win32" else name)
+
+
+def detach_kwargs(platform: str = sys.platform) -> dict:
+    """Keep the server running after this script exits: a detached process group on Windows, a new session elsewhere."""
+    return {"creationflags": 0x200 | 0x8} if platform == "win32" else {"start_new_session": True}
+
+
+def pg_env(password: str, platform: str = sys.platform) -> dict:
+    """Minimal environment for the PostgreSQL client tools: the password plus what the platform needs to start a process."""
+    if platform == "win32":
+        return {"PGPASSWORD": password, "SYSTEMROOT": os.environ.get("SYSTEMROOT", "C:\\Windows")}
+    return {"PGPASSWORD": password, "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+
+
 def run(exe: str, *args: str, check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([str(BIN / f"{exe}.exe"), *args], check=check, capture_output=True, text=True, env=env)
+    return subprocess.run([str(exe_path(exe)), *args], check=check, capture_output=True, text=True, env=env)
 
 
 def secret(name: str) -> str:
@@ -47,10 +64,9 @@ def start() -> None:
         run("initdb", "-D", str(DATA), "-U", "pharmacortex_admin", "--auth=scram-sha-256", f"--pwfile={pw}", "-E", "UTF8")
     if not running():
         log = ROOT / ".local" / "pg16.log"
-        subprocess.Popen([str(BIN / "pg_ctl.exe"), "start", "-D", str(DATA), "-w", "-l", str(log), "-o", f"-h 127.0.0.1 -p {PORT} -c listen_addresses=127.0.0.1"],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS).wait(timeout=60)
-    env = {"PGPASSWORD": secret("pg_superuser.pw"), "SYSTEMROOT": "C:\\Windows"}
+        subprocess.Popen([str(exe_path("pg_ctl")), "start", "-D", str(DATA), "-w", "-l", str(log), "-o", f"-h 127.0.0.1 -p {PORT} -c listen_addresses=127.0.0.1"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detach_kwargs()).wait(timeout=60)
+    env = pg_env(secret("pg_superuser.pw"))
     base = ["-h", "127.0.0.1", "-p", str(PORT), "-U", "pharmacortex_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q", "-t", "-A"]
     have = run("psql", *base, "-c", f"select 1 from pg_roles where rolname='{ROLE}'", env=env).stdout.strip()
     if not have:
@@ -63,7 +79,7 @@ PROTECTED = {DB, "postgres", "template0", "template1"}
 
 
 def _admin(db: str = "postgres") -> tuple[list[str], dict]:
-    env = {"PGPASSWORD": secret("pg_superuser.pw"), "SYSTEMROOT": "C:\\Windows"}
+    env = pg_env(secret("pg_superuser.pw"))
     return ["-h", "127.0.0.1", "-p", str(PORT), "-U", "pharmacortex_admin", "-d", db], env
 
 

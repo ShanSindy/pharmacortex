@@ -18,3 +18,6 @@ Status: **assessed by code review only; not run on macOS** (no Mac available). D
 
 ## Not assessed
 Performance figures (forecast training time, assistant latency) and the e2e suite on macOS. A portability change set is estimated at a few small platform branches in two tool scripts plus config; it should be done test-first with CI on both platforms if the project continues.
+
+## Addendum 2026-12-13
+`tools/dev_db.py` is now platform-aware: binary names (`exe_path`), server detachment (`detach_kwargs`: Windows process flags or a new POSIX session) and the client environment (`pg_env`: `SYSTEMROOT` from the environment on Windows, `PATH` elsewhere), covered by `tests/test_dev_db_portability.py`. A CI job runs the backend suite on `macos-latest` through this tool (embedded PostgreSQL, including the backup/restore tests); its result is the macOS evidence. `tools/ollama_ctl.py`, the Playwright Edge channel and the documented `.venv/Scripts` paths remain Windows-specific (see the table above).

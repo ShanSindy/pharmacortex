@@ -10,7 +10,7 @@ pytestmark = pytest.mark.skipif(bool(os.environ.get("PHARMACORTEX_TEST_DATABASE_
 
 
 def counts(dev_db, db):
-    env = {"PGPASSWORD": dev_db.secret("pg_superuser.pw"), "SYSTEMROOT": "C:\\Windows"}
+    env = dev_db.pg_env(dev_db.secret("pg_superuser.pw"))
     q = ("select (select count(*) from medications), (select count(*) from demand_daily), (select count(*) from lots), "
          "(select count(*) from users), (select count(*) from audit_log)")
     return dev_db.run("psql", "-h", "127.0.0.1", "-p", str(dev_db.PORT), "-U", "pharmacortex_admin", "-d", db, "-t", "-A", "-c", q, env=env).stdout.strip()
