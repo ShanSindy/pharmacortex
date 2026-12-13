@@ -8,7 +8,7 @@ import urllib.request
 
 from .tools import ToolBox, ToolError
 
-HOST = "http://127.0.0.1:11437"
+HOST = os.environ.get("PHARMACORTEX_OLLAMA_URL", "http://127.0.0.1:11437")   # loopback by default; a private Compose network in containers
 MODEL = os.environ.get("PHARMACORTEX_MODEL", "gpt-oss:20b")
 MAX_STEPS = 6
 SYSTEM = ("You are a pharmacy operations assistant working ONLY from tool results. Rules: (1) call tools to get facts; never guess or compute "

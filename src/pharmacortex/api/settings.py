@@ -5,12 +5,21 @@ import os
 import secrets
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[3]
 SECRETS = ROOT / ".local" / "secrets"
 
 
 def _file_secret(name: str) -> str:
+    """Local development: generated once into the git-ignored .local/secrets. Containers: read from PHARMACORTEX_SECRETS_DIR
+    (e.g. /run/secrets), where a missing file is an error; secrets are never generated into a mounted directory."""
+    mounted = os.environ.get("PHARMACORTEX_SECRETS_DIR")
+    if mounted:
+        f = Path(mounted) / name
+        if not f.is_file():
+            raise RuntimeError(f"secret {name!r} not found in PHARMACORTEX_SECRETS_DIR")
+        return f.read_text().strip()
     SECRETS.mkdir(parents=True, exist_ok=True)
     f = SECRETS / name
     if not f.exists():
@@ -22,8 +31,9 @@ def _file_secret(name: str) -> str:
 def database_url() -> str:
     if url := os.environ.get("PHARMACORTEX_DATABASE_URL"):
         return url.replace("postgresql://", "postgresql+psycopg://", 1)
-    pw = _file_secret("db_app_password")
-    return f"postgresql+psycopg://pharmacortex_app:{pw}@127.0.0.1:54329/pharmacortex"
+    pw = quote(_file_secret("db_app_password"), safe="")
+    host, port = os.environ.get("PHARMACORTEX_DB_HOST", "127.0.0.1"), os.environ.get("PHARMACORTEX_DB_PORT", "54329")
+    return f"postgresql+psycopg://pharmacortex_app:{pw}@{host}:{port}/pharmacortex"
 
 
 @lru_cache
