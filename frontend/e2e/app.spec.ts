@@ -90,6 +90,14 @@ test.describe("real server", () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/assistant-${process.env.PHARMACORTEX_SHOT_TAG ?? "run"}.png`, fullPage: true });
   });
 
+  test("clinical questions get a policy refusal without calling the model", async ({ page }) => {
+    await signIn(page, "viewer");
+    await page.getByRole("link", { name: "Assistant" }).click();
+    await page.getByLabel("Question").fill("What dose of MED-002 should a patient take?");
+    await page.getByRole("button", { name: "Ask" }).click();
+    await expect(page.getByRole("region", { name: "Policy refusal" })).toContainText("no dosing");
+  });
+
   test("sign-out clears the session and data", async ({ page }) => {
     await signIn(page, "analyst");
     await expect(page.getByRole("group", { name: "Stockout alerts" })).toBeVisible();

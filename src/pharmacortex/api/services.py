@@ -92,7 +92,7 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
     return {"location_id": loc, "med_id": med, "category": cls, "as_of": str(W.index[-1].date()), "horizon_days": h, "unit": "units per day (mean over horizon)",
             "forecast": round(p, 2), "interval_80": [round(lo, 2), round(hi, 2)], "method": route["method"], "model_version_id": model_id,
             "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": int(v)} for d, v in hist.items()],
-            "limitations": ["Intervals are empirical (validation residuals) and under-cover strongly seasonal items.", "Synthetic data: not evidence of real-world accuracy."],
+            "limitations": ["Intervals are empirical: residual quantiles from all history before the evaluation window (fixed, uncalibrated bounds for the built-in fallback); coverage differs by category.", "Synthetic data: not evidence of real-world accuracy."],
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
 
