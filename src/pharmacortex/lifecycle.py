@@ -23,7 +23,8 @@ def _z(y: pd.Series, p: pd.Series) -> np.ndarray:
 
 
 def train_router(datasets: list[Dataset], seeds: list[int], h: int = 7, interval: float = 0.8) -> dict[str, Any]:
-    frames, names = [], []
+    frames: list[pd.DataFrame] = []
+    names: list[str] = []
     for ds, sd in zip(datasets, seeds, strict=True):
         F, names = prepare(ds, sd, h)
         frames.append(F)
