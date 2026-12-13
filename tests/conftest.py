@@ -20,7 +20,7 @@ def api_env():
         return url
     import dev_db
     dev_db.start()
-    env = {"PGPASSWORD": dev_db.secret("pg_superuser.pw"), "SYSTEMROOT": "C:\\Windows"}
+    env = dev_db.pg_env(dev_db.secret("pg_superuser.pw"))
     base = ["-h", "127.0.0.1", "-p", str(dev_db.PORT), "-U", "pharmacortex_admin", "-d", "postgres", "-q", "-t", "-A"]
     if not dev_db.run("psql", *base, "-c", "select 1 from pg_database where datname='pharmacortex_test'", env=env).stdout.strip():
         dev_db.run("psql", *base, "-c", f"create database pharmacortex_test owner {dev_db.ROLE}", env=env)
