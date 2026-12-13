@@ -2,6 +2,8 @@
 
 PharmaCortex is a local, single-machine prototype for pharmacy inventory operations: demand forecasting with uncertainty intervals, stockout and expiry risk, advisory replenishment with human review, anomaly detection, a model registry with a promotion gate, and an AI assistant that explains the deterministic results using only read-only tools.
 
+> **Status: under active development.** Developed in the open through pull requests. The container deployment in `deploy/` has not been executed yet, the assistant's policy guard awaits a fresh hold-out evaluation (v2), and audit-log hardening and coverage improvements are open; see Known limitations and docs/progress.md.
+
 > **Synthetic data only. Not a medical device.** It gives no diagnosis, treatment or dosing guidance and never places orders or changes inventory. No clinical validation, regulatory compliance or production readiness is claimed. All figures below come from synthetic benchmarks.
 
 ![Overview (light theme)](docs/screenshots/light-overview.png)

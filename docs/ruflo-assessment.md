@@ -22,7 +22,7 @@ Why 3.87.0: all 13 published GitHub advisories (incl. critical browser_open RCE,
 `.npmrc`, `package.json`/lock, `tools/ruflo.sh`, `tools/netlog.cjs`, `.gitignore`, `.mcp.json` (hardened), `.claude/settings.json` (hardened), `CLAUDE.md` (replaced; Ruflo's original in `docs/ruflo-init-originals/`), `.claude-flow/`, `.swarm/`, `.ruflo-state/`, `.claude/skills/` (11 Superpowers/UI-UX copies, 80/80 hashes verified). Nothing global changed: `~/.claude/settings.json`, `~/.gitconfig` hashes identical; no `~/.ruflo`, `~/.claude-flow`, `~/.swarm`.
 
 ## Skills
-Bundle copied from `medibridge-local-skills` (original untouched). `verify-local-skills.ps1`: 80/80 hashes, 11/11 folders, policy hash OK, skills path git-ignored. Its only FAIL is "policy import in CLAUDE.local.md": intentional, that policy is MediBridge-specific; PharmaCortex responsibilities live in `CLAUDE.md`.
+Bundle copied from a separate local skills folder (original untouched). `verify-local-skills.ps1`: 80/80 hashes, 11/11 folders, policy hash OK, skills path git-ignored. Its only FAIL is "policy import in CLAUDE.local.md": intentional, that policy belongs to another project; PharmaCortex responsibilities live in `CLAUDE.md`.
 
 ---
 ## Addendum 2026-12-13 (append-only): final runtime evaluation and the discarded run

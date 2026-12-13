@@ -13,7 +13,7 @@
 ## Global Constraints
 - Spend $0; synthetic data only; no clinical advice, dosing or autonomous purchasing (§1, §4).
 - Commit identity `Shan Sindy <196735728+ShanSindy@users.noreply.github.com>`, Conventional Commits, no AI trailers, explicit staging, no push/force/history rewrite, no global git/Claude config changes (§17).
-- MediBridge, DataFlowFoundry, shan-sindy-portfolio untouched; their Docker workloads not started/stopped (§14, §18).
+- Other local projects untouched; their Docker workloads not started/stopped (§14, §18).
 - Ollama loopback only (127.0.0.1:11437), cloud disabled, never exposed to browsers (§8).
 - Test data never used for model selection or tuning (§6). Preserve failed experiments (§2, §9).
 
@@ -29,7 +29,7 @@ P0 baseline -> P1 data -> P2 forecasting -> P3 risk -> P4 AI core + eval -> P5 b
 
 ### P0: Baseline (§2, §17)
 - [ ] Commit current state in focused commits on `main` initial baseline after reviewing tracked files and gitleaks (docs addendum already written).
-- [ ] Verify skills discoverable. Limitation: this session's cwd is the MediBridge repo, so the PharmaCortex `.claude/skills` copy is not auto-discovered here; the identical bundle skills are invokable via Skill tool. Record in ledger.
+- [ ] Verify skills discoverable. Limitation: this session's cwd is another local repository, so the PharmaCortex `.claude/skills` copy is not auto-discovered here; the identical bundle skills are invokable via Skill tool. Record in ledger.
 - Verify: `git status` clean, gitleaks clean, `tools/verify_skills.py` PASS.
 
 ### P1: Data (§5)

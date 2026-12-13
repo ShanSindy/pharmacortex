@@ -49,4 +49,4 @@ Deterministic analytics (forecasts, stockout probabilities, recommendations) are
 ## Repository publication review
 - `.mcp.json`: one MCP server (Ruflo via `node_modules/ruflo`), `autoStart: false`, auto-update disabled, no secrets or absolute paths. Suitable to publish; it documents a development tool, not part of the product.
 - `.claude/settings.json`: empty allow list; deny rules for `.env` reads, global npm installs, `@latest`/`@alpha` npx, `curl | sh` and `git push`. No secrets or absolute paths. Suitable to publish. The `claudeFlow` block is Ruflo's generated default config (most features disabled); harmless but noisy.
-- `CLAUDE.md`: no secrets or absolute paths, but it names the maintainer's other private projects in its boundary rules. Maintainer decision before publication: keep (it is honest about the working constraints) or generalise to "other local projects".
+- `CLAUDE.md`: no secrets or absolute paths. Before publication (2026-12-13) the names of the maintainer's other local projects were replaced with "other local projects" in current documentation; they remain in earlier commits because history is not rewritten.
