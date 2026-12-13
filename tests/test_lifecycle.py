@@ -38,3 +38,20 @@ def test_config_is_plain_json_and_roundtrips(small):
 def test_load_rejects_unsupported_or_unknown_methods(bad):
     with pytest.raises(ValueError):
         lifecycle.load_config(bad)
+
+
+def test_intervals_are_calibrated_on_all_pre_test_history_while_selection_stays_on_validation(small):
+    """Validation-window-only calibration under-covered seasonal items (docs/forecasting.md); residuals from every season before the
+    test window are used instead; method selection is still validation-only (covered by test_selection_ignores_the_test_window)."""
+    base = lifecycle.train_router(small, [1, 2])
+    tampered = []
+    for ds in small:
+        d = generate(seed=int(ds.truth["seed"]), n_meds=6, days=DAYS, slow_movers=1)
+        lo, hi = pd.Timestamp("2025-01-01") + pd.Timedelta(days=100), pd.Timestamp("2025-01-01") + pd.Timedelta(days=300)
+        m = (d.demand.date >= lo) & (d.demand.date < hi)
+        d.demand.loc[m, "demanded"] = d.demand.loc[m, "demanded"] * 3
+        tampered.append(d)
+    other = lifecycle.train_router(tampered, [1, 2])
+    assert any(other["routes"][c]["z_hi"] != base["routes"][c]["z_hi"] for c in base["routes"])
+    assert base["routes"][next(iter(base["routes"]))]["n_calibration"] > base["routes"][next(iter(base["routes"]))]["n_val"]
+    assert base["provenance"]["interval_calibration"].startswith("train+validation")

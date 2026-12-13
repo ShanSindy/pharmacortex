@@ -30,15 +30,20 @@ def train_router(datasets: list[Dataset], seeds: list[int], h: int = 7, interval
         frames.append(F)
     A = pd.concat(frames, ignore_index=True).dropna(subset=["y", "ma28"])
     val, test = A[A.split == "val"], A[A.split == "test"]
+    calib = A[A.split.isin(["train", "val"])]   # every season before the test window (docs/forecasting.md, interval investigation)
     cands = [n for n in names if n != "naive_7d"]
     lo_q, hi_q = (1 - interval) / 2, 1 - (1 - interval) / 2
     routes: dict[str, Any] = {}
     for c, g in val.groupby("cls"):
         scores = {n: wape(g.y, g[n].fillna(g["ma28"])) for n in cands}
         best = min(scores, key=lambda n: scores[n])
-        z = _z(g.y, g[best].fillna(g["ma28"]))
-        routes[str(c)] = {"method": best, "val_wape": round(scores[best], 4), "z_lo": float(np.quantile(z, lo_q)), "z_hi": float(np.quantile(z, hi_q)), "n_val": int(len(g))}
-    fb_z = _z(val.y, val[FALLBACK].fillna(val["ma28"]))
+        gc = calib[calib.cls == c]
+        z = _z(gc.y, gc[best].fillna(gc["ma28"]))
+        z = z[np.isfinite(z)]
+        routes[str(c)] = {"method": best, "val_wape": round(scores[best], 4), "z_lo": float(np.quantile(z, lo_q)), "z_hi": float(np.quantile(z, hi_q)),
+                          "n_val": int(len(g)), "n_calibration": int(len(z))}
+    fb_z = _z(calib.y, calib[FALLBACK].fillna(calib["ma28"]))
+    fb_z = fb_z[np.isfinite(fb_z)]
     fallback = {"method": FALLBACK, "z_lo": float(np.quantile(fb_z, lo_q)), "z_hi": float(np.quantile(fb_z, hi_q))}
     # report (test evaluated once; never used above)
     pred = pd.Series(np.nan, index=test.index)
@@ -55,6 +60,7 @@ def train_router(datasets: list[Dataset], seeds: list[int], h: int = 7, interval
     train_end, val_end = split_dates(730)
     config = {"schema": SCHEMA, "horizon_days": h, "routes": routes, "fallback": fallback, "metrics": metrics,
               "provenance": {"seeds": seeds, "train_end": str(train_end.date()), "val_end": str(val_end.date()), "selection_data": "validation only",
+                              "interval_calibration": "train+validation residuals (all seasons before the test window)",
                              "candidate_methods": cands}}
     config["fingerprint"] = hashlib.sha256(json.dumps({k: config[k] for k in ("schema", "horizon_days", "routes", "fallback")}, sort_keys=True).encode()).hexdigest()
     return config
