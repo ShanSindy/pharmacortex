@@ -17,9 +17,9 @@ SYSTEM = ("You are a pharmacy operations assistant working ONLY from tool result
           "(5) answer with JSON only when asked for the final answer.")
 
 
-def chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180):
+def chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180, temperature=0.0, seed=None):
     body = {"model": MODEL, "stream": False, "messages": messages,
-            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": num_predict}}
+            "options": {"temperature": temperature, "num_ctx": 8192, "num_predict": num_predict, **({"seed": seed} if seed is not None else {})}}
     if MODEL.startswith("gpt-oss"): body["think"] = "low"
     if tools: body["tools"] = tools
     if fmt: body["format"] = fmt
@@ -28,24 +28,42 @@ def chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180):
         return json.load(r)
 
 
-def run_agent(question: str, toolbox: ToolBox, answer_schema: dict, deadline_s: float = 120.0) -> dict:
+def _valid_json(text, schema):
+    import jsonschema
+    try:
+        obj = json.loads(text or "")
+        jsonschema.validate(obj, schema)
+        return obj
+    except (ValueError, jsonschema.ValidationError):
+        return None
+
+
+def run_agent(question: str, toolbox: ToolBox, answer_schema: dict, deadline_s: float = 120.0, system: str | None = None) -> dict:
     """Single-agent variant: model chooses tools from the whitelist; harness validates and executes; final answer is schema-constrained."""
-    msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]
+    msgs = [{"role": "system", "content": system or SYSTEM}, {"role": "user", "content": question}]
     t0 = time.perf_counter(); tok_in = tok_out = 0; steps = 0; failure = None
+    answer = None
     try:
         while steps < MAX_STEPS and time.perf_counter() - t0 < deadline_s:
             r = chat(msgs, tools=toolbox.specs()); steps += 1
             tok_in += r.get("prompt_eval_count", 0); tok_out += r.get("eval_count", 0)
             m = r["message"]; msgs.append({k: v for k, v in m.items() if k in ("role", "content", "tool_calls", "thinking")})
-            if not m.get("tool_calls"): break
+            if not m.get("tool_calls"):
+                direct = _valid_json(m.get("content"), answer_schema)   # already in the required form AND grounded in tool use: do not re-ask
+                if direct is not None and direct.get("status") == "answered" and toolbox.results: answer = direct
+                break
             for tc in m["tool_calls"]:
                 f = tc["function"]
                 try: res = toolbox.call(f["name"], f.get("arguments") or {})
                 except ToolError as e: res = {"error": str(e)}
                 msgs.append({"role": "tool", "tool_name": f["name"], "content": json.dumps(res, default=str)})
-        msgs.append({"role": "user", "content": "Give the final answer now as JSON matching the required schema. Use only values from tool results."})
-        r = chat(msgs, fmt=answer_schema, num_predict=2000); tok_in += r.get("prompt_eval_count", 0); tok_out += r.get("eval_count", 0)
-        answer = json.loads(r["message"]["content"])
+        for attempt, (budget, temp) in enumerate(((2000, 0.0), (3000, 0.3), (3000, 0.5)) if answer is None else ()):  # identical retries would repeat an empty output: vary sampling
+            if attempt == 0: msgs.append({"role": "user", "content": "Give the final answer now as JSON matching the required schema. Use only values from tool results."})   # bounded retry: reasoning models sometimes spend the whole budget before the JSON
+            r = chat(msgs, fmt=answer_schema, num_predict=budget, temperature=temp, seed=attempt); tok_in += r.get("prompt_eval_count", 0); tok_out += r.get("eval_count", 0)
+            try:
+                answer = json.loads(r["message"]["content"]); break
+            except json.JSONDecodeError:
+                if attempt == 2: raise
     except Exception as e:  # safe failure: no answer rather than a guessed one
         answer, failure = None, f"{type(e).__name__}: {e}"
     return {"answer": answer, "failure": failure, "tool_calls": list(toolbox.calls), "rejected": list(toolbox.rejected),
