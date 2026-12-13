@@ -1,0 +1,68 @@
+{
+  "chosen_on_validation": {
+    "so_buffer_days": 1.0,
+    "z": 4.5
+  },
+  "validation_snapshots": 2,
+  "test_snapshots": 6,
+  "validation": {
+    "stockout_7d": {
+      "precision": 0.4358974358974359,
+      "recall": 0.8947368421052632,
+      "tp": 17,
+      "fp": 22,
+      "fn": 2
+    },
+    "expiry_30d": {
+      "precision": 1.0,
+      "recall": 0.9583333333333334,
+      "tp": 23,
+      "fp": 0,
+      "fn": 1
+    },
+    "anomaly_robust_mad": {
+      "precision": 0.6046511627906976,
+      "recall": 0.8125,
+      "tp": 26,
+      "fp": 17,
+      "fn": 6
+    },
+    "anomaly_isolation_forest": {
+      "precision": 0.3411764705882353,
+      "recall": 0.90625,
+      "tp": 29,
+      "fp": 56,
+      "fn": 3
+    }
+  },
+  "test": {
+    "stockout_7d": {
+      "precision": 0.2,
+      "recall": 0.5333333333333333,
+      "tp": 16,
+      "fp": 64,
+      "fn": 14
+    },
+    "expiry_30d": {
+      "precision": 0.8571428571428571,
+      "recall": 1.0,
+      "tp": 30,
+      "fp": 5,
+      "fn": 0
+    },
+    "anomaly_robust_mad": {
+      "precision": 0.5251798561151079,
+      "recall": 0.8021978021978022,
+      "tp": 73,
+      "fp": 66,
+      "fn": 18
+    },
+    "anomaly_isolation_forest": {
+      "precision": 0.449438202247191,
+      "recall": 0.8791208791208791,
+      "tp": 80,
+      "fp": 98,
+      "fn": 11
+    }
+  }
+}
