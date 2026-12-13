@@ -1,0 +1,10 @@
+{
+  "name": "pharmacortex-dev-tooling",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PharmaCortex development tooling (Ruflo pinned, project-local). The application itself is not implemented yet.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "ruflo": "3.87.0"
+  }
+}
