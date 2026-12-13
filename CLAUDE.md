@@ -5,10 +5,10 @@ recommendations; no autonomous medication orders or purchasing. Application: Fas
 React/TypeScript SPA (`frontend/`), local Ollama assistant. Commands, ports and test gates: docs/operations.md.
 
 ## Boundaries
-- Never touch MediBridge, DataFlowFoundry or shan-sindy-portfolio, their databases, containers, volumes, venvs, secrets or evidence.
+- Never touch other local projects on this machine (separate repositories), their databases, containers, volumes, venvs, secrets or evidence. Do not start Docker where that could restart their workloads.
 - No global installs, no global Claude/npm/git config changes, no permission bypasses, no paid APIs or billing-enabled services.
 - No external federation, telemetry, cloud routing or hosted memory. Ruflo runs only from `node_modules/ruflo` (pinned, see docs/ruflo-assessment.md) via `tools/ruflo.sh`. Never `npx ...@latest`.
-- Commit only when asked, with explicit paths. No push or publishing until the maintainer approves a finished milestone.
+- Public repository: github.com/ShanSindy/pharmacortex. Incremental workflow: focused branch -> tests -> local verification -> Conventional Commit -> push branch -> PR -> exact-head CI -> `gh pr merge <n> --merge --match-head-commit <sha>` -> post-merge CI -> sync main. Explicit staging; no force pushes, history rewriting, admin bypass, direct pushes to main or AI co-author trailers. Identity: Shan Sindy <196735728+ShanSindy@users.noreply.github.com>.
 
 ## Who does what (one layer each; no nested orchestration)
 - **Claude Code (native)**: the executor. Reads/edits files, runs commands, owns the final result. Native subagents only for read-only research or isolated parallel work the maintainer has approved.
