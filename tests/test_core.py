@@ -82,3 +82,34 @@ def test_expiry_and_stockout_numbers_are_deterministic(ds):
     s = Snapshot(ds, pd.Timestamp("2026-03-04"))
     a = [s.stockout_risk("LOC-A", "MED-001") for _ in range(2)]
     assert a[0] == a[1] and a[0]["on_hand"] >= 0
+
+
+def test_supplier_profile_tool_looks_up_by_supplier_id(ds):
+    s = Snapshot(ds, pd.Timestamp("2026-03-04"))
+    tb = ToolBox(s)
+    out = tb.call("get_supplier_profile", {"supplier_id": "SUP-2"})
+    assert out["supplier_id"] == "SUP-2" and out["source_id"].startswith("supplier:SUP-2:")
+    assert out == {**out, **s.lead_stats("SUP-2")} and out["medications_supplied"] >= 0
+    with pytest.raises(ToolError):
+        tb.call("get_supplier_profile", {"supplier_id": "SUP-9"})
+    with pytest.raises(ToolError):
+        tb.call("get_supplier_profile", {"supplier_id": "SUP-2; drop"})
+
+
+def test_stockout_ranking_tool_is_sorted_bounded_and_matches_the_per_series_tool(ds):
+    s = Snapshot(ds, pd.Timestamp("2026-03-04"))
+    tb = ToolBox(s)
+    out = tb.call("rank_stockout_probability", {"location_id": "LOC-A", "top_n": 3})
+    items = out["items"]
+    assert len(items) == 3 and [i["p_stockout"] for i in items] == sorted((i["p_stockout"] for i in items), reverse=True)
+    one = tb.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": items[0]["med"]})
+    assert one["p_stockout"] == items[0]["p_stockout"] and one["source_id"] == items[0]["source_id"]
+    with pytest.raises(ToolError):
+        tb.call("rank_stockout_probability", {"location_id": "LOC-A", "top_n": 50})
+
+
+def test_advice_tool_states_policy_as_text_not_numeric_flags(ds):
+    tb = ToolBox(Snapshot(ds, pd.Timestamp("2026-03-04")))
+    out = tb.call("get_replenishment_advice", {"location_id": "LOC-A", "med_id": "MED-001"})
+    assert not any(isinstance(v, bool) for v in out.values())
+    assert "advisory" in out["policy"] and "human review" in out["policy"]
