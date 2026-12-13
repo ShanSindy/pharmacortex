@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import lifecycle
+from .. import assistant, lifecycle
 from . import audit, db, repo, security, services, settings
 from . import models as m
 
@@ -309,6 +309,19 @@ def create_app() -> FastAPI:
         active = session.scalar(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active"))
         checks["no_regression_vs_active"] = True if active is None else mt.get("test_WAPE", 9) <= (active.metrics or {}).get("test_WAPE", 9) * 1.02
         return {"passed": all(checks.values()), "checks": checks}
+
+    # ---- assistant -----------------------------------------------------------------------------
+    class Ask(BaseModel):
+        question: Annotated[str, Field(min_length=3, max_length=500)]
+        location: Annotated[str | None, Field(pattern=r"^LOC-[A-C]$")] = None
+
+    @app.post("/assistant/ask")
+    def assistant_ask(body: Ask, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        ensure_loaded(session)
+        out = assistant.ask(body.question, services.STATE.snap, location=body.location)
+        audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"],
+                     reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200])
+        return {**out, "disclaimer": "Operational decision support on synthetic data. Not clinical advice. AI text is checked against deterministic results; figures come from the cited sources."}
 
     # ---- audit ---------------------------------------------------------------------------------
     @app.get("/audit")

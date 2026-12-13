@@ -113,3 +113,15 @@ def test_secrets_are_not_hardcoded():
 def test_unknown_paths_do_not_leak_internals(client, tokens, path):
     r = client.get(path.replace("MED-001", "../../etc/passwd"), headers=tokens["vera"])
     assert r.status_code in (404, 422) and "Traceback" not in r.text
+
+
+def test_assistant_endpoint_falls_back_when_model_is_down_and_is_audited(client, tokens, monkeypatch):
+    from pharmacortex import llm
+    monkeypatch.setattr(llm, "HOST", "http://127.0.0.1:9")            # nothing listens here: simulates Ollama being down
+    r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Which items risk a stockout?"})
+    body = r.json()
+    assert r.status_code == 200 and body["ai_generated"] is False and body["fallback_reason"] and body["disclaimer"]
+    assert client.post("/assistant/ask", headers={}, json={"question": "x y z"}).status_code == 401
+    assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "ok", "location": "LOC-Z; DROP"}).status_code == 422
+    assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "x" * 600}).status_code == 422
+    assert any(a["action"] == "assistant.ask" and a["outcome"] == "fallback" for a in client.get("/audit?limit=100", headers=tokens["adam"]).json()["items"])

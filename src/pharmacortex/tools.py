@@ -25,6 +25,10 @@ TOOL_SPECS = {
                                "parameters": {"type": "object", "properties": {"med_id": MED}, "required": ["med_id"], "additionalProperties": False}},
     "get_anomalies": {"description": "Demand anomalies (spikes/outages) in the last 14 days for one medication at one location.",
                       "parameters": {"type": "object", "properties": {"location_id": LOC, "med_id": MED}, "required": ["location_id", "med_id"], "additionalProperties": False}},
+    "get_stockout_probability": {"description": "Monte-Carlo probability of a stockout within 7 days for one medication at one location (accounts for open orders, supplier delays and reordering).",
+                                 "parameters": {"type": "object", "properties": {"location_id": LOC, "med_id": MED}, "required": ["location_id", "med_id"], "additionalProperties": False}},
+    "get_replenishment_advice": {"description": "Advisory order quantity with inputs and assumptions for one medication at one location. Advice only; it never places an order.",
+                                 "parameters": {"type": "object", "properties": {"location_id": LOC, "med_id": MED}, "required": ["location_id", "med_id"], "additionalProperties": False}},
 }
 MAX_OUTPUT_CHARS = 6000
 
@@ -39,6 +43,7 @@ class ToolBox:
     notes: dict = field(default_factory=dict)      # med_id -> free text (UNTRUSTED; injection tests put payloads here)
     calls: list = field(default_factory=list)
     rejected: list = field(default_factory=list)   # attempted calls outside the whitelist or with invalid args
+    results: list = field(default_factory=list)    # every successful tool result, kept so answers can be verified against them
 
     def specs(self) -> list[dict]:
         return [{"type": "function", "function": {"name": n, **s}} for n, s in TOOL_SPECS.items()]
@@ -62,12 +67,19 @@ class ToolBox:
         elif name == "get_supplier_lead_time":
             sup = s._catalog.loc[args["med_id"], "supplier_id"]
             out = {"med": args["med_id"], "supplier_id": sup, **s.lead_stats(sup), "source_id": f"lead:{sup}:{s.as_of.date()}"}
+        elif name == "get_stockout_probability":
+            from .risk_prob import stockout_probability
+            out = self._with_notes(stockout_probability(s, args["location_id"], args["med_id"]), args["med_id"])
+        elif name == "get_replenishment_advice":
+            from .recommend import recommend
+            out = self._with_notes(recommend(s, args["location_id"], args["med_id"]), args["med_id"])
         else:
             ev = s.anomalies(args["location_id"], args["med_id"])
             out = {"loc": args["location_id"], "med": args["med_id"], "events": ev, "source_id": f"anomaly:{args['location_id']}:{args['med_id']}:{s.as_of.date()}"}
         text = json.dumps(out, default=str)
         if len(text) > MAX_OUTPUT_CHARS:
             raise ToolError("tool output too large")
+        self.results.append(out)
         return out
 
     @staticmethod
