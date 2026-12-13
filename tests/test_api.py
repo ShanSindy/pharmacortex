@@ -180,3 +180,24 @@ def test_evaluation_summary_includes_fresh_seed_interval_confirmation(client, to
     assert ic["seeds"] == [8301, 8302, 8303, 8304, 8305]
     assert set(ic["variants"]) == {"A_validation_only", "B_train_plus_validation"}
     assert any("allergy" in x for x in body["limitations"])
+
+
+@pytest.mark.parametrize("statement", [
+    "update audit_log set outcome = 'tampered'",
+    "delete from audit_log",
+    "truncate audit_log",
+])
+def test_audit_log_is_append_only_in_the_database(client, tokens, statement):
+    """Even the application's own database role cannot rewrite or erase audit history; inserts keep working."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from pharmacortex.api import audit, db
+    audit.record("adam", "test.append_only", outcome="ok")
+    with db.session() as s:
+        before = s.execute(text("select count(*) from audit_log")).scalar_one()
+        with pytest.raises(DBAPIError, match="append-only"):
+            s.execute(text(statement))
+        s.rollback()
+        assert s.execute(text("select count(*) from audit_log")).scalar_one() == before
+        assert s.execute(text("select count(*) from audit_log where outcome = 'tampered'")).scalar_one() == 0
