@@ -1,0 +1,89 @@
+# PharmaCortex local deployment (synthetic data only). NOT YET EXECUTED: see docs/deployment.md for the verification status
+# and the blocker. Project-specific names, ports, volumes and network so it cannot collide with other local stacks.
+name: pharmacortex
+
+services:
+  db:
+    image: postgres:16-bookworm            # official image; pin by digest before first use
+    restart: "no"                          # never auto-start with the Docker daemon
+    environment:
+      POSTGRES_DB: pharmacortex
+      POSTGRES_USER: pharmacortex_app
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_app_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    secrets: [db_app_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]                    # no published port: reachable only from the api container
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pharmacortex_app -d pharmacortex"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    read_only: true
+    tmpfs: [/var/run/postgresql, /tmp]
+    security_opt: ["no-new-privileges:true"]
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: pharmacortex/app:local
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PHARMACORTEX_DB_HOST: db
+      PHARMACORTEX_DB_PORT: "5432"
+      PHARMACORTEX_OLLAMA_URL: http://ollama:11434
+      PHARMACORTEX_TOKEN_MINUTES: "30"
+    secrets: [db_app_password, jwt_secret]
+    ports:
+      - "127.0.0.1:8180:8000"              # loopback only; 8180 avoids the dev server's 8000
+    networks: [edge, backend, ai]       # edge carries only the published loopback port
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  ollama:                                  # optional: docker compose --profile ai up
+    profiles: ["ai"]
+    image: ollama/ollama:latest            # pin a tested version by digest before first use
+    restart: "no"
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434           # inside the private network only; no published port
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_KEEP_ALIVE: 5m
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    volumes:
+      - ollama:/root/.ollama
+    networks: [ai]
+    security_opt: ["no-new-privileges:true"]
+    # GPU (NVIDIA Container Toolkit required); remove this block for CPU-only:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+networks:
+  edge: {}                                 # ordinary bridge for the published port
+  backend:
+    internal: true                         # no egress for the database network
+  ai:
+    internal: true                         # no internet access; pull the model once first (docs/deployment.md)
+
+volumes:
+  pgdata:
+    name: pharmacortex_pgdata
+  ollama:
+    name: pharmacortex_ollama
+
+secrets:
+  db_app_password:
+    file: ./secrets/db_app_password
+  jwt_secret:
+    file: ./secrets/jwt_secret

@@ -35,3 +35,7 @@ frontend/playwright-report/
 frontend/coverage/
 .coverage
 htmlcov/
+
+# deployment secrets (only the README is tracked)
+deploy/secrets/*
+!deploy/secrets/README.md
