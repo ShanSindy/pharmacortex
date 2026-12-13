@@ -29,3 +29,12 @@ Operational reading: at the validation-chosen threshold roughly 1 in 4-5 alerts 
 
 ## Decision
 Use v2 probability (threshold 0.15 chosen on validation) as the stockout alert, always displayed with its probability and assumptions; keep the cover rule as an explainable cross-check. Advisory only; humans decide orders.
+
+## Addendum 2026-12-13: why test precision is low (development-data investigation)
+Results above are preserved. `experiments/stockout_investigation.py` (`docs/results/stockout_investigation.json`) uses development seeds 2026 and 11, fortnightly snapshots in the train and validation periods only (test windows untouched), in 8-week blocks:
+
+- Precision at the production threshold (0.15) tracks the stockout base rate almost exactly: correlation 0.94 across blocks; base rate ranges 1.3%-11.0%, precision 0.08-0.50.
+- Ranking quality is comparatively stable: ROC AUC 0.83-0.92 in 8 of 9 blocks (0.67 in the block with a 1.3% base rate and ~11 positive series-weeks, where the estimate is noisy).
+- Rolling isotonic recalibration fitted on earlier blocks does not improve the Brier score (0.0391 raw vs 0.0396 recalibrated).
+
+**Conclusion.** The weak test precision (0.224 at a 3.9% base rate, vs 0.458 on validation at 10.3%) is mainly a base-rate effect of a fixed threshold in a low-stockout season, not a collapse in discrimination. No model or threshold change was made: tuning the threshold to the test season would be fitting to the test set, and isotonic recalibration did not help on development data. The product communicates alerts as probabilities with the measured precision ("about 1 in 4-5 alerts preceded a stockout"), keeps a human in the loop, and lists this as a limitation. A season-aware alert budget (top-k per location-week) is a possible future change and would need its own frozen evaluation.

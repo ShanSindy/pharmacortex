@@ -1,0 +1,137 @@
+{
+ "seeds": [
+  2026,
+  11
+ ],
+ "threshold": 0.15,
+ "note": "development data only (train + validation periods)",
+ "blocks": [
+  {
+   "block": 0,
+   "start": "2025-05-01",
+   "n": 864,
+   "base_rate": 0.0833,
+   "precision": 0.432,
+   "recall": 0.667,
+   "roc_auc": 0.899,
+   "avg_precision": 0.547,
+   "mean_p": 0.0567,
+   "brier": 0.0532
+  },
+  {
+   "block": 1,
+   "start": "2025-06-26",
+   "n": 864,
+   "base_rate": 0.1019,
+   "precision": 0.367,
+   "recall": 0.693,
+   "roc_auc": 0.835,
+   "avg_precision": 0.469,
+   "mean_p": 0.0847,
+   "brier": 0.0699
+  },
+  {
+   "block": 2,
+   "start": "2025-08-21",
+   "n": 864,
+   "base_rate": 0.1019,
+   "precision": 0.376,
+   "recall": 0.727,
+   "roc_auc": 0.861,
+   "avg_precision": 0.532,
+   "mean_p": 0.0862,
+   "brier": 0.0657
+  },
+  {
+   "block": 3,
+   "start": "2025-10-16",
+   "n": 864,
+   "base_rate": 0.022,
+   "precision": 0.121,
+   "recall": 0.421,
+   "roc_auc": 0.833,
+   "avg_precision": 0.224,
+   "mean_p": 0.0354,
+   "brier": 0.023,
+   "brier_isotonic": 0.0239
+  },
+  {
+   "block": 4,
+   "start": "2025-12-11",
+   "n": 864,
+   "base_rate": 0.0336,
+   "precision": 0.24,
+   "recall": 0.621,
+   "roc_auc": 0.906,
+   "avg_precision": 0.286,
+   "mean_p": 0.0357,
+   "brier": 0.0287,
+   "brier_isotonic": 0.0286
+  },
+  {
+   "block": 5,
+   "start": "2026-02-05",
+   "n": 864,
+   "base_rate": 0.0127,
+   "precision": 0.08,
+   "recall": 0.364,
+   "roc_auc": 0.667,
+   "avg_precision": 0.119,
+   "mean_p": 0.0259,
+   "brier": 0.0155,
+   "brier_isotonic": 0.0149
+  },
+  {
+   "block": 6,
+   "start": "2026-04-02",
+   "n": 864,
+   "base_rate": 0.0602,
+   "precision": 0.319,
+   "recall": 0.577,
+   "roc_auc": 0.884,
+   "avg_precision": 0.369,
+   "mean_p": 0.0475,
+   "brier": 0.0461,
+   "brier_isotonic": 0.0472
+  },
+  {
+   "block": 7,
+   "start": "2026-05-28",
+   "n": 864,
+   "base_rate": 0.11,
+   "precision": 0.503,
+   "recall": 0.779,
+   "roc_auc": 0.911,
+   "avg_precision": 0.649,
+   "mean_p": 0.0786,
+   "brier": 0.0598,
+   "brier_isotonic": 0.062
+  },
+  {
+   "block": 8,
+   "start": "2026-07-23",
+   "n": 864,
+   "base_rate": 0.11,
+   "precision": 0.475,
+   "recall": 0.811,
+   "roc_auc": 0.921,
+   "avg_precision": 0.617,
+   "mean_p": 0.1001,
+   "brier": 0.0613,
+   "brier_isotonic": 0.0608
+  }
+ ],
+ "corr_precision_vs_base_rate": 0.944,
+ "roc_auc_range": [
+  0.667,
+  0.921
+ ],
+ "base_rate_range": [
+  0.0127,
+  0.11
+ ],
+ "brier_raw_vs_isotonic_rolling": [
+  0.0391,
+  0.0396
+ ]
+}
