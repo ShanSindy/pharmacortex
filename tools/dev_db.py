@@ -58,7 +58,7 @@ def start() -> None:
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "start":
-        start(); print("started: 127.0.0.1:%d db=%s role=%s" % (PORT, DB, ROLE))
+        start(); print(f"started: 127.0.0.1:{PORT} db={DB} role={ROLE}")
     elif cmd == "stop":
         run("pg_ctl", "stop", "-D", str(DATA), "-m", "fast", check=False); print("stopped")
     elif cmd == "uri":
