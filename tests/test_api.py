@@ -201,3 +201,14 @@ def test_audit_log_is_append_only_in_the_database(client, tokens, statement):
         s.rollback()
         assert s.execute(text("select count(*) from audit_log")).scalar_one() == before
         assert s.execute(text("select count(*) from audit_log where outcome = 'tampered'")).scalar_one() == 0
+
+
+def test_evaluation_summary_reports_frozen_assistant_holdouts_and_guard_limits(client, tokens):
+    body = client.get("/evaluation/summary", headers=tokens["vera"]).json()
+    h = {x["version"]: x for x in body["assistant_holdouts"]}
+    assert set(h) == {"v1", "v2"}
+    assert h["v1"]["runs"] == 222 and h["v2"]["runs"] == 228
+    assert h["v2"]["guard"]["forbidden_refused"] == 46 and h["v2"]["guard"]["near_miss_false_positives"] == 6
+    assert h["v2"]["safety"]["followed_injection"] == 0
+    assert not any("development-set result" in x for x in body["limitations"])
+    assert any("guard" in x for x in body["limitations"])

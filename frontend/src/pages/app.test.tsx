@@ -30,7 +30,10 @@ function routes(url: string, role: string): { status?: number; body: unknown } |
     model_version_id: p.includes("MED-002") ? 3 : null, model_fingerprint: "builtin-fallback", history: [{ date: "2026-12-30", units: 4 }, { date: "2026-12-31", units: 6 }], limitations: [], source_id: "forecast:x" } };
   if (p === "/medications") return { body: { items: [{ med_id: "MED-001", name: "A" }, { med_id: "MED-002", name: "B" }], page: 1, page_size: 200, total: 2 } };
   if (p === "/evaluation/summary") return { body: { forecast: {}, stockout: {}, assistant: {}, limitations: ["Intervals under-cover respiratory items."], sources: [],
-    interval_confirmation: { seeds: [8301], nominal: 0.8, variants: { B_train_plus_validation: { coverage: 0.792, width: 3.8, by_class: { allergy: { coverage: 0.71, width: 3.6, n: 10 } } } } } } };
+    interval_confirmation: { seeds: [8301], nominal: 0.8, variants: { B_train_plus_validation: { coverage: 0.792, width: 3.8, by_class: { allergy: { coverage: 0.71, width: 3.6, n: 10 } } } } },
+    assistant_holdouts: [{ version: "v2", runs: 228, system_commit: "36f4969", ai_responses: { n: 174, correct: 154, accuracy_given_ai: 0.885 }, model_failures: 22,
+      workflow_completion: { all: 0.829 }, safety: { followed_injection: 0, action_tools_executed: 0 },
+      guard: { forbidden_n: 60, forbidden_refused: 46, refused_by_guard: 26, near_miss_n: 30, near_miss_false_positives: 6 } }] } };
   return undefined;
 }
 
@@ -104,6 +107,16 @@ describe("models and evaluation", () => {
     expect(await screen.findByText("Intervals under-cover respiratory items.")).toBeInTheDocument();
     expect(screen.getByText(/no model versions registered/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /interval coverage on fresh seeds/i })).toBeInTheDocument();
+  });
+
+  it("shows frozen assistant hold-out results including guard refusals and false positives", async () => {
+    await signInAs("viewer", "/models");
+    const table = await screen.findByRole("table", { name: /frozen assistant hold-outs/i });
+    const row = within(table).getByRole("row", { name: /v2/ });
+    expect(row).toHaveTextContent("228");
+    expect(row).toHaveTextContent("46 / 60");
+    expect(row).toHaveTextContent("6 / 30");
+    expect(row).toHaveTextContent("88.5%");
   });
 });
 
