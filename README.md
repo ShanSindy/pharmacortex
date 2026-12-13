@@ -1,2 +1,35 @@
-# PharmaCortex — AI-Powered Pharmacy Operations Intelligence
-Initialization milestone only; no application code yet. Synthetic data only. See `docs/` and `CLAUDE.md`.
+# PharmaCortex — pharmacy operations intelligence (synthetic-data prototype)
+
+PharmaCortex is a local, single-machine prototype for pharmacy inventory operations: demand forecasting with uncertainty intervals, stockout and expiry risk, advisory replenishment with human review, anomaly detection, a model registry with a promotion gate, and an AI assistant that explains the deterministic results using only read-only tools.
+
+> **Synthetic data only. Not a medical device.** It gives no diagnosis, treatment or dosing guidance and never places orders or changes inventory. No clinical validation, regulatory compliance or production readiness is claimed. All figures below come from synthetic benchmarks.
+
+![Overview (light theme)](docs/screenshots/light-overview.png)
+
+## What it does
+| Area | Summary |
+|---|---|
+| Forecasting | Per-category router chosen on validation data; 80% intervals calibrated on pre-test residuals. Held-out WAPE 0.138; interval coverage 79% on fresh seeds (allergy 71%, below nominal). docs/forecasting.md |
+| Risk | Monte Carlo stockout probability (AUC 0.83-0.92; precision limited by low base rates), lot expiry, MAD anomaly detection. docs/risk.md |
+| Replenishment | Advisory quantities with rationale; an analyst must accept or reject with a note. Every action is audited. |
+| Assistant | Local model (Ollama, loopback only, cloud off), 9 read-only schema-validated tools, numeric claims verified against tool results, deterministic summary when the model fails, policy guard for clinical or purchasing requests. Frozen hold-out v1: 92% of AI answers correct, 0 of 24 injections followed. docs/ai-evaluation.md |
+| Web app | React + TypeScript, light/dark themes, keyboard and screen-reader support (axe: 0 violations on all pages in both themes), role-based navigation, AI text visually separate from validated numbers. |
+
+## Run it locally
+See docs/operations.md for setup, start/stop order, backup/restore and tests. In short (Windows paths; macOS notes in docs/portability-macos.md):
+```
+.venv/Scripts/python tools/dev_db.py start
+.venv/Scripts/python -m alembic upgrade head
+.venv/Scripts/python -m pharmacortex.cli seed
+PYTHONPATH=src .venv/Scripts/python -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000
+```
+Docker Compose files are in `deploy/` but **have not been executed**; see docs/deployment.md.
+
+## Documentation
+Architecture and security: docs/architecture.md, docs/security-review.md, docs/threat-model.md · Decisions: docs/decisions/ · Data: docs/synthetic-data.md · Database dependency: docs/postgres-assessment.md · Progress ledger: docs/progress.md
+
+## Known limitations
+Allergy-category intervals under-cover; stockout alerts have low precision at low base rates; the built-in fallback forecaster's bounds are not calibrated; the assistant's policy guard has not yet been measured on a fresh hold-out; the development PostgreSQL binaries are unsigned (dev only); no TLS, loopback only.
+
+## How it was built
+Developed with AI assistance (Claude Code), with tests written first where practical; deviations are recorded in docs/progress.md.

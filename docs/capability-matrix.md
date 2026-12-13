@@ -26,3 +26,5 @@ Legend: **Installed** (present on this machine) / **Accessible** (Claude Code ca
 | Not installed | n.a. | other VS Code extensions (Python, Pylance, Jupyter, SQL tools), language servers, SQL clients (psql, sqlite3 CLI), semgrep, bandit, trivy, eslint/prettier global | I no | n.a. | n.a. | would add value only if installed with consent | n.a. |
 
 Findings: the machine has far fewer extensions than a typical setup (one VS Code extension, one local plugin, no user MCP servers, no global ML packages). Capability that does not exist was not simulated.
+
+Addendum 2026-12-13: the Ollama control column's `tools/ollama-start.ps1` is superseded by `tools/ollama_ctl.py start|stop|status` (Python; the .ps1 scripts were removed because the execution policy blocks them).
