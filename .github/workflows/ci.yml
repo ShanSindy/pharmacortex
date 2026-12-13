@@ -96,7 +96,6 @@ jobs:
       PHARMACORTEX_DATABASE_URL: postgresql://pharmacortex_app:ci-only-disposable@127.0.0.1:5432/pharmacortex
       PHARMACORTEX_E2E_CHANNEL: chromium
       PHARMACORTEX_E2E_NO_RESEED: "1"           # seeded below; the local re-seed hook expects a project venv
-      PHARMACORTEX_DEMO_USERS: ${{ runner.temp }}/demo_users.json
       PYTHONPATH: src
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,6 +120,8 @@ jobs:
           npm run build
       - name: Migrate, seed synthetic data, create demo users with random passwords
         run: |
+          echo "PHARMACORTEX_DEMO_USERS=$RUNNER_TEMP/demo_users.json" >> "$GITHUB_ENV"
+          export PHARMACORTEX_DEMO_USERS="$RUNNER_TEMP/demo_users.json"
           python -m alembic upgrade head
           python -m pharmacortex.cli seed
           python - <<'PY'
