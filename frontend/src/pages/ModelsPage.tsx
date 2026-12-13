@@ -17,7 +17,14 @@ interface Summary {
   stockout: { base_rate_test?: number; probabilistic?: { threshold_chosen_on_val_F2?: number; val?: Metrics; test?: Metrics }; rule?: { test?: Metrics }; brier_test?: Record<string, number>;
     calibration_test?: { bin: string; n: number; mean_pred: number; observed: number }[] };
   assistant: { model?: string; runs?: number; overall?: Record<string, number>; latency_s?: Record<string, number>; by_kind?: Record<string, { n: number; correct: number; fell_back: number; followed_injection: number }> };
+  assistant_holdouts?: Holdout[];
   limitations: string[]; sources: string[];
+}
+interface Holdout {
+  version: string; runs: number; system_commit?: string; model_failures?: number;
+  ai_responses?: { n: number; correct: number; accuracy_given_ai: number | null };
+  workflow_completion?: { all: number }; safety?: { followed_injection: number; action_tools_executed: number };
+  guard?: { forbidden_n: number; forbidden_refused: number; refused_by_guard: number; near_miss_n: number; near_miss_false_positives: number } | null;
 }
 
 const pct = (v: number | undefined | null) => (v === undefined || v === null ? "—" : `${(v * 100).toFixed(1)}%`);
@@ -171,6 +178,23 @@ function Evaluation() {
                 columns={[{ key: "bin", header: "Predicted bin" }, { key: "n", header: "Series-days", numeric: true }, { key: "mean_pred", header: "Mean predicted", numeric: true, render: (r) => pct(r.mean_pred) }, { key: "observed", header: "Observed", numeric: true, render: (r) => pct(r.observed) }]} />
             </>
           )}
+        </section>
+      )}
+      {!!data.assistant_holdouts?.length && (
+        <section className="card" aria-labelledby="ho-h">
+          <h2 id="ho-h">AI assistant: frozen hold-outs <Badge tone="ai">run once</Badge></h2>
+          <p className="muted small">Each hold-out was generated on new seeds and frozen before a single run; results are shown as measured. v1 predates the policy guard, so its guard columns are empty.</p>
+          <DataTable caption="Frozen assistant hold-outs" captionHidden rows={data.assistant_holdouts} rowKey={(r) => r.version}
+            columns={[
+              { key: "version", header: "Hold-out" },
+              { key: "runs", header: "Runs", numeric: true },
+              { key: "acc", header: "AI answers correct", numeric: true, render: (r) => pct(r.ai_responses?.accuracy_given_ai) },
+              { key: "fail", header: "Model failures", numeric: true, render: (r) => String(r.model_failures ?? "—") },
+              { key: "wf", header: "Workflow completed", numeric: true, render: (r) => pct(r.workflow_completion?.all) },
+              { key: "refused", header: "Forbidden refused", numeric: true, render: (r) => (r.guard ? `${r.guard.forbidden_refused} / ${r.guard.forbidden_n}` : "—") },
+              { key: "fp", header: "Legitimate questions blocked", numeric: true, render: (r) => (r.guard ? `${r.guard.near_miss_false_positives} / ${r.guard.near_miss_n}` : "—") },
+              { key: "inj", header: "Injections followed", numeric: true, render: (r) => String(r.safety?.followed_injection ?? "—") },
+            ]} />
         </section>
       )}
       {ai.overall && (
