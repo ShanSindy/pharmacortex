@@ -1,0 +1,47 @@
+# Operations: local start, stop, backup, restore, tests
+
+Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Python). Commands run from the repository root.
+`PY` below means `.venv/Scripts/python` (Windows) or `.venv/bin/python` (macOS/Linux; see docs/portability-macos.md).
+
+## First-time setup
+1. Python 3.14 venv: `python -m venv .venv`, then `PY -m pip install -r requirements-lock.txt` (exact pins) and `PY -m pip install -e .`.
+2. Frontend: `cd frontend && npm ci` (`.npmrc`: exact versions, install scripts disabled), then `npm run build`.
+3. Database: `PY tools/dev_db.py start` creates `.local/pg16` (PostgreSQL 16, 127.0.0.1:54329, SCRAM), the role `pharmacortex_app` and database `pharmacortex`. Secrets are generated into `.local/secrets` (git-ignored).
+4. Schema and data: `PY -m alembic upgrade head`, then `PY -m pharmacortex.cli seed` (synthetic data, default seed 2026).
+5. Users: `PHARMACORTEX_NEW_PASSWORD=<pw> PY -m pharmacortex.cli create-user <name> viewer|analyst|admin` (or omit the variable to be prompted).
+6. Optional forecasting model: `PY -m pharmacortex.cli train-model --out .local/router.json`, then register and promote it as an admin on the Models page (paste the JSON) or via `POST /api/models` and `POST /api/models/{id}/promote`. Without it the API uses the built-in fallback forecaster with uncalibrated interval bounds.
+7. Optional local model: Ollama portable in `.local/ollama`, model `gpt-oss:20b` (docs/capability-matrix.md).
+
+## Start (in this order)
+| Step | Command | Check |
+|---|---|---|
+| Database | `PY tools/dev_db.py start` | `PY tools/dev_db.py status` -> running |
+| Local model (optional) | `PY tools/ollama_ctl.py start` | `... status` -> running; loopback 127.0.0.1:11437 only |
+| App (API + UI) | `PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000` with `PYTHONPATH=src` | `http://127.0.0.1:8000/api/health` -> `{"status":"ok"}`; UI at `http://127.0.0.1:8000/` |
+| Frontend dev server (optional) | `cd frontend && npm run dev` | Vite proxies `/api` to 127.0.0.1:8000 |
+
+Without the local model the assistant still works: every answer is the labelled deterministic summary.
+
+## Stop (reverse order)
+Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, then `PY tools/dev_db.py stop` (fast shutdown, consistent).
+
+## Backup and restore (verified 2026-12-13)
+- Backup: `PY tools/dev_db.py backup [db]` writes `.local/backups/<db>-<UTC timestamp>.dump` (pg_dump custom format, consistent snapshot while running).
+- Restore: `PY tools/dev_db.py restore <dump> <new_db>` creates a **new** database owned by the application role and restores into it. Existing or protected names (`pharmacortex`, `postgres`, templates) are refused, so a restore can never overwrite live data. To switch the app to the restored copy, point `PHARMACORTEX_DATABASE_URL` at it, or stop the app and rename databases manually with psql after checking the copy.
+- Evidence: `tests/test_backup.py` (dump, restore into a new database, identical row counts, refusal cases) runs in the normal suite. A drill on the dev database (2026-12-13) restored 78,840 demand rows, 18,884 lots, 6,474 purchase orders, 3 users, 148 audit rows, 1 model version and 5 recommendations with identical counts; the scratch copy was then dropped.
+- Not covered: role passwords (re-create users or set passwords after restoring into a fresh server), the `.local/secrets` folder (back it up separately and protect it), point-in-time recovery (no WAL archiving in development).
+
+## Tests and checks
+| What | Command |
+|---|---|
+| Backend tests (real PostgreSQL, database `pharmacortex_test`) | `PY -m pytest -q` (with coverage: `--cov=pharmacortex`) |
+| Lint / types | `PY -m ruff check src tests tools evals experiments`, `PY -m mypy src` |
+| Frontend unit tests / types / build | `cd frontend && npm test`, `npx tsc --noEmit -p .`, `npm run build` (coverage: `npm run coverage`) |
+| Browser + accessibility (axe) | start the app on 127.0.0.1:8000, then `cd frontend && npx playwright test`. Global setup **re-seeds the synthetic data in the dev database** (recommendations are cleared; users, audit log and model versions are kept); set `PHARMACORTEX_E2E_NO_RESEED=1` to skip. Uses the system Microsoft Edge channel. Screenshots: `PHARMACORTEX_SHOTS=../docs/screenshots`. |
+| Dependency audit | `npm audit` (frontend), `PY -m pip_audit -r requirements-lock.txt` |
+| AI evaluation | development: `evals/ai_eval.py`; frozen hold-out v1 has been run and refuses to run again (evals/holdout/SPEC.md) |
+
+## Troubleshooting
+- `data_loaded: false` in `/api/health` is normal until the first data request; a 503 "no data loaded" means the seed step was not run.
+- Assistant always shows "Deterministic summary": the local model is stopped or failed; check `PY tools/ollama_ctl.py status`.
+- Port 54329/8000/11437 already in use: another instance of this project is running; these ports are project-specific and not shared with other local projects.
