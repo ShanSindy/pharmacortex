@@ -1,0 +1,3 @@
+1 selected ets_a0.1 {'naive_7d': 0.3424, 'ma28': 0.3307, 'ma56': 0.3428, 'robust_ma28': 0.3293, 'snaive_364': 0.3596, 'ets_a0.1': 0.286, 'croston_a0.06': 0.335, 'sba_a0.06': 0.3366, 'tsb_a0.06': 0.335, 'gbm': 0.2868}
+7 selected robust_ma28 {'naive_7d': 0.1664, 'ma28': 0.1496, 'ma56': 0.1755, 'robust_ma28': 0.1465, 'snaive_364': 0.1655, 'ets_a0.1': 0.1495, 'croston_a0.1': 0.1476, 'sba_a0.06': 0.1561, 'tsb_a0.06': 0.1516, 'gbm': 0.1522}
+14 selected robust_ma28 {'naive_7d': 0.1514, 'ma28': 0.1387, 'ma56': 0.1689, 'robust_ma28': 0.1359, 'snaive_364': 0.1259, 'ets_a0.1': 0.1379, 'croston_a0.06': 0.1415, 'sba_a0.06': 0.1483, 'tsb_a0.06': 0.1416, 'gbm': 0.1421}
