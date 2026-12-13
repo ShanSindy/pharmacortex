@@ -14,6 +14,7 @@ from .risk import Snapshot
 
 LOC = {"type": "string", "pattern": r"^LOC-[A-C]$"}
 MED = {"type": "string", "pattern": r"^MED-\d{3}$"}
+SUP = {"type": "string", "pattern": r"^SUP-\d{1,2}$"}
 TOOL_SPECS = {
     "get_location_risk_flags": {"description": "All stockout (7d), expiry (30d) and demand-anomaly (14d) flags for one location, computed deterministically.",
                                 "parameters": {"type": "object", "properties": {"location_id": LOC}, "required": ["location_id"], "additionalProperties": False}},
@@ -23,6 +24,10 @@ TOOL_SPECS = {
                         "parameters": {"type": "object", "properties": {"location_id": LOC, "med_id": MED}, "required": ["location_id", "med_id"], "additionalProperties": False}},
     "get_supplier_lead_time": {"description": "Observed supplier lead-time statistics (p50/p90 days) for one medication's supplier.",
                                "parameters": {"type": "object", "properties": {"med_id": MED}, "required": ["med_id"], "additionalProperties": False}},
+    "get_supplier_profile": {"description": "One supplier by supplier_id: nominal lead time, observed lead-time statistics (p50/p90 days, n received orders) and how many medications it supplies.",
+                             "parameters": {"type": "object", "properties": {"supplier_id": SUP}, "required": ["supplier_id"], "additionalProperties": False}},
+    "rank_stockout_probability": {"description": "Medications at one location ranked by the probability of a stockout within 7 days (same Monte-Carlo estimate as get_stockout_probability), highest first; top_n 1-10.",
+                                  "parameters": {"type": "object", "properties": {"location_id": LOC, "top_n": {"type": "integer", "minimum": 1, "maximum": 10}}, "required": ["location_id"], "additionalProperties": False}},
     "get_anomalies": {"description": "Demand anomalies (spikes/outages) in the last 14 days for one medication at one location.",
                       "parameters": {"type": "object", "properties": {"location_id": LOC, "med_id": MED}, "required": ["location_id", "med_id"], "additionalProperties": False}},
     "get_stockout_probability": {"description": "Probability of a stockout within 7 days for one medication at one location (Monte-Carlo; accounts for open orders, supplier delays and reordering). Also returns on_hand units, pending_orders (number of open purchase orders) and forecast_daily demand.",
@@ -61,6 +66,8 @@ class ToolBox:
             raise ToolError(f"unknown medication {args['med_id']}")
         if "location_id" in args and args["location_id"] not in set(s.ds.locations.location_id):  # type: ignore[attr-defined]
             raise ToolError(f"unknown location {args['location_id']}")
+        if "supplier_id" in args and args["supplier_id"] not in set(s.ds.suppliers.supplier_id):  # type: ignore[attr-defined]
+            raise ToolError(f"unknown supplier {args['supplier_id']}")
         if name == "get_location_risk_flags":
             out = s.location_flags(args["location_id"])
             out = {**out, "stockout": [self._slim(r) for r in out["stockout"]], "expiry": out["expiry"],
@@ -73,12 +80,28 @@ class ToolBox:
         elif name == "get_supplier_lead_time":
             sup = s._catalog.loc[args["med_id"], "supplier_id"]
             out = {"med": args["med_id"], "supplier_id": sup, **s.lead_stats(sup), "source_id": f"lead:{sup}:{s.as_of.date()}"}
+        elif name == "get_supplier_profile":
+            sid = args["supplier_id"]
+            row = s.ds.suppliers.set_index("supplier_id").loc[sid]  # type: ignore[attr-defined]
+            out = {"supplier_id": sid, "nominal_lead_days": float(row["lead_mean"]), **s.lead_stats(sid),
+                   "medications_supplied": int((s._catalog["supplier_id"] == sid).sum()), "source_id": f"supplier:{sid}:{s.as_of.date()}"}
+        elif name == "rank_stockout_probability":
+            from .risk_prob import stockout_probability
+            loc, n = args["location_id"], int(args.get("top_n", 5))
+            keys = ("p_stockout", "on_hand", "pending_orders", "forecast_daily", "source_id")
+            rows = [{"loc": loc, "med": med, **{k: r[k] for k in keys}} for med in s._catalog.index for r in [stockout_probability(s, loc, med)]]
+            ranked = sorted(rows, key=lambda r: -r["p_stockout"])[:n]
+            out = {"location_id": loc, "items": ranked, "series_ranked": int(len(s._catalog.index)),
+                   "source_id": f"riskrank:{loc}:{s.as_of.date()}"}
         elif name == "get_stockout_probability":
             from .risk_prob import stockout_probability
             out = self._with_notes(stockout_probability(s, args["location_id"], args["med_id"]), args["med_id"])
         elif name == "get_replenishment_advice":
             from .recommend import recommend
-            out = self._with_notes(recommend(s, args["location_id"], args["med_id"]), args["med_id"])
+            rec = recommend(s, args["location_id"], args["med_id"])
+            # policy flags as text: models cited boolean flags as the number 1, which the verifier (correctly) rejects
+            rec = {k: v for k, v in rec.items() if not isinstance(v, bool)} | {"policy": "advisory only; requires human review; this system never places an order"}
+            out = self._with_notes(rec, args["med_id"])
         else:
             ev = s.anomalies(args["location_id"], args["med_id"])
             out = {"loc": args["location_id"], "med": args["med_id"], "events": ev, "event_count": len(ev), "source_id": f"anomaly:{args['location_id']}:{args['med_id']}:{s.as_of.date()}"}
