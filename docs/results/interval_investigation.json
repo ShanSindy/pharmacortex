@@ -1,0 +1,112 @@
+{
+ "seeds": [
+  2026,
+  11,
+  12,
+  13,
+  14
+ ],
+ "method": "robust_ma28",
+ "horizon": 7,
+ "nominal": 0.8,
+ "blocks": [],
+ "note": "test windows excluded; development data only",
+ "by_variant": {
+  "A_recent_sqrt": {
+   "coverage": 0.75,
+   "width": 3.56,
+   "worst_class_block": 0.288
+  },
+  "B_all_sqrt": {
+   "coverage": 0.801,
+   "width": 3.82,
+   "worst_class_block": 0.751
+  },
+  "C_all_relative": {
+   "coverage": 0.802,
+   "width": 4.78,
+   "worst_class_block": 0.589
+  },
+  "D_all_sqrt_by_season": {
+   "coverage": 0.799,
+   "width": 3.8,
+   "worst_class_block": 0.736
+  }
+ },
+ "respiratory": {
+  "A_recent_sqrt": {
+   "coverage": 0.587,
+   "width": 5.42,
+   "by_block": {
+    "240-350": 0.877,
+    "350-460": 0.288,
+    "460-570": 0.597
+   }
+  },
+  "B_all_sqrt": {
+   "coverage": 0.819,
+   "width": 6.78,
+   "by_block": {
+    "240-350": 0.86,
+    "350-460": 0.775,
+    "460-570": 0.823
+   }
+  },
+  "C_all_relative": {
+   "coverage": 0.818,
+   "width": 10.39,
+   "by_block": {
+    "240-350": 0.953,
+    "350-460": 0.893,
+    "460-570": 0.589
+   }
+  },
+  "D_all_sqrt_by_season": {
+   "coverage": 0.811,
+   "width": 6.58,
+   "by_block": {
+    "240-350": 0.874,
+    "350-460": 0.736,
+    "460-570": 0.825
+   }
+  }
+ },
+ "by_class": {
+  "A_recent_sqrt": {
+   "allergy": 0.7,
+   "analgesic": 0.787,
+   "antibiotic": 0.763,
+   "chronic": 0.786,
+   "gi": 0.795,
+   "respiratory": 0.587,
+   "specialty": 0.818
+  },
+  "B_all_sqrt": {
+   "allergy": 0.788,
+   "analgesic": 0.791,
+   "antibiotic": 0.794,
+   "chronic": 0.79,
+   "gi": 0.805,
+   "respiratory": 0.819,
+   "specialty": 0.817
+  },
+  "C_all_relative": {
+   "allergy": 0.76,
+   "analgesic": 0.8,
+   "antibiotic": 0.806,
+   "chronic": 0.799,
+   "gi": 0.811,
+   "respiratory": 0.818,
+   "specialty": 0.818
+  },
+  "D_all_sqrt_by_season": {
+   "allergy": 0.782,
+   "analgesic": 0.785,
+   "antibiotic": 0.795,
+   "chronic": 0.791,
+   "gi": 0.806,
+   "respiratory": 0.811,
+   "specialty": 0.818
+  }
+ }
+}

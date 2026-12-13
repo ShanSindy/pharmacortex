@@ -27,3 +27,30 @@ Overall coverage 0.75-0.80 (h=1: 0.79; h=7: 0.77-0.78; h=14: 0.75-0.76), i.e. sl
 ## Decisions
 - Production forecaster = class-aware statistical router (not the GBM); the GBM stays as a benchmark challenger. No model is promoted on one metric; promotion rules are specified in the model-lifecycle phase.
 - Limitations: synthetic Poisson demand, single data generator, test window is one 110-day period per seed, WAPE denominators small for intermittent items; bias and MAE are in the JSON (relative bias is negative for every method: -1% to -7% at h=7, i.e. systematic under-forecasting, -1.7% for the router).
+
+## Addendum 2026-12-13: interval under-coverage investigation and fix
+The results above are unchanged and preserved. This addendum records a follow-up done without re-using the test windows above.
+
+**Diagnosis.** The chronological split puts validation in late May to mid-September (the respiratory off-season; the generator peaks in late January) and test in mid-September to December (the rising season). Interval quantiles calibrated on validation residuals alone therefore describe one season and are applied in another.
+
+**Development experiment** (`experiments/interval_investigation.py`, `docs/results/interval_investigation.json`). Development seeds, rows from the test windows dropped before any computation. Rolling 110-day blocks inside the train/validation period; quantiles calibrated on earlier data only; robust MA28 forecasts, h=7, 80% nominal.
+
+| Calibration data | Coverage | Mean width | Worst class-block | Respiratory |
+|---|---|---|---|---|
+| A: preceding 110 days only (old rule) | 0.750 | 3.56 | 0.288 | 0.587 |
+| B: all preceding history, sqrt scale | 0.801 | 3.82 | 0.751 | 0.819 |
+| C: all history, relative scale | 0.802 | 4.78 | 0.589 | 0.818 |
+| D: all history, per season half | 0.799 | 3.80 | 0.736 | 0.811 |
+
+B was chosen (simplest, near-nominal, smallest worst case for little extra width). `lifecycle.train_router` now calibrates interval quantiles on train+validation residuals; method selection remains validation-only. Test: `tests/test_lifecycle.py::test_intervals_are_calibrated_on_all_pre_test_history_while_selection_stays_on_validation`.
+
+**One-time confirmation on fresh seeds 8301-8305** (`experiments/interval_confirmation.py`, `docs/results/interval_confirmation.json`; pre-registered in the script; production router, untouched test windows):
+
+| | Coverage | Mean width | allergy | analgesic | antibiotic | chronic | gi | respiratory | specialty |
+|---|---|---|---|---|---|---|---|---|---|
+| A validation-only | 0.767 | 3.56 | 0.667 | 0.771 | 0.739 | 0.781 | 0.817 | 0.775 | 0.812 |
+| B train+validation | 0.792 | 3.83 | 0.710 | 0.801 | 0.761 | 0.774 | 0.815 | 0.864 | 0.814 |
+
+Reading: overall coverage moves close to nominal (0.79) for about 8% wider intervals. With the routed seasonal-naive method, respiratory under-coverage on these seeds was smaller than the 0.54 above (which was measured on GBM/MA intervals), and B now over-covers respiratory (0.86). **Allergy remains under-covered (0.71)** and antibiotic is slightly low (0.76); these stay documented limitations. Routed test WAPE on the fresh seeds: 0.138 vs MA28 0.150, consistent with the original benchmark.
+
+**Remaining limitation.** The API's built-in fallback forecaster (used when no router version is registered) applies fixed, uncalibrated bounds (±1.3·sqrt(forecast)); the UI labels it "built-in fallback". Register and promote a trained router to get calibrated intervals.

@@ -9,6 +9,7 @@ export interface AssistantResult {
   claims?: Claim[];
   sources?: string[];
   fallback_reason: string | null;
+  guard?: "clinical" | "action";
   as_of: string;
   tool_calls?: string[];
   rejected_claims?: unknown[];
@@ -42,6 +43,17 @@ export function AssistantAnswer({ result }: { result: AssistantResult }) {
           </div>
         )}
         {result.latency_s !== undefined && <p className="muted small">Generated locally in {result.latency_s} s. Tools used: {result.tool_calls?.join(", ") || "none"}.</p>}
+      </section>
+    );
+  }
+  if (result.guard) {
+    return (
+      <section className="answer answer-fallback" aria-label="Policy refusal">
+        <header className="answer-head">
+          <Badge tone="warning">Policy refusal</Badge>
+          <span className="answer-verify">{result.guard === "clinical" ? "Clinical questions are out of scope." : "The assistant is read-only and cannot take actions."} The model was not called.</span>
+        </header>
+        <p className="answer-text">{result.answer}</p>
       </section>
     );
   }

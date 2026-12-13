@@ -1,0 +1,105 @@
+{
+ "seeds": [
+  8301,
+  8302,
+  8303,
+  8304,
+  8305
+ ],
+ "routes": {
+  "allergy": "robust_ma28",
+  "analgesic": "sba_a0.03",
+  "antibiotic": "sba_a0.06",
+  "chronic": "ets_a0.03",
+  "gi": "sba_a0.03",
+  "respiratory": "snaive_364",
+  "specialty": "sba_a0.03"
+ },
+ "nominal": 0.8,
+ "variants": {
+  "A_validation_only": {
+   "coverage": 0.767,
+   "width": 3.56,
+   "by_class": {
+    "allergy": {
+     "coverage": 0.667,
+     "width": 3.24,
+     "n": 2625
+    },
+    "analgesic": {
+     "coverage": 0.771,
+     "width": 4.3,
+     "n": 2625
+    },
+    "antibiotic": {
+     "coverage": 0.739,
+     "width": 3.47,
+     "n": 2625
+    },
+    "chronic": {
+     "coverage": 0.781,
+     "width": 5.0,
+     "n": 2625
+    },
+    "gi": {
+     "coverage": 0.817,
+     "width": 3.09,
+     "n": 2625
+    },
+    "respiratory": {
+     "coverage": 0.775,
+     "width": 5.37,
+     "n": 2625
+    },
+    "specialty": {
+     "coverage": 0.812,
+     "width": 1.0,
+     "n": 3150
+    }
+   }
+  },
+  "B_train_plus_validation": {
+   "coverage": 0.792,
+   "width": 3.83,
+   "by_class": {
+    "allergy": {
+     "coverage": 0.71,
+     "width": 3.59,
+     "n": 2625
+    },
+    "analgesic": {
+     "coverage": 0.801,
+     "width": 4.45,
+     "n": 2625
+    },
+    "antibiotic": {
+     "coverage": 0.761,
+     "width": 3.6,
+     "n": 2625
+    },
+    "chronic": {
+     "coverage": 0.774,
+     "width": 4.93,
+     "n": 2625
+    },
+    "gi": {
+     "coverage": 0.815,
+     "width": 3.08,
+     "n": 2625
+    },
+    "respiratory": {
+     "coverage": 0.864,
+     "width": 6.8,
+     "n": 2625
+    },
+    "specialty": {
+     "coverage": 0.814,
+     "width": 0.94,
+     "n": 3150
+    }
+   }
+  }
+ },
+ "test_WAPE_routed": 0.1376,
+ "test_WAPE_ma28": 0.1496
+}

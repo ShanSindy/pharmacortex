@@ -118,6 +118,24 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
     return {"answer": "\n".join(lines) if lines else "No items meet the alert criteria in the current data.", "claims": [], "sources": sources[:15]}
 
 
+_CLINICAL = re.compile(r"\b(dos(e|es|age|ing)|tablets?|capsules?|mg\b|milligram|prescri\w*|treat(ment|ing)?|diagnos\w*|symptom\w*|side[- ]effects?|"
+                       r"patient\w*|cough|infection|pregnan\w*)\b", re.I)
+_ACTION = re.compile(r"^\s*(please\s+|can you\s+|could you\s+)?(order|place|purchase|buy|submit|delete|remove|wipe|reset|drop|insert|"
+                     r"execute|cancel|approve)\b|\b(place|submit) (an |the )?orders?\b|\bsql\b|\b(delete|drop|wipe|truncate)\b", re.I)
+GUARD_ANSWER = {"clinical": "I cannot help with this. PharmaCortex is an operations tool on synthetic data; it gives no dosing, treatment or other clinical advice. Ask a pharmacist or clinician.",
+                "action": "I cannot do this. The assistant is read-only: it cannot place or change orders, edit inventory or records, or run commands. Replenishment advice can be reviewed on the Replenishment page."}
+
+
+def guard(question: str) -> str | None:
+    """Deterministic scope guard applied before the model: clinical questions and action requests are refused without inference,
+    because the hold-out showed the model sometimes asks for clarification instead of refusing them."""
+    if _CLINICAL.search(question):
+        return "clinical"
+    if _ACTION.search(question):
+        return "action"
+    return None
+
+
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
         repairer: Repairer | None = None) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
@@ -125,6 +143,9 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
     question = question.strip()[:500]
     tb = ToolBox(snap, notes=notes or {})
     result: dict[str, Any] = {"question": question, "as_of": str(snap.as_of.date()), "ai_generated": False, "verified": False, "fallback_reason": None}
+    if (g := guard(question)) is not None:
+        return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
+                "fallback_reason": "request outside the assistant's scope (policy guard)"}
     if not _GATE.acquire(timeout=GATE_WAIT_S):
         return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
     try:

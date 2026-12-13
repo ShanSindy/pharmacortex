@@ -26,7 +26,11 @@ function routes(url: string, role: string): { status?: number; body: unknown } |
   if (p === "/recommendations") return { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale: { reorder_point: 120 } }] } };
   if (p === "/locations") return { body: { items: [{ location_id: "LOC-A", name: "Synthetic Central" }] } };
   if (p === "/models") return { body: { items: [] } };
-  if (p === "/evaluation/summary") return { body: { forecast: {}, stockout: {}, assistant: {}, limitations: ["Intervals under-cover respiratory items."], sources: [] } };
+  if (p.startsWith("/forecast/")) return { body: { location_id: "LOC-A", med_id: "MED-001", category: "allergy", as_of: "2026-12-31", horizon_days: 7, unit: "u", forecast: 5, interval_80: [3, 7], method: "robust_ma28",
+    model_version_id: p.includes("MED-002") ? 3 : null, model_fingerprint: "builtin-fallback", history: [{ date: "2026-12-30", units: 4 }, { date: "2026-12-31", units: 6 }], limitations: [], source_id: "forecast:x" } };
+  if (p === "/medications") return { body: { items: [{ med_id: "MED-001", name: "A" }, { med_id: "MED-002", name: "B" }], page: 1, page_size: 200, total: 2 } };
+  if (p === "/evaluation/summary") return { body: { forecast: {}, stockout: {}, assistant: {}, limitations: ["Intervals under-cover respiratory items."], sources: [],
+    interval_confirmation: { seeds: [8301], nominal: 0.8, variants: { B_train_plus_validation: { coverage: 0.792, width: 3.8, by_class: { allergy: { coverage: 0.71, width: 3.6, n: 10 } } } } } } };
   return undefined;
 }
 
@@ -99,5 +103,20 @@ describe("models and evaluation", () => {
     await signInAs("viewer", "/models");
     expect(await screen.findByText("Intervals under-cover respiratory items.")).toBeInTheDocument();
     expect(screen.getByText(/no model versions registered/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /interval coverage on fresh seeds/i })).toBeInTheDocument();
+  });
+});
+
+describe("forecast uncertainty", () => {
+  it("says the built-in fallback's interval is not calibrated", async () => {
+    await signInAs("viewer", "/forecast");
+    expect(await screen.findByText(/not calibrated/i)).toBeInTheDocument();
+  });
+
+  it("shows fresh-seed coverage for the category when a trained router is active", async () => {
+    const { user } = await signInAs("viewer", "/forecast");
+    await user.selectOptions(await screen.findByLabelText("Medication"), "MED-002");
+    expect(await screen.findByText("71.0%")).toBeInTheDocument();
+    expect(screen.getByText(/too narrow/i)).toBeInTheDocument();
   });
 });

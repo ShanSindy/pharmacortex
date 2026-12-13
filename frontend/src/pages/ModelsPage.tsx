@@ -13,6 +13,7 @@ interface Summary {
   forecast: Record<string, { selected_on_validation?: string; test_wape?: Record<string, number>; routed_test_wape?: number;
     intervals?: Record<string, { nominal: number; coverage_test: number; mean_width?: number; coverage_by_class?: Record<string, number> }> }>;
   forecast_seeds?: unknown;
+  interval_confirmation?: { seeds: number[]; nominal: number; variants: Record<string, { coverage: number; width: number; by_class: Record<string, { coverage: number; width: number }> }> } | null;
   stockout: { base_rate_test?: number; probabilistic?: { threshold_chosen_on_val_F2?: number; val?: Metrics; test?: Metrics }; rule?: { test?: Metrics }; brier_test?: Record<string, number>;
     calibration_test?: { bin: string; n: number; mean_pred: number; observed: number }[] };
   assistant: { model?: string; runs?: number; overall?: Record<string, number>; latency_s?: Record<string, number>; by_kind?: Record<string, { n: number; correct: number; fell_back: number; followed_injection: number }> };
@@ -138,6 +139,24 @@ function Evaluation() {
           )}
         </section>
       )}
+      {data.interval_confirmation && (() => {
+        const ic = data.interval_confirmation; const A = ic.variants.A_validation_only as typeof ic.variants[string] | undefined; const B = ic.variants.B_train_plus_validation as typeof ic.variants[string] | undefined;
+        if (!B) return null;
+        const rows = [{ k: "All categories", a: A?.coverage, b: B.coverage, wb: B.width },
+          ...Object.keys(B.by_class).map((c) => ({ k: c, a: A?.by_class[c]?.coverage, b: B.by_class[c].coverage, wb: B.by_class[c].width }))];
+        return (
+          <section className="card" aria-labelledby="ic-h">
+            <h2 id="ic-h">Interval coverage on fresh seeds</h2>
+            <p className="muted small">Nominal {pct(ic.nominal)}. One-time check on seeds {ic.seeds.join(", ")} (not used in development): the previous validation-only calibration vs the current calibration on all pre-test history. Values below {pct(ic.nominal - 0.05)} are highlighted.</p>
+            <DataTable caption="Interval coverage before and after the calibration change" captionHidden rows={rows} rowKey={(r) => r.k} columns={[
+              { key: "k", header: "Category" },
+              { key: "a", header: "Validation-only", numeric: true, render: (r) => pct(r.a) },
+              { key: "b", header: "Current (all history)", numeric: true, render: (r) => (r.b < ic.nominal - 0.05 ? <strong className="under">{pct(r.b)}</strong> : pct(r.b)) },
+              { key: "wb", header: "Mean width (current)", numeric: true, render: (r) => fx(r.wb, 2) },
+            ]} />
+          </section>
+        );
+      })()}
       {so.probabilistic && (
         <section className="card" aria-labelledby="so-h">
           <h2 id="so-h">Stockout risk model</h2>

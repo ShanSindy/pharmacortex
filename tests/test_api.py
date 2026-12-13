@@ -172,3 +172,11 @@ def test_stockout_simulation_is_computed_once_per_loaded_snapshot(client, tokens
         services.STATE.refresh(s)
     services.stockout_risks(limit=500)
     assert len(calls) == 2 * n
+
+
+def test_evaluation_summary_includes_fresh_seed_interval_confirmation(client, tokens):
+    body = client.get("/evaluation/summary", headers=tokens["vera"]).json()
+    ic = body["interval_confirmation"]
+    assert ic["seeds"] == [8301, 8302, 8303, 8304, 8305]
+    assert set(ic["variants"]) == {"A_validation_only", "B_train_plus_validation"}
+    assert any("allergy" in x for x in body["limitations"])
