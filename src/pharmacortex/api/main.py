@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import assistant, lifecycle
-from . import audit, db, repo, security, services, settings
+from . import audit, db, evaluation, repo, security, services, settings
 from . import models as m
 
 LOCKOUT_AFTER = 5
@@ -135,6 +135,14 @@ def create_app() -> FastAPI:
         total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         rows = session.scalars(stmt.order_by(m.Medication.med_id).offset((page_no - 1) * page_size).limit(page_size)).all()
         return page(total, [{"med_id": r.med_id, "name": r.name, "category": r.category, "shelf_life_days": r.shelf_life_days, "unit_cost": r.unit_cost, "supplier_id": r.supplier_id} for r in rows], page_no, page_size)
+
+    @app.get("/locations")
+    def locations(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        return {"items": [{"location_id": r.location_id, "name": r.name} for r in session.scalars(select(m.Location).order_by(m.Location.location_id))]}
+
+    @app.get("/evaluation/summary")
+    def evaluation_summary(p: Annotated[Principal, Depends(viewer)]) -> dict:
+        return evaluation.summary()
 
     @app.get("/suppliers")
     def suppliers(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:

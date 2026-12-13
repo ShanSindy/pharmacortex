@@ -125,3 +125,32 @@ def test_assistant_endpoint_falls_back_when_model_is_down_and_is_audited(client,
     assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "ok", "location": "LOC-Z; DROP"}).status_code == 422
     assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "x" * 600}).status_code == 422
     assert any(a["action"] == "assistant.ask" and a["outcome"] == "fallback" for a in client.get("/audit?limit=100", headers=tokens["adam"]).json()["items"])
+
+
+def test_locations_list_for_selectors(client, tokens):
+    r = client.get("/locations", headers=tokens["vera"])
+    assert r.status_code == 200 and [i["location_id"] for i in r.json()["items"]] == ["LOC-A", "LOC-B", "LOC-C"]
+
+
+def test_evaluation_summary_reports_committed_results_with_limitations(client, tokens):
+    r = client.get("/evaluation/summary", headers=tokens["vera"])
+    assert r.status_code == 200
+    body = r.json()
+    assert body["forecast"]["horizon_7"]["test_wape"]["ma28"] > 0
+    assert body["stockout"]["probabilistic"]["test"]["precision"] < 0.5          # weakness is reported, not hidden
+    assert body["assistant"]["runs"] > 0 and "correct" in body["assistant"]["overall"]
+    assert len(body["limitations"]) >= 3 and all(isinstance(x, str) for x in body["limitations"])
+
+
+def test_combined_server_serves_api_under_prefix_and_spa_with_strict_csp(api_env, client):
+    from fastapi.testclient import TestClient
+
+    from pharmacortex.server import create_server
+    c = TestClient(create_server(), raise_server_exceptions=False)
+    assert c.get("/api/health").json()["status"] == "ok"
+    assert c.get("/api/overview").status_code == 401
+    page = c.get("/")
+    if page.status_code == 200:                                                  # only when the frontend has been built
+        csp = page.headers["content-security-policy"]
+        assert "script-src 'self'" in csp and "unsafe-eval" not in csp and "frame-ancestors 'none'" in csp
+        assert c.get("/inventory").status_code == 200                           # SPA deep link falls back to index.html
