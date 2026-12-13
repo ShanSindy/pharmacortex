@@ -1,6 +1,12 @@
 """Backup/restore against the real project-local PostgreSQL: dump the test database, restore it into a NEW database,
 compare row counts, then drop the scratch database. Restoring over an existing database must be refused."""
+import os
+
 import pytest
+
+# The backup tool drives the project-local PostgreSQL binaries (tools/dev_db.py); an external test database (CI) has none.
+pytestmark = pytest.mark.skipif(bool(os.environ.get("PHARMACORTEX_TEST_DATABASE_URL")),
+                                reason="backup/restore needs the project-local PostgreSQL from tools/dev_db.py")
 
 
 def counts(dev_db, db):
