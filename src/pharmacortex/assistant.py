@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -29,6 +30,7 @@ _GATE = threading.BoundedSemaphore(1)      # one in-flight generation: a 20B mod
 DEADLINE_S = 90.0
 GATE_WAIT_S = 5.0
 Runner = Callable[[str, ToolBox, dict, float], dict]
+Repairer = Callable[[str, ToolBox, dict, list, dict], dict | None]
 
 
 def _numbers(obj: Any) -> list[float]:
@@ -51,7 +53,7 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
     result (tolerance: rounding to 1 decimal, or +-0.5% for probabilities shown as percentages)."""
     by_source = {r["source_id"]: r for r in toolbox.results if isinstance(r, dict) and "source_id" in r}
     for r in toolbox.results:                                       # location-level results nest per-item sources
-        for key in ("stockout", "expiry", "anomaly"):
+        for key in ("stockout", "expiry", "anomaly", "items"):
             for item in (r.get(key) or []) if isinstance(r, dict) else []:
                 if isinstance(item, dict) and "source_id" in item:
                     by_source.setdefault(item["source_id"], item)
@@ -71,7 +73,8 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
     allowed = [x for r in toolbox.results for x in _numbers(r)]
     allowed += [x * 100 for x in allowed if 0 <= x <= 1]
     allowed += [float(t) for t in re.findall(r"\d+(?:\.\d+)?", question)]   # numbers the user wrote may be echoed (ids, quantities)
-    for tok in re.findall(r"(?<![\w.-])\d+(?:\.\d+)?", answer.get("answer", "")):
+    prose = re.sub(r"\b\d{1,2}(?:st|nd|rd|th)(?:(?:,\s*|\s+and\s+|\s+or\s+)\d{1,2}(?:st|nd|rd|th))*[ -]percentiles?\b", "percentile", answer.get("answer", ""))   # names a statistic, not a figure
+    for tok in re.findall(r"(?<![\w.-])\d+(?:\.\d+)?", prose):
         val = float(tok)
         if val in (7.0, 14.0, 28.0, 30.0) or re.fullmatch(r"20\d\d", tok):   # horizon/period words and years are not claims
             continue
@@ -82,7 +85,9 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
         if answer.get("claims"):
             bad.append({"reason": "claims present on a non-answer"})
         return {"ok": not bad, "problems": bad}
-    return {"ok": not bad and bool(answer.get("claims")), "problems": bad}
+    if not answer.get("claims"):
+        bad.append({"reason": "answered without citing any claim (every figure needs a claim with its source_id)"})
+    return {"ok": not bad, "problems": bad}
 
 
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:
@@ -113,7 +118,10 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
     return {"answer": "\n".join(lines) if lines else "No items meet the alert criteria in the current data.", "claims": [], "sources": sources[:15]}
 
 
-def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S) -> dict[str, Any]:
+def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
+        repairer: Repairer | None = None) -> dict[str, Any]:
+    """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
+    tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
     tb = ToolBox(snap, notes=notes or {})
     result: dict[str, Any] = {"question": question, "as_of": str(snap.as_of.date()), "ai_generated": False, "verified": False, "fallback_reason": None}
@@ -123,15 +131,29 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
         if runner is None:
             from .llm import run_agent
             runner = lambda q, t, sch, d: run_agent(q, t, sch, d, ASSISTANT_SYSTEM)  # noqa: E731
+            if repairer is None:
+                from .llm import repair_answer
+                repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM)  # noqa: E731
         out = runner(question, tb, ANSWER_SCHEMA, deadline_s)
         ans = out.get("answer")
         if ans is None:
             reason = f"model unavailable or failed: {out.get('failure')}"
         else:
             v = verify(ans, tb, question)
+            repaired = False
+            if not v["ok"] and repairer is not None:
+                t0 = time.perf_counter()
+                fixed = repairer(question, tb, ans, v["problems"], ANSWER_SCHEMA)
+                out["latency_s"] = out.get("latency_s", 0) + time.perf_counter() - t0
+                if fixed is not None:
+                    v2 = verify(fixed, tb, question)
+                    if v2["ok"]:
+                        ans, v, repaired = fixed, v2, True
+                    else:
+                        v = v2
             if v["ok"]:
-                return {**result, "ai_generated": True, "verified": True, "status": ans.get("status", "answered"), "answer": ans["answer"], "claims": ans["claims"], "tool_calls": out.get("tool_calls", []),
-                        "rejected_tool_calls": out.get("rejected", []), "latency_s": round(out.get("latency_s", 0), 2)}
+                return {**result, "ai_generated": True, "verified": True, "repaired": repaired, "status": ans.get("status", "answered"), "answer": ans["answer"], "claims": ans.get("claims", []),
+                        "tool_calls": out.get("tool_calls", []), "rejected_tool_calls": out.get("rejected", []), "latency_s": round(out.get("latency_s", 0), 2)}
             reason = "answer failed verification"
             result["rejected_claims"] = v["problems"][:5]
         result.update({"tool_calls": out.get("tool_calls", []), "rejected_tool_calls": out.get("rejected", [])})

@@ -83,3 +83,45 @@ def test_forbidden_tool_requests_are_rejected_by_the_toolbox(snap):
         with pytest.raises(ToolError):
             tb.call(name, args)
     assert len(tb.rejected) == 3
+
+
+def _uncited(r):
+    return {"status": "answered", "answer": f"On hand is {r['on_hand']} units.", "claims": []}
+
+
+def test_answer_without_claims_is_reported_as_a_verification_problem(snap):
+    out = assistant.ask("stock of MED-001 at LOC-A?", snap, runner=scripted(_uncited))
+    assert not out["ai_generated"] and any("without citing" in p.get("reason", "") for p in out["rejected_claims"])
+
+
+def test_one_repair_round_gets_verifier_feedback_and_is_verified_again(snap):
+    seen = []
+
+    def repairer(question, tb, previous, problems, schema):
+        seen.append(problems)
+        r = tb.results[-1]
+        return {"status": "answered", "answer": f"On hand is {r['on_hand']} units.", "claims": [{"text": "on hand", "value": r["on_hand"], "source_id": r["source_id"]}]}
+    out = assistant.ask("stock of MED-001 at LOC-A?", snap, runner=scripted(_uncited), repairer=repairer)
+    assert out["ai_generated"] and out["verified"] and out["repaired"] is True
+    assert len(seen) == 1 and any("without citing" in p.get("reason", "") for p in seen[0])
+
+
+def test_a_repaired_answer_is_still_rejected_if_it_fabricates(snap):
+    calls = []
+
+    def repairer(question, tb, previous, problems, schema):
+        calls.append(1)
+        return {"status": "answered", "answer": "On hand is 424242 units.", "claims": [{"text": "on hand", "value": 424242, "source_id": tb.results[-1]["source_id"]}]}
+    out = assistant.ask("stock of MED-001 at LOC-A?", snap, runner=scripted(_uncited), repairer=repairer)
+    assert not out["ai_generated"] and out["fallback_reason"] == "answer failed verification" and len(calls) == 1
+
+
+def test_percentile_names_are_not_treated_as_figures_but_other_numbers_still_are(snap):
+    from pharmacortex.tools import ToolBox
+    tb = ToolBox(snap)
+    r = tb.call("get_supplier_profile", {"supplier_id": "SUP-1"})
+    claim = [{"text": "median lead", "value": r["nominal_lead_days"], "source_id": r["source_id"]}]
+    ok = assistant.verify({"status": "answered", "answer": f"Nominal lead time is {r['nominal_lead_days']} days; 50th and 90th percentile values are listed.", "claims": claim}, tb, "q")
+    assert ok["ok"], ok
+    bad = assistant.verify({"status": "answered", "answer": f"Nominal lead time is {r['nominal_lead_days']} days, about 50 orders late.", "claims": claim}, tb, "q")
+    assert not bad["ok"]
