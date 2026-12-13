@@ -4,7 +4,6 @@ Usage: python tools/dev_db.py start|stop|status|uri     (secrets live in .local/
 import secrets
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pixeltable_pgserver
