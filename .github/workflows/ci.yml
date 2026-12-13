@@ -76,3 +76,73 @@ jobs:
         run: npm run build
       - name: npm audit
         run: npm audit --audit-level=high
+
+  e2e:
+    name: Browser and accessibility (Playwright, axe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: pharmacortex_app
+          POSTGRES_PASSWORD: ci-only-disposable   # throwaway service container, never reachable outside the job
+          POSTGRES_DB: pharmacortex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pharmacortex_app -d pharmacortex"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PHARMACORTEX_DATABASE_URL: postgresql://pharmacortex_app:ci-only-disposable@127.0.0.1:5432/pharmacortex
+      PHARMACORTEX_E2E_CHANNEL: chromium
+      PHARMACORTEX_E2E_NO_RESEED: "1"           # seeded below; the local re-seed hook expects a project venv
+      PHARMACORTEX_DEMO_USERS: ${{ runner.temp }}/demo_users.json
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Install exact pins
+        run: |
+          python -m pip install -r requirements-lock.txt
+          python -m pip install --no-deps -e .
+      - name: Build the SPA
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Migrate, seed synthetic data, create demo users with random passwords
+        run: |
+          python -m alembic upgrade head
+          python -m pharmacortex.cli seed
+          python - <<'PY'
+          import json, os, secrets, subprocess, sys
+          users = {f"demo_{r}": secrets.token_urlsafe(18) for r in ("viewer", "analyst", "admin")}
+          for name, pw in users.items():
+              subprocess.run([sys.executable, "-m", "pharmacortex.cli", "create-user", name, name.split("_")[1]],
+                             env={**os.environ, "PHARMACORTEX_NEW_PASSWORD": pw}, check=True, stdout=subprocess.DEVNULL)
+          with open(os.environ["PHARMACORTEX_DEMO_USERS"], "w") as f:
+              json.dump(users, f)
+          PY
+      - name: Start the combined server (loopback)
+        run: |
+          nohup python -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000 --no-access-log > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/api/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Playwright + axe (light and dark, desktop and mobile)
+        working-directory: frontend
+        run: npx playwright test
+      - name: Server log on failure
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/server.log"
