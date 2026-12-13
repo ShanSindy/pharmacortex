@@ -45,3 +45,6 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 - `data_loaded: false` in `/api/health` is normal until the first data request; a 503 "no data loaded" means the seed step was not run.
 - Assistant always shows "Deterministic summary": the local model is stopped or failed; check `PY tools/ollama_ctl.py status`.
 - Port 54329/8000/11437 already in use: another instance of this project is running; these ports are project-specific and not shared with other local projects.
+
+## Continuous integration (GitHub Actions)
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`: ruff, mypy, pytest against a disposable `postgres:16-bookworm` service container (`PHARMACORTEX_TEST_DATABASE_URL`), pip-audit, then the frontend type check, unit tests, build and `npm audit --audit-level=high`. Not in CI yet: the backup/restore tests (they drive the project-local PostgreSQL binaries and are skipped there), the Playwright browser suite and anything needing the local model.

@@ -12,6 +12,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 @pytest.fixture(scope="session")
 def api_env():
+    """Uses PHARMACORTEX_TEST_DATABASE_URL when set (CI: a disposable PostgreSQL service container); otherwise starts the
+    project-local dev PostgreSQL and creates the `pharmacortex_test` database."""
+    if url := os.environ.get("PHARMACORTEX_TEST_DATABASE_URL"):
+        os.environ["PHARMACORTEX_DATABASE_URL"] = url
+        _migrate_fresh()
+        return url
     import dev_db
     dev_db.start()
     env = {"PGPASSWORD": dev_db.secret("pg_superuser.pw"), "SYSTEMROOT": "C:\\Windows"}
@@ -20,9 +26,13 @@ def api_env():
         dev_db.run("psql", *base, "-c", f"create database pharmacortex_test owner {dev_db.ROLE}", env=env)
     url = f"postgresql://{dev_db.ROLE}:{dev_db.secret('db_app_password')}@127.0.0.1:{dev_db.PORT}/pharmacortex_test"
     os.environ["PHARMACORTEX_DATABASE_URL"] = url
+    _migrate_fresh()
+    return url
+
+
+def _migrate_fresh() -> None:
     subprocess.run([sys.executable, "-m", "alembic", "downgrade", "base"], cwd=ROOT, check=True, capture_output=True)
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, check=True, capture_output=True)
-    return url
 
 
 @pytest.fixture(scope="session")
