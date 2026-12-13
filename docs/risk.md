@@ -22,8 +22,8 @@ Operational reading: at the validation-chosen threshold roughly 1 in 4-5 alerts 
 
 ## Residual weaknesses (not fixed)
 - Precision stays low in absolute terms (0.22); tuned on a window with 2.6x the test base rate, so thresholds do not transfer across regimes (a re-tuning/monitoring requirement for any deployment).
-- Respiratory items (strong seasonality) had almost no stockouts in test, so per-class precision is not estimable for several classes; allergy (declining season) dominates the positives.
-- Intermittent specialty items: recall about 0.49, precision 0.14.
+- Per-class positives in test: allergy 94 and specialty 75 of 190; all other classes have 2-8 positives, so their precision/recall are not estimable (respiratory: 3 positives, none caught).
+- Intermittent specialty items: recall 0.44, precision 0.16 (75 positives); allergy: recall 0.88, precision 0.27 (94 positives).
 - The policy inference assumes the (s, S) rule that generated the data; real ordering is messier.
 - Demand shocks (anomaly spikes) inside the horizon cannot be anticipated. Supplier disruption onset is only visible after the first late order.
 
