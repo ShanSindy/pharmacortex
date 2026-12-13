@@ -35,3 +35,5 @@ Scope: FastAPI service, PostgreSQL, project-local Ollama, model artifacts, assis
 - The deterministic verifier checks numbers and source ids, not the semantic correctness of free-text reasoning; a model can still phrase correct numbers misleadingly. The UI therefore shows sources and the deterministic data next to AI text.
 - No TLS (loopback only). No rate limiting beyond login lockout and the single-generation gate.
 - Statistical results are synthetic-benchmark results; no clinical validation or regulatory compliance is claimed.
+
+Addendum 2026-12-13: the audit-log residual risk is partly mitigated. Migration 0002 adds triggers that refuse UPDATE, DELETE and TRUNCATE on `audit_log` for every role (`test_audit_log_is_append_only_in_the_database`). Because the application role still owns the table, it could drop the triggers; role separation remains open (docs/security-review.md).
