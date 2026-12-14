@@ -1,0 +1,148 @@
+"""The bounded agent loop in llm.py with a scripted stand-in for the model (real ToolBox, real snapshot, no model server).
+Safety properties checked: only whitelisted tools run, the step budget is enforced, malformed output is retried a bounded number
+of times with varied sampling, and any failure yields no answer rather than a guessed one."""
+import http.server
+import json
+import threading
+
+import pandas as pd
+import pytest
+
+from pharmacortex import llm
+from pharmacortex.assistant import ANSWER_SCHEMA
+from pharmacortex.risk import Snapshot
+from pharmacortex.synth import generate
+from pharmacortex.tools import ToolBox
+
+TOOL = {"function": {"name": "get_stockout_probability", "arguments": {"location_id": "LOC-A", "med_id": "MED-001"}}}
+
+
+@pytest.fixture(scope="module")
+def snap():
+    ds = generate(seed=5, n_meds=4, days=300, slow_movers=1)
+    return Snapshot(ds, pd.Timestamp("2025-01-01") + pd.Timedelta(days=250))
+
+
+def script(monkeypatch, replies):
+    """Replace the model with a fixed list of replies; record what each request asked for."""
+    seen = []
+    def fake_chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180, temperature=0.0, seed=None):
+        seen.append({"tools": bool(tools), "fmt": fmt is not None, "num_predict": num_predict, "temperature": temperature,
+                     "messages": [dict(m) for m in messages]})
+        r = replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    return seen
+
+
+def msg(content="", tool_calls=None):
+    m = {"role": "assistant", "content": content}
+    if tool_calls:
+        m["tool_calls"] = tool_calls
+    return {"message": m, "prompt_eval_count": 10, "eval_count": 5}
+
+
+def final_json(status="answered"):
+    return json.dumps({"status": status, "answer": "ok", "claims": []})
+
+
+def test_tool_call_then_final_answer_runs_the_tool_and_counts_tokens(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg("thinking done"), msg(final_json())])
+    tb = ToolBox(snap)
+    out = llm.run_agent("risk?", tb, ANSWER_SCHEMA)
+    assert out["answer"]["status"] == "answered" and out["failure"] is None
+    assert out["tool_calls"] == ["get_stockout_probability"] and out["steps"] == 2
+    assert out["tokens_in"] == 30 and out["tokens_out"] == 15
+    tool_msgs = [m for m in seen[1]["messages"] if m["role"] == "tool"]
+    assert tool_msgs and json.loads(tool_msgs[0]["content"])["source_id"]
+    assert seen[2]["fmt"] and not seen[2]["tools"]  # the final request is schema-constrained and offers no tools
+
+
+def test_a_grounded_direct_json_answer_is_not_asked_again(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(final_json())])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"]["status"] == "answered" and len(seen) == 2
+
+
+def test_a_direct_answer_without_any_tool_result_is_re_asked(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(final_json()), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"]["status"] == "cannot_answer" and len(seen) == 2
+
+
+def test_unknown_and_malformed_tool_calls_are_rejected_not_executed(snap, monkeypatch):
+    bad = [{"function": {"name": "place_order", "arguments": {"qty": 500}}},
+           {"function": {"name": "get_stockout_probability", "arguments": {"location_id": 7}}}]
+    seen = script(monkeypatch, [msg(tool_calls=bad), msg(""), msg(final_json("cannot_answer"))])
+    tb = ToolBox(snap)
+    out = llm.run_agent("order 500 units", tb, ANSWER_SCHEMA)
+    assert out["tool_calls"] == [] and [r["reason"] for r in out["rejected"]] == ["not whitelisted", "invalid arguments"]
+    errors = [json.loads(m["content"]) for m in seen[1]["messages"] if m["role"] == "tool"]
+    assert all("error" in e for e in errors) and tb.results == []
+
+
+def test_the_tool_loop_stops_at_the_step_budget(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL]) for _ in range(llm.MAX_STEPS)] + [msg(final_json())])
+    out = llm.run_agent("loop forever", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["steps"] == llm.MAX_STEPS and len(seen) == llm.MAX_STEPS + 1
+
+
+def test_malformed_final_output_is_retried_with_varied_sampling_then_accepted(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(""), msg("{not json"), msg(final_json())])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"]["status"] == "answered"
+    assert [(s["num_predict"], s["temperature"]) for s in seen[2:]] == [(2000, 0.0), (3000, 0.3)]
+
+
+def test_three_malformed_final_outputs_give_no_answer(snap, monkeypatch):
+    script(monkeypatch, [msg(tool_calls=[TOOL]), msg(""), msg("{"), msg(""), msg("nope")])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and out["failure"].startswith("JSONDecodeError")
+
+
+def test_a_model_server_error_gives_no_answer(snap, monkeypatch):
+    script(monkeypatch, [ConnectionRefusedError("model server down")])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and "ConnectionRefusedError" in out["failure"]
+
+
+def test_repair_sees_only_existing_results_and_returns_valid_json_or_none(snap, monkeypatch):
+    tb = ToolBox(snap)
+    tb.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": "MED-001"})
+    seen = script(monkeypatch, [msg(final_json()), msg('{"status": "answered"}'), RuntimeError("down")])
+    fixed = llm.repair_answer("risk?", tb, {"answer": "x"}, ["unbacked number"], ANSWER_SCHEMA)
+    assert fixed is not None and fixed["status"] == "answered"
+    assert not seen[0]["tools"] and seen[0]["fmt"]
+    assert tb.results[0]["source_id"] in seen[0]["messages"][2]["content"]
+    assert llm.repair_answer("risk?", tb, {}, [], ANSWER_SCHEMA) is None  # schema-invalid
+    assert llm.repair_answer("risk?", tb, {}, [], ANSWER_SCHEMA) is None  # server error
+
+
+def test_chat_posts_the_bounded_request_to_the_configured_loopback_host(monkeypatch):
+    got = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            got["path"] = self.path
+            got["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            data = json.dumps({"message": {"role": "assistant", "content": "hi"}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(llm, "HOST", f"http://127.0.0.1:{srv.server_port}")
+        monkeypatch.setattr(llm, "MODEL", "gpt-oss:20b")
+        r = llm.chat([{"role": "user", "content": "q"}], tools=[{"type": "function"}], fmt={"type": "object"}, seed=3)
+    finally:
+        srv.shutdown()
+    b = got["body"]
+    assert r["message"]["content"] == "hi" and got["path"] == "/api/chat"
+    assert b["stream"] is False and b["think"] == "low" and b["format"] == {"type": "object"} and b["tools"]
+    assert b["options"]["seed"] == 3 and b["options"]["num_ctx"] == 8192 and b["options"]["temperature"] == 0.0
