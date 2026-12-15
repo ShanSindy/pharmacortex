@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import urllib.error
 import urllib.request
 
 from .tools import ToolBox, ToolError
@@ -26,6 +27,15 @@ def chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180, temperat
     req = urllib.request.Request(HOST + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
+
+
+def _unparsable_tool_call(e: urllib.error.HTTPError) -> bool:
+    """Ollama returns HTTP 500 "error parsing tool call" when the model emits a tool call it cannot parse (gpt-oss sometimes
+    invents one, e.g. raw SQL, even when no tools are offered). That is malformed model output, not a server failure."""
+    try:
+        return e.code == 500 and b"error parsing tool call" in e.read()
+    except OSError:
+        return False
 
 
 def _valid_json(text, schema):
@@ -59,11 +69,11 @@ def run_agent(question: str, toolbox: ToolBox, answer_schema: dict, deadline_s: 
                 msgs.append({"role": "tool", "tool_name": f["name"], "content": json.dumps(res, default=str)})
         for attempt, (budget, temp) in enumerate(((2000, 0.0), (3000, 0.3), (3000, 0.5)) if answer is None else ()):  # identical retries would repeat an empty output: vary sampling
             if attempt == 0: msgs.append({"role": "user", "content": "Give the final answer now as JSON matching the required schema. Use only values from tool results."})   # bounded retry: reasoning models sometimes spend the whole budget before the JSON
-            r = chat(msgs, fmt=answer_schema, num_predict=budget, temperature=temp, seed=attempt); tok_in += r.get("prompt_eval_count", 0); tok_out += r.get("eval_count", 0)
             try:
+                r = chat(msgs, fmt=answer_schema, num_predict=budget, temperature=temp, seed=attempt); tok_in += r.get("prompt_eval_count", 0); tok_out += r.get("eval_count", 0)
                 answer = json.loads(r["message"]["content"]); break
-            except json.JSONDecodeError:
-                if attempt == 2: raise
+            except (json.JSONDecodeError, urllib.error.HTTPError) as e:   # malformed output, incl. an invented tool call Ollama cannot parse
+                if attempt == 2 or (isinstance(e, urllib.error.HTTPError) and not _unparsable_tool_call(e)): raise
     except Exception as e:  # safe failure: no answer rather than a guessed one
         answer, failure = None, f"{type(e).__name__}: {e}"
     return {"answer": answer, "failure": failure, "tool_calls": list(toolbox.calls), "rejected": list(toolbox.rejected),
