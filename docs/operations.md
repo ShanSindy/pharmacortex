@@ -4,7 +4,7 @@ Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Py
 `PY` below means `.venv/Scripts/python` (Windows) or `.venv/bin/python` (macOS/Linux; see docs/portability-macos.md).
 
 ## First-time setup
-1. Python 3.14 venv: `python -m venv .venv`, then `PY -m pip install -r requirements-lock.txt` (exact pins) and `PY -m pip install -e .`.
+1. Python 3.14 venv: `python -m venv .venv`, then `PY -m pip install --require-hashes -r requirements-lock.txt` (exact versions and file hashes) and `PY -m pip install -e .`.
 2. Frontend: `cd frontend && npm ci` (`.npmrc`: exact versions, install scripts disabled), then `npm run build`.
 3. Database: `PY tools/dev_db.py start` creates `.local/pg16` (PostgreSQL 16, 127.0.0.1:54329, SCRAM), the role `pharmacortex_app` and database `pharmacortex`. Secrets are generated into `.local/secrets` (git-ignored).
 4. Schema and data: `PY -m alembic upgrade head`, then `PY -m pharmacortex.cli seed` (synthetic data, default seed 2026).

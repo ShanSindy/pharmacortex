@@ -41,7 +41,7 @@ jobs:
           cache-dependency-path: requirements-lock.txt
       - name: Install exact pins
         run: |
-          python -m pip install -r requirements-lock.txt
+          python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
       - name: Ruff
         run: python -m ruff check src tests tools evals experiments
@@ -67,7 +67,7 @@ jobs:
           cache-dependency-path: requirements-lock.txt
       - name: Install exact pins
         run: |
-          python -m pip install -r requirements-lock.txt
+          python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
       - name: Pytest via tools/dev_db.py (embedded PostgreSQL, backup/restore included)
         run: python -m pytest -q -rs
@@ -134,7 +134,7 @@ jobs:
           node-version: "26"
       - name: Install exact pins
         run: |
-          python -m pip install -r requirements-lock.txt
+          python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
       - name: Build the SPA
         working-directory: frontend
