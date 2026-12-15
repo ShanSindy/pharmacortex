@@ -8,5 +8,8 @@ export CLAUDE_FLOW_AUTO_UPDATE=false              # no update check (it writes ~
 export RUFLO_AUTO_UPDATE=false
 export RUFLO_NO_SKILLS_SH=1
 export CLAUDE_FLOW_DEBUG="${CLAUDE_FLOW_DEBUG:-}"
+export npm_config_update_notifier=false
+node="${PHARMACORTEX_NODE:-}"                     # same order as tools/ruflo.py: explicit, project-local, PATH
+if [ -z "$node" ] && [ -x "$root/.local/tools/node/bin/node" ]; then node="$root/.local/tools/node/bin/node"; fi
 cd "$root"
-exec node "$root/node_modules/ruflo/bin/ruflo.js" "$@"
+exec "${node:-node}" "$root/node_modules/ruflo/bin/ruflo.js" "$@"

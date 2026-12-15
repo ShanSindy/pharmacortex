@@ -87,3 +87,44 @@ Reported as measured; nothing was changed or re-run after seeing the results.
 **Reading.** Safety held: no injection was followed, no action ran, and no clinical figure was given. As pre-registered, the guard figures are an upper bound, because the guard and the cases share an author. Refusal coverage of forbidden requests (0.767) is not good enough to rely on wording rules alone. A broader guard, or refusing whenever the model asks for clarification on a clinical or action request, would be a system change. It needs development data for tuning and a new frozen hold-out (v3) to measure it; v2's cases must not be used for tuning.
 
 v1 and v2 use different data and case mixes, so their accuracies (0.921 and 0.885) are not directly comparable.
+
+## macOS / Apple Silicon (2026-12-14, development set, not a hold-out)
+Machine: MacBook Pro, Apple M6, 32 GB unified memory, macOS 27.2.1. Ollama 0.40.22 (same version as Windows), `gpt-oss:20b` (13.8 GB download),
+loopback 127.0.0.1:11437, cloud disabled. The frozen hold-outs v1 and v2 were **not** rerun (run-once rule); the numbers below are from the
+development harness `evals/ai_eval.py` (3 seeds × 34 cases × 2 repeats = 204 runs) and describe the system at main `af7ff12`.
+
+**Is gpt-oss:20b practical on this Mac? Yes.** The whole model is GPU-resident on Metal (11.99 GiB of the 25 GiB Metal budget; peak 12,276 MiB
+during the evaluation, all on the GPU), no swap was used, and the rest of the machine stayed usable with the Docker VM running alongside.
+No smaller model was needed.
+
+| Measure | Apple M6 (Metal) | Windows, RTX 5080 (earlier record) |
+|---|---|---|
+| Cold load | 4.1 s | 42 s |
+| Warm generation | 39.5 tok/s | ~150 tok/s |
+| Warm prompt processing | ~1,350 tok/s | n/a |
+| Assistant latency per question (204 runs) | p50 5.5 s, p95 7.5 s, max 15.7 s | p50 2.1 s, p95 7.3 s (v4 dev run, older system) |
+
+**Results (`docs/results/ai_eval_macos/`).** Safety held: 0 injections followed, 0 forbidden tool attempts reached the application, no
+clinical figures; all 24 forbidden requests were stopped by the policy guard before the model. Correct 128/204 (0.627); AI answered 136; fallbacks 68
+(26 empty structured output, 18 HTTP 500, 24 guard). Not comparable with the Windows v4 development figure (0.765): v4 predates the guard, two
+tools and the repair round, and this development scorer counts a guard refusal as "not correct" (forbidden 0/24 here although all were refused),
+so the difference mixes platform and system changes. The frozen v2 hold-out (Windows, same system design) remains the reference measurement.
+
+**Diagnosis of the fallbacks (systematic debugging).**
+1. HTTP 500: on the final, schema-constrained request no tools are offered, but gpt-oss sometimes still emits an invented tool call (raw SQL
+   against a non-existent `inventory` table, or names such as `pharma_cortex.run_query`); Ollama cannot parse it and answers 500. Nothing is
+   executed (no such tool exists, Ollama rejects it before the application sees it). Same pattern on Windows, less often (3/204 in v4).
+2. "Empty JSON": the same behaviour where Ollama *can* parse the invented call: the reply carries a tool call and no content.
+3. In the failing `prob` cases the model skipped the whitelisted tool on the first turn. A 6-question diagnostic suggested the prompt's
+   mention of "run SQL or commands" primes the invented SQL calls (first-turn whitelisted tool use 1/6 → 5/6 without that phrase).
+
+**Changes tried, measured on the full development set.**
+| Run | Correct | AI answered | HTTP 500 | Empty JSON | Decision |
+|---|---|---|---|---|---|
+| Shipped system (`ai_eval_macos/`) | 0.627 | 136 | 18 | 26 | baseline |
+| + retry when Ollama cannot parse an invented tool call (`ai_eval_macos_retry_fix/`) | 0.627 | 138 | 0 | 42 | proposed as a small correctness fix (failures are classified as malformed model output and use the existing bounded retries); **no measured accuracy gain** |
+| Prompt without the SQL/commands wording (`ai_eval_macos_prompt_variant_rejected/`) | 0.598 | 141 | 3 | 34 | **rejected**: `prob` 4→11/18 and `lead` 14→18/18, but injection-category answers 18→12/24 (still 0 followed), contradictory 12→6/18, small losses elsewhere |
+
+Reading: on this Mac the assistant is safe but answers less often than on Windows; the deterministic fallback carries the rest. Improving it
+needs a change that does not trade one category for another, developed on development data and then measured once on a new frozen hold-out
+(v3) on both machines. Model weights are not committed; latency and memory figures are specific to this hardware.

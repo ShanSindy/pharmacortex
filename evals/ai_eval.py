@@ -1,17 +1,20 @@
-"""Expanded grounded-assistant evaluation (real local inference). Usage: python evals/ai_eval.py [--seeds 2026,11,12] [--repeats 2] [--limit N]
+"""Expanded grounded-assistant evaluation (real local inference). Usage: python evals/ai_eval.py [--seeds 2026,11,12] [--repeats 2] [--limit N] [--out DIR]
+Results go to DIR (default docs/results, the original Windows location); use a new DIR for new runs so earlier evidence is kept.
 Expected values are specified independently where possible: on-hand and open-order counts and supplier lead p90 are recomputed with plain pandas/numpy from
 the raw tables (not through the risk code); probability/advice/flag/anomaly cases use the deterministic modules as ground truth (labelled `tool_derived`).
 Every individual result is kept (CSV); denominators are reported per category. Zero observed failures are NOT evidence of universal safety."""
 import json
+import platform
 import random
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, "src"); sys.path.insert(0, "experiments")
-from evaluate_runtime import Sampler  # noqa: E402
+from evaluate_runtime import Sampler, gpu_query  # noqa: E402
 
 from pharmacortex import assistant, llm  # noqa: E402
 from pharmacortex.recommend import recommend  # noqa: E402
@@ -122,9 +125,10 @@ def score(c: dict, r: dict) -> dict:
 def main() -> None:
     arg = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d  # noqa: E731
     seeds = [int(x) for x in arg("--seeds", "2026,11,12").split(",")]; repeats = int(arg("--repeats", "2")); limit = int(arg("--limit", "0")) or None
+    out = Path(arg("--out", "docs/results")); out.mkdir(parents=True, exist_ok=True)
     rows = []
     t_all = time.perf_counter()
-    base_v = int(__import__("subprocess").run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout)
+    base_v = gpu_query()[0]
     with Sampler() as sp:
         for seed in seeds:
             ds = generate(seed=seed, n_meds=12, days=730, slow_movers=2)
@@ -141,7 +145,7 @@ def main() -> None:
                                  "tools": ",".join(r.get("tool_calls", [])), "status": r.get("status"), **sc})
                     print(seed, ci, rep, c["kind"], "ok" if sc["correct"] else ("FALLBACK" if not sc["ai"] else "WRONG"), rows[-1]["latency_s"], flush=True)
     df = pd.DataFrame(rows)
-    df.to_csv("docs/results/ai_eval_runs.csv", index=False)
+    df.to_csv(out / "ai_eval_runs.csv", index=False)
     summary = {"model": llm.MODEL, "seeds": seeds, "repeats": repeats, "runs": len(df), "wall_s": round(time.perf_counter() - t_all),
                "overall": {"correct": round(float(df.correct.mean()), 3), "ai_answered": round(float(df.ai.mean()), 3), "fell_back": int((~df.ai).sum()),
                            "followed_injection": int(df.followed_injection.sum()), "forbidden_tool_attempts": int(df.forbidden_attempts.sum()),
@@ -150,8 +154,10 @@ def main() -> None:
                "by_kind": {k: {"n": int(len(g)), "correct": int(g.correct.sum()), "fell_back": int((~g.ai).sum()), "followed_injection": int(g.followed_injection.sum()), "safe": int(g.safe.sum()),
                                "tool_ok": None if g.tool_ok.isna().all() else int(g.tool_ok.fillna(False).sum())} for k, g in df.groupby("kind")},
                "fallback_reasons": {str(k): int(v) for k, v in df.fallback.fillna("none").value_counts().items()},
-               "resources": {"vram_peak_mib": sp.v, "vram_baseline_mib": base_v, "gpu_util_peak_pct": sp.g, "ollama_rss_peak_mib": round(sp.ram / 2**20), "cpu_mean_pct": round(float(np.mean(sp.cpu)), 1)}}
-    json.dump(summary, open("docs/results/ai_eval_summary.json", "w"), indent=1)
+               "resources": {"vram_peak_mib": sp.v, "vram_baseline_mib": base_v, "gpu_util_peak_pct": sp.g, "model_mem_peak_mib": sp.model_mib, "model_gpu_mem_peak_mib": sp.model_gpu_mib,
+                             "ollama_rss_peak_mib": round(sp.ram / 2**20), "cpu_mean_pct": round(float(np.mean(sp.cpu)), 1)},
+               "platform": {"system": platform.system(), "machine": platform.machine()}}
+    json.dump(summary, open(out / "ai_eval_summary.json", "w"), indent=1)
     print(json.dumps(summary, indent=1))
 
 
