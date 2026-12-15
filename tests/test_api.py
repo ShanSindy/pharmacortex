@@ -302,13 +302,17 @@ def test_every_table_grants_the_runtime_role_exactly_the_intended_privileges(cli
 
 @pytest.mark.parametrize("empty", ["owner", "app"])
 def test_role_script_refuses_an_empty_password(api_env, empty):
-    import db_roles
-    import dev_db
-    env = {**dev_db.pg_env(dev_db.secret("pg_superuser.pw")), "PHARMACORTEX_OWNER_PASSWORD": "x" * 20, "PHARMACORTEX_APP_PASSWORD": "y" * 20,
-           f"PHARMACORTEX_{empty.upper()}_PASSWORD": ""}
+    """The check runs before any privileged statement, so any login works; use the test database's runtime role (local or CI)."""
+    import os
     import subprocess
-    r = subprocess.run([str(db_roles.psql_path()), "-h", "127.0.0.1", "-p", str(dev_db.PORT), "-U", "pharmacortex_admin", "-d", "pharmacortex_test",
-                        "-X", "-q", "-v", "db=pharmacortex_test", "-f", str(db_roles.SQL)], capture_output=True, text=True, env=env)
+
+    import db_roles
+    from sqlalchemy.engine import make_url
+    u = make_url(api_env)
+    env = {"PATH": os.environ.get("PATH", ""), "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "PGPASSWORD": u.password or "",
+           "PHARMACORTEX_OWNER_PASSWORD": "x" * 20, "PHARMACORTEX_APP_PASSWORD": "y" * 20, f"PHARMACORTEX_{empty.upper()}_PASSWORD": ""}
+    r = subprocess.run([str(db_roles.psql_path()), "-h", u.host, "-p", str(u.port), "-U", u.username, "-d", u.database, "-X", "-q",
+                        "-v", f"db={u.database}", "-f", str(db_roles.SQL)], capture_output=True, text=True, env=env)
     assert r.returncode != 0 and "is not set or empty" in r.stderr
 
 
