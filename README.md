@@ -18,12 +18,12 @@ PharmaCortex is a local, single-machine prototype for pharmacy inventory operati
 | Web app | React + TypeScript, light/dark themes, keyboard and screen-reader support (axe: 0 violations on all pages in both themes), role-based navigation, AI text visually separate from validated numbers. |
 
 ## Run it locally
-See docs/operations.md for setup, start/stop order, backup/restore and tests. In short (Windows paths; macOS notes in docs/portability-macos.md):
+See docs/operations.md for setup, start/stop order, backup/restore and tests. In short (`PY` is `.venv/bin/python` on macOS/Linux, `.venv/Scripts/python` on Windows; macOS setup in docs/portability-macos.md):
 ```
-.venv/Scripts/python tools/dev_db.py start
-.venv/Scripts/python -m alembic upgrade head
-.venv/Scripts/python -m pharmacortex.cli seed
-PYTHONPATH=src .venv/Scripts/python -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000
+PY tools/dev_db.py start
+PY -m alembic upgrade head
+PY -m pharmacortex.cli seed
+PYTHONPATH=src PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000
 ```
 Docker Compose files are in `deploy/` but **have not been executed**; see docs/deployment.md.
 
