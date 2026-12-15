@@ -8,15 +8,16 @@ services:
     restart: "no"                          # never auto-start with the Docker daemon
     environment:
       POSTGRES_DB: pharmacortex
-      POSTGRES_USER: pharmacortex_app
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_app_password
+      POSTGRES_USER: pharmacortex_admin      # bootstrap superuser (the image makes POSTGRES_USER a superuser); the api never uses it
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
-    secrets: [db_app_password]
+    secrets: [db_admin_password, db_app_password]
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro   # creates the non-superuser application role on first start
     networks: [backend]                    # no published port: reachable only from the api container
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pharmacortex_app -d pharmacortex"]
+      test: ["CMD-SHELL", "pg_isready -U pharmacortex_admin -d pharmacortex"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -83,6 +84,8 @@ volumes:
     name: pharmacortex_ollama
 
 secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password
   db_app_password:
     file: ./secrets/db_app_password
   jwt_secret:
