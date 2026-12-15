@@ -25,7 +25,7 @@ PY -m alembic upgrade head
 PY -m pharmacortex.cli seed
 PYTHONPATH=src PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000
 ```
-Docker Compose files are in `deploy/` but **have not been executed**; see docs/deployment.md.
+Docker Compose deployment (`deploy/`) verified on macOS/Apple Silicon on 2026-12-14 (build, roles, migrations, browser suite, registry, backup/restore, persistence, exposure); see docs/deployment.md.
 
 ## Documentation
 Architecture and security: docs/architecture.md, docs/security-review.md, docs/threat-model.md · Decisions: docs/decisions/ · Data: docs/synthetic-data.md · Database dependency: docs/postgres-assessment.md · Progress ledger: docs/progress.md

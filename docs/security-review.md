@@ -30,7 +30,7 @@ Deterministic analytics (forecasts, stockout probabilities, recommendations) are
 | Combined server serving the SPA | XSS, clickjacking | CSP `default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'` (no inline script or style), `frame-ancestors 'none'`, `nosniff`, `no-referrer`; API responses `Cache-Control: no-store` |
 | Secrets directory override (`PHARMACORTEX_SECRETS_DIR`) for containers | silently generated secrets in a container | a missing file raises an error instead of generating; `tests/test_settings.py` |
 | Backup/restore commands | restoring over live data | restore only into a new database; protected names refused; `tests/test_backup.py` |
-| Compose files | exposure, auto-restart | loopback-only port, internal networks for db and ollama, non-root, read-only root FS, `cap_drop: ALL`, `restart: "no"`; **not executed** (docs/deployment.md) |
+| Compose files | exposure, auto-restart | loopback-only port, internal networks for db and ollama, non-root, read-only root FS, `cap_drop: ALL`, `restart: "no"`; executed and verified on macOS 2026-12-14 (docs/deployment.md) |
 
 ## Checks run for this review
 - Code search for unsafe deserialisation (`pickle`, `joblib`, `torch.load`, `cloudpickle`) in `src`, `tools`, `experiments`: no hits; registry artifacts are JSON (ADR 0001).
@@ -50,3 +50,37 @@ Deterministic analytics (forecasts, stockout probabilities, recommendations) are
 - `.mcp.json`: one MCP server (Ruflo via `node_modules/ruflo`), `autoStart: false`, auto-update disabled, no secrets or absolute paths. Suitable to publish; it documents a development tool, not part of the product.
 - `.claude/settings.json`: empty allow list; deny rules for `.env` reads, global npm installs, `@latest`/`@alpha` npx, `curl | sh` and `git push`. No secrets or absolute paths. Suitable to publish. The `claudeFlow` block is Ruflo's generated default config (most features disabled); harmless but noisy.
 - `CLAUDE.md`: no secrets or absolute paths. Before publication (2026-12-13) the names of the maintainer's other local projects were replaced with "other local projects" in current documentation; they remain in earlier commits because history is not rewritten.
+
+## Addendum 2026-12-14 (macOS verification)
+New findings, each fixed test-first on its own branch:
+1. **Compose ran the application as a PostgreSQL superuser** (the official image makes `POSTGRES_USER` a superuser and the compose file used the
+   application role). Fixed (PR #15): separate bootstrap superuser `pharmacortex_admin`; `pharmacortex_app` was created by `deploy/initdb/10-app-role.sh` (since PR #18: `roles.psql`)
+   without superuser/createrole/createdb/replication/bypassrls. Verified on the running stack (create role, `COPY ... PROGRAM`, create database,
+   `pg_read_file` refused). Open finding 1 above (table owner can drop/disable the audit triggers) was then closed by the owner/runtime role split (PR #18).
+2. **Generated secrets in `.local/secrets` were world-readable (0644) on POSIX.** Fixed: `settings.private_secret` (0700 folder, 0600 files,
+   atomic create via hard link, empty files replaced, existing files tightened).
+3. **Colima's default port forwarding** published guest ports bound to `0.0.0.0` on the host's `0.0.0.0` and exposed the VM's internal DNS on
+   a LAN-reachable socket. Fixed in `tools/docker_mac.sh` (Lima override: loopback only, port 53 never forwarded; only `deploy/` mounted, read-only).
+4. **The model invents SQL-style tool calls** (e.g. `run_query` with a `SELECT`) on its final, tool-less request. Contained by design: no such tool
+   exists, Ollama rejects the call before the application sees it, and the application falls back to the deterministic summary. It reduces
+   availability on Apple Silicon (docs/ai-evaluation.md, macOS section).
+
+Checks on 2026-12-14: pip-audit (lock and runtime pins, resolution-free mode) and npm audit (frontend and tooling trees): 0 known vulnerabilities;
+gitleaks 8.30.1 on the history of main and every new branch and on the tracked tree: no leaks; no absolute user paths, `.local`, secrets or
+weights tracked; feature commits use the noreply identity and carry no AI co-author trailers. The 8 GitHub merge commits record the maintainer's
+account e-mail rather than the noreply address (GitHub uses the account's primary e-mail for merges made through the API); this is a GitHub
+account setting ("Keep my email addresses private"), and history is not rewritten.
+
+Later on 2026-12-14/15 (published as PRs #9-#23):
+5. **Python dependencies were pinned by version only.** Fixed (PR #21): both lock files carry the SHA-256 of every published file and every
+   install uses `--require-hashes`; a corrupted hash is refused (tested). GitHub Actions are pinned to commit SHAs, npm locks carry integrity
+   hashes, container base images are pinned by digest.
+6. **Skill copies could not be verified on a fresh machine.** Fixed (PR #20): committed SHA-256 manifest; the verifier fails on changed,
+   missing or unexpected files.
+7. **Role provisioning review (PR #18, independent read-only review):** no path for the runtime role to alter audit history; low-severity
+   hardening applied (empty-password refusal, advisory lock, no password echo in errors, fixed runtime role name, privilege-per-table test).
+
+Correction to "Repository publication review" above (appended, not rewritten): on 2026-12-14 the maintainer removed the `Bash(git push*)` deny
+rule so Claude Code can push focused branches (PR #9). Branch protection on `main` (required checks, strict, admins enforced, no force pushes)
+still prevents direct pushes to `main`; the other deny rules are unchanged. The generated `claudeFlow.platform` block (`windows`) was removed
+in PR #19.

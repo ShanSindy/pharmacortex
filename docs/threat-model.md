@@ -30,7 +30,7 @@ Scope: FastAPI service, PostgreSQL, project-local Ollama, model artifacts, assis
 
 ## Residual risks (not mitigated)
 - The embedded PostgreSQL binaries come from a third-party wheel (`pixeltable-pgserver`, Apache-2.0) without independent signature verification; acceptable for a local dev database, not for production.
-- The application DB role owns its tables, so a compromised API process could alter the audit log; production would use a separate migration role and restrict `audit_log` to INSERT.
+- The application DB role owns its tables, so a compromised API process could alter the audit log; production would use a separate migration role and restrict `audit_log` to INSERT. **Closed 2026-12-14 (PR #18):** `pharmacortex_owner` owns the schema and runs migrations; the runtime role owns nothing and has only SELECT/INSERT on `audit_log`.
 - JWT secret is symmetric and stored locally; no token revocation list (30-minute lifetime instead).
 - The deterministic verifier checks numbers and source ids, not the semantic correctness of free-text reasoning; a model can still phrase correct numbers misleadingly. The UI therefore shows sources and the deterministic data next to AI text.
 - No TLS (loopback only). No rate limiting beyond login lockout and the single-generation gate.
