@@ -150,3 +150,11 @@ th.num .th-sort { justify-content: flex-end; }
 .login-card { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s5); display: grid; gap: var(--s2); }
 .login-card .btn { margin-top: var(--s3); justify-content: center; }
 .review { border-color: var(--primary); }
+
+/* Touch screens: every standalone control is at least 44 px tall (WCAG 2.5.5, platform guidance); desktop density is unchanged.
+   Kept last so it overrides the component rules above. */
+@media (pointer: coarse) {
+  .btn, .btn-small, .chip, input, select, textarea, summary, .check { min-height: 44px; }
+  .navlink { min-height: 44px; display: flex; align-items: center; }
+  summary { display: flex; align-items: center; }
+}

@@ -58,6 +58,19 @@ def database_url() -> str:
     return f"postgresql+psycopg://pharmacortex_app:{pw}@{host}:{port}/pharmacortex"
 
 
+APP_ROLE = "pharmacortex_app"   # fixed name, as in deploy/initdb/roles.psql
+
+
+def migration_database_url() -> str:
+    """Migrations run as the schema owner (`pharmacortex_owner`), never as the runtime role: the runtime role owns nothing,
+    so it cannot alter, disable or drop the audit protection. Not cached: only Alembic reads it, once per run."""
+    if url := os.environ.get("PHARMACORTEX_MIGRATION_DATABASE_URL"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    pw = quote(_file_secret("db_owner_password"), safe="")
+    host, port = os.environ.get("PHARMACORTEX_DB_HOST", "127.0.0.1"), os.environ.get("PHARMACORTEX_DB_PORT", "54329")
+    return f"postgresql+psycopg://pharmacortex_owner:{pw}@{host}:{port}/pharmacortex"
+
+
 @lru_cache
 def jwt_secret() -> str:
     return os.environ.get("PHARMACORTEX_JWT_SECRET") or _file_secret("jwt_secret")
