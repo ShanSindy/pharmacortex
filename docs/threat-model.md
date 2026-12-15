@@ -26,7 +26,7 @@ Scope: FastAPI service, PostgreSQL, project-local Ollama, model artifacts, assis
 | T10 | Secret leakage | secrets generated into git-ignored `.local`; audit detail redacts keys named password/token/secret; gitleaks on all content | `docs/progress.md` scan entries |
 | T11 | Ollama exposed beyond loopback | bound to 127.0.0.1, cloud disabled, not proxied to browsers; API is the only client | `tools/ollama_ctl.py` |
 | T12 | Cross-session data leakage | no per-user conversation state is kept server-side; each ask builds a fresh ToolBox | code review; test below |
-| T13 | Supply chain | exact-pinned npm (Ruflo), pip lock file, `pip-audit`, wheel hash recorded for the embedded PostgreSQL | `requirements-lock.txt`, ledger |
+| T13 | Supply chain | exact-pinned npm (Ruflo), hash-pinned pip lock files installed with `--require-hashes` (2026-12-14), `pip-audit`, wheel hash recorded for the embedded PostgreSQL | `requirements-lock.txt`, ledger |
 
 ## Residual risks (not mitigated)
 - The embedded PostgreSQL binaries come from a third-party wheel (`pixeltable-pgserver`, Apache-2.0) without independent signature verification; acceptable for a local dev database, not for production.

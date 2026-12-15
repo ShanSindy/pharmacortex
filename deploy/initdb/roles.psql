@@ -1,0 +1,36 @@
+-- PharmaCortex database roles. Idempotent; run by a superuser connected to the target database with the psql variable
+-- db, and the passwords in PHARMACORTEX_OWNER_PASSWORD and PHARMACORTEX_APP_PASSWORD (read with \getenv, so they never
+-- appear on a command line; psql quotes them as literals). Used by deploy/initdb/10-roles.sh (Compose) and
+-- tools/db_roles.py (dev database, tests, CI).
+--   pharmacortex_owner  owns the database and schema objects; used only to run migrations.
+--   pharmacortex_app    runtime role; owns nothing, so it cannot disable or drop the audit log's append-only triggers.
+\set ON_ERROR_STOP on
+\getenv owner_pw PHARMACORTEX_OWNER_PASSWORD
+\getenv app_pw PHARMACORTEX_APP_PASSWORD
+\if :{?owner_pw}
+\else
+\set owner_pw ''
+\endif
+\if :{?app_pw}
+\else
+\set app_pw ''
+\endif
+select length(:'owner_pw') = 0 as owner_pw_empty, length(:'app_pw') = 0 as app_pw_empty \gset
+\if :owner_pw_empty
+do $$ begin raise exception 'PHARMACORTEX_OWNER_PASSWORD is not set or empty'; end $$;
+\endif
+\if :app_pw_empty
+do $$ begin raise exception 'PHARMACORTEX_APP_PASSWORD is not set or empty'; end $$;
+\endif
+-- Serialise concurrent runs (parallel test workers, restore during start); released when this session ends.
+select pg_advisory_lock(73104315) \gset
+select 'create role pharmacortex_owner' where not exists (select 1 from pg_roles where rolname = 'pharmacortex_owner') \gexec
+select 'create role pharmacortex_app' where not exists (select 1 from pg_roles where rolname = 'pharmacortex_app') \gexec
+alter role pharmacortex_owner login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password :'owner_pw';
+alter role pharmacortex_app login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password :'app_pw';
+-- Upgrade path: databases created before the split are owned by the runtime role; hand everything to the owner.
+reassign owned by pharmacortex_app to pharmacortex_owner;
+alter database :"db" owner to pharmacortex_owner;
+revoke create on schema public from public;
+revoke all on database :"db" from public;
+grant connect on database :"db" to pharmacortex_app;

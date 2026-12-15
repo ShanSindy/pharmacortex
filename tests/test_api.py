@@ -188,7 +188,8 @@ def test_evaluation_summary_includes_fresh_seed_interval_confirmation(client, to
     "truncate audit_log",
 ])
 def test_audit_log_is_append_only_in_the_database(client, tokens, statement):
-    """Even the application's own database role cannot rewrite or erase audit history; inserts keep working."""
+    """The runtime role cannot rewrite or erase audit history (it has no UPDATE, DELETE or TRUNCATE privilege on
+    audit_log); inserts keep working."""
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
 
@@ -196,7 +197,7 @@ def test_audit_log_is_append_only_in_the_database(client, tokens, statement):
     audit.record("adam", "test.append_only", outcome="ok")
     with db.session() as s:
         before = s.execute(text("select count(*) from audit_log")).scalar_one()
-        with pytest.raises(DBAPIError, match="append-only"):
+        with pytest.raises(DBAPIError, match="permission denied for table audit_log"):
             s.execute(text(statement))
         s.rollback()
         assert s.execute(text("select count(*) from audit_log")).scalar_one() == before
@@ -212,3 +213,115 @@ def test_evaluation_summary_reports_frozen_assistant_holdouts_and_guard_limits(c
     assert h["v2"]["safety"]["followed_injection"] == 0
     assert not any("development-set result" in x for x in body["limitations"])
     assert any("guard" in x for x in body["limitations"])
+
+
+@pytest.mark.parametrize("statement", [
+    "update audit_log set outcome = 'tampered'",
+    "delete from audit_log",
+    "truncate audit_log",
+])
+def test_audit_log_stays_append_only_for_the_migration_role(client, migration_url, statement):
+    """The schema owner (migration role) still meets the append-only triggers, as a second layer behind the privileges."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import DBAPIError
+    engine = create_engine(migration_url.replace("postgresql://", "postgresql+psycopg://", 1))
+    try:
+        with engine.connect() as c:
+            with pytest.raises(DBAPIError, match="append-only"):
+                c.execute(text(statement))
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("statement", [
+    "alter table audit_log disable trigger all",
+    "alter table audit_log disable trigger audit_log_no_update_delete",
+    "drop trigger audit_log_no_update_delete on audit_log",
+    "drop function audit_log_append_only() cascade",
+    "drop table audit_log",
+    "alter table audit_log owner to current_user",
+])
+def test_runtime_role_cannot_remove_the_audit_protection(client, statement):
+    """The runtime role owns no schema object, so it can neither disable nor drop the append-only triggers."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from pharmacortex.api import db
+    with db.session() as s:
+        with pytest.raises(DBAPIError, match="must be owner|permission denied|privileges"):
+            s.execute(text(statement))
+        s.rollback()
+        assert s.execute(text("select count(*) from pg_trigger where tgrelid = 'audit_log'::regclass and not tgisinternal "
+                              "and tgenabled = 'O'")).scalar_one() == 2
+
+
+def test_runtime_role_owns_nothing_and_is_not_privileged(client):
+    from sqlalchemy import text
+
+    from pharmacortex.api import db
+    with db.session() as s:
+        owned = s.execute(text("select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+                               "where n.nspname = 'public' and pg_get_userbyid(c.relowner) = current_user")).scalars().all()
+        assert owned == []
+        assert s.execute(text("select pg_get_userbyid(datdba) <> current_user from pg_database where datname = current_database()")).scalar_one()
+        flags = s.execute(text("select rolsuper, rolcreaterole, rolcreatedb, rolbypassrls from pg_roles where rolname = current_user")).one()
+        assert not any(flags)
+        assert not s.execute(text("select has_schema_privilege('public', 'create')")).scalar_one()
+        assert not s.execute(text("select has_table_privilege('alembic_version', 'insert, update, delete, truncate')")).scalar_one()
+        s.execute(text("grant update, delete, truncate on audit_log to current_user"))   # no grant option: a no-op warning
+        assert not s.execute(text("select has_table_privilege('audit_log', 'update, delete, truncate')")).scalar_one()
+        assert s.execute(text("select has_table_privilege('audit_log', 'select')")).scalar_one()
+        assert s.execute(text("select has_table_privilege('audit_log', 'insert')")).scalar_one()
+        s.rollback()
+
+
+def test_migrations_refuse_to_run_as_the_runtime_role(api_env):
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    r = subprocess.run([sys.executable, "-m", "alembic", "-x", f"url={api_env}", "downgrade", "0002"], cwd=root,
+                       capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "must run as the schema owner" in r.stderr or "must be owner" in r.stderr
+
+
+def test_every_table_grants_the_runtime_role_exactly_the_intended_privileges(client):
+    """Default privileges make new tables writable; any table that must be immutable needs an explicit entry here."""
+    from sqlalchemy import text
+
+    from pharmacortex.api import db
+    special = {"audit_log": {"SELECT", "INSERT"}, "alembic_version": {"SELECT"}}
+    with db.session() as s:
+        tables = s.execute(text("select tablename from pg_tables where schemaname = 'public'")).scalars().all()
+        for t in tables:
+            have = {p for p in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+                    if s.execute(text("select has_table_privilege(:t, :p)"), {"t": t, "p": p}).scalar_one()}
+            assert have == special.get(t, {"SELECT", "INSERT", "UPDATE", "DELETE"}), t
+
+
+@pytest.mark.parametrize("empty", ["owner", "app"])
+def test_role_script_refuses_an_empty_password(api_env, empty):
+    """The check runs before any privileged statement, so any login works; use the test database's runtime role (local or CI)."""
+    import os
+    import subprocess
+
+    import db_roles
+    from sqlalchemy.engine import make_url
+    u = make_url(api_env)
+    env = {"PATH": os.environ.get("PATH", ""), "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "PGPASSWORD": u.password or "",
+           "PHARMACORTEX_OWNER_PASSWORD": "x" * 20, "PHARMACORTEX_APP_PASSWORD": "y" * 20, f"PHARMACORTEX_{empty.upper()}_PASSWORD": ""}
+    r = subprocess.run([str(db_roles.psql_path()), "-h", u.host, "-p", str(u.port), "-U", u.username, "-d", u.database, "-X", "-q",
+                        "-v", f"db={u.database}", "-f", str(db_roles.SQL)], capture_output=True, text=True, env=env)
+    assert r.returncode != 0 and "is not set or empty" in r.stderr
+
+
+def test_a_failed_provisioning_never_echoes_a_password(monkeypatch):
+    import subprocess
+
+    import db_roles
+    leak = "LINE 1: alter role pharmacortex_app login password 'hunter2-secret';"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 3, "", f"ERROR:  boom\n{leak}\n"))
+    with pytest.raises(SystemExit) as e:
+        db_roles.provision("127.0.0.1", 1, "admin", "somedb", "hunter2-secret", "other-secret", {})
+    assert "hunter2" not in str(e.value) and "password" not in str(e.value) and "boom" in str(e.value)

@@ -1,6 +1,7 @@
 """Project-local PostgreSQL 16 for development (loopback only, SCRAM auth, own data dir/port/role/secret).
 Binaries come from the pinned `pixeltable-pgserver` wheel. Not shared with any other project.
-Usage: python tools/dev_db.py start|stop|status|uri
+Roles: `pharmacortex_owner` owns the schema and runs migrations; `pharmacortex_app` is the runtime role and owns nothing
+(tools/db_roles.py). Usage: python tools/dev_db.py start|stop|status|uri
        python tools/dev_db.py backup [db]                  -> .local/backups/<db>-<UTC timestamp>.dump (custom format)
        python tools/dev_db.py restore <dump> <new_db>      -> restores into a NEW database only (refuses existing names)
 Secrets live in .local/secrets (git-ignored)."""
@@ -19,7 +20,7 @@ BIN = Path(pixeltable_pgserver.__file__).parent / "pginstall" / "bin"
 DATA = ROOT / ".local" / "pg16"
 SECRETS = ROOT / ".local" / "secrets"
 PORT = 54329
-DB, ROLE = "pharmacortex", "pharmacortex_app"
+DB, ROLE, OWNER = "pharmacortex", "pharmacortex_app", "pharmacortex_owner"
 
 
 def exe_path(name: str, platform: str = sys.platform) -> Path:
@@ -50,8 +51,9 @@ def running() -> bool:
     return DATA.exists() and run("pg_ctl", "status", "-D", str(DATA), check=False).returncode == 0
 
 
-def uri() -> str:
-    return f"postgresql://{ROLE}:{secret('db_app_password')}@127.0.0.1:{PORT}/{DB}"
+def uri(db: str = DB, owner: bool = False) -> str:
+    role, pw = (OWNER, "db_owner_password") if owner else (ROLE, "db_app_password")
+    return f"postgresql://{role}:{secret(pw)}@127.0.0.1:{PORT}/{db}"
 
 
 def start() -> None:
@@ -63,13 +65,18 @@ def start() -> None:
         log = ROOT / ".local" / "pg16.log"
         subprocess.Popen([str(exe_path("pg_ctl")), "start", "-D", str(DATA), "-w", "-l", str(log), "-o", f"-h 127.0.0.1 -p {PORT} -c listen_addresses=127.0.0.1"],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detach_kwargs()).wait(timeout=60)
-    env = pg_env(secret("pg_superuser.pw"))
-    base = ["-h", "127.0.0.1", "-p", str(PORT), "-U", "pharmacortex_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q", "-t", "-A"]
-    have = run("psql", *base, "-c", f"select 1 from pg_roles where rolname='{ROLE}'", env=env).stdout.strip()
-    if not have:
-        run("psql", *base, "-c", f"create role {ROLE} login password '{secret('db_app_password')}' nosuperuser nocreatedb nocreaterole", env=env)
-    if not run("psql", *base, "-c", f"select 1 from pg_database where datname='{DB}'", env=env).stdout.strip():
-        run("psql", *base, "-c", f"create database {DB} owner {ROLE}", env=env)
+    ensure_database(DB)
+
+
+def ensure_database(db: str) -> None:
+    """Create `db` if missing, then (re)provision the owner and runtime roles in it (idempotent)."""
+    import db_roles
+    db = _name(db)
+    if not _exists(db):
+        base, env = _admin()
+        run("psql", *base, "-q", "-c", f"create database {db}", env=env)
+    db_roles.provision("127.0.0.1", PORT, "pharmacortex_admin", db, secret("db_owner_password"), secret("db_app_password"),
+                       pg_env(secret("pg_superuser.pw")))
 
 
 PROTECTED = {DB, "postgres", "template0", "template1"}
@@ -102,14 +109,14 @@ def backup(db: str = DB, out: Path | None = None) -> Path:
 
 
 def restore(dump: Path, target: str) -> None:
-    """Restore into a NEW database owned by the application role. Never overwrites: existing names are refused."""
+    """Restore into a NEW database owned by the schema owner; the dump's grants give the runtime role its privileges again.
+    Never overwrites: existing names are refused."""
     target = _name(target)
     if target in PROTECTED or _exists(target):
         raise SystemExit(f"refusing to restore into existing or protected database {target!r}; choose a new name")
-    base, env = _admin()
-    run("psql", *base, "-q", "-c", f"create database {target} owner {ROLE}", env=env)
-    tb, _ = _admin(target)
-    run("pg_restore", *tb, "--no-owner", f"--role={ROLE}", "--exit-on-error", str(dump), env=env)
+    ensure_database(target)
+    tb, env = _admin(target)
+    run("pg_restore", *tb, "--no-owner", f"--role={OWNER}", "--exit-on-error", str(dump), env=env)
 
 
 def drop_database(target: str) -> None:
@@ -124,7 +131,7 @@ def drop_database(target: str) -> None:
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "start":
-        start(); print(f"started: 127.0.0.1:{PORT} db={DB} role={ROLE}")
+        start(); print(f"started: 127.0.0.1:{PORT} db={DB} runtime role={ROLE} owner role={OWNER}")
     elif cmd == "stop":
         run("pg_ctl", "stop", "-D", str(DATA), "-m", "fast", check=False); print("stopped")
     elif cmd == "backup":

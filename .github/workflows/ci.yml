@@ -21,15 +21,16 @@ jobs:
       postgres:
         image: postgres:16-bookworm
         env:
-          POSTGRES_USER: pharmacortex_app
+          POSTGRES_USER: postgres                 # bootstrap superuser; provisions the roles below and nothing else
           POSTGRES_PASSWORD: ci-only-disposable   # throwaway service container, never reachable outside the job
           POSTGRES_DB: pharmacortex_test
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U pharmacortex_app -d pharmacortex_test"
+          --health-cmd "pg_isready -U postgres -d pharmacortex_test"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      PHARMACORTEX_TEST_DATABASE_URL: postgresql://pharmacortex_app:ci-only-disposable@127.0.0.1:5432/pharmacortex_test
+      PHARMACORTEX_TEST_DATABASE_URL: postgresql://pharmacortex_app:ci-only-app@127.0.0.1:5432/pharmacortex_test
+      PHARMACORTEX_TEST_MIGRATION_DATABASE_URL: postgresql://pharmacortex_owner:ci-only-owner@127.0.0.1:5432/pharmacortex_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,8 +42,14 @@ jobs:
           cache-dependency-path: requirements-lock.txt
       - name: Install exact pins
         run: |
-          python -m pip install -r requirements-lock.txt
+          python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
+      - name: Provision the schema owner and runtime roles
+        env:
+          PGPASSWORD: ci-only-disposable
+          PHARMACORTEX_OWNER_PASSWORD: ci-only-owner
+          PHARMACORTEX_APP_PASSWORD: ci-only-app
+        run: python tools/db_roles.py --host 127.0.0.1 --port 5432 --admin-user postgres --db pharmacortex_test
       - name: Ruff
         run: python -m ruff check src tests tools evals experiments
       - name: Mypy
@@ -67,7 +74,7 @@ jobs:
           cache-dependency-path: requirements-lock.txt
       - name: Install exact pins
         run: |
-          python -m pip install -r requirements-lock.txt
+          python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
       - name: Pytest via tools/dev_db.py (embedded PostgreSQL, backup/restore included)
         run: python -m pytest -q -rs
@@ -108,15 +115,15 @@ jobs:
       postgres:
         image: postgres:16-bookworm
         env:
-          POSTGRES_USER: pharmacortex_app
+          POSTGRES_USER: postgres                 # bootstrap superuser; provisions the roles below and nothing else
           POSTGRES_PASSWORD: ci-only-disposable   # throwaway service container, never reachable outside the job
           POSTGRES_DB: pharmacortex
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U pharmacortex_app -d pharmacortex"
+          --health-cmd "pg_isready -U postgres -d pharmacortex"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      PHARMACORTEX_DATABASE_URL: postgresql://pharmacortex_app:ci-only-disposable@127.0.0.1:5432/pharmacortex
+      PHARMACORTEX_DATABASE_URL: postgresql://pharmacortex_app:ci-only-app@127.0.0.1:5432/pharmacortex
       PHARMACORTEX_E2E_CHANNEL: chromium
       PHARMACORTEX_E2E_NO_RESEED: "1"           # seeded below; the local re-seed hook expects a project venv
       PYTHONPATH: src
@@ -134,7 +141,7 @@ jobs:
           node-version: "26"
       - name: Install exact pins
         run: |
-          python -m pip install -r requirements-lock.txt
+          python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
       - name: Build the SPA
         working-directory: frontend
@@ -145,7 +152,10 @@ jobs:
         run: |
           echo "PHARMACORTEX_DEMO_USERS=$RUNNER_TEMP/demo_users.json" >> "$GITHUB_ENV"
           export PHARMACORTEX_DEMO_USERS="$RUNNER_TEMP/demo_users.json"
-          python -m alembic upgrade head
+          PGPASSWORD=ci-only-disposable PHARMACORTEX_OWNER_PASSWORD=ci-only-owner PHARMACORTEX_APP_PASSWORD=ci-only-app \
+            python tools/db_roles.py --host 127.0.0.1 --port 5432 --admin-user postgres --db pharmacortex
+          PHARMACORTEX_MIGRATION_DATABASE_URL=postgresql://pharmacortex_owner:ci-only-owner@127.0.0.1:5432/pharmacortex \
+            python -m alembic upgrade head
           python -m pharmacortex.cli seed
           python - <<'PY'
           import json, os, secrets, subprocess, sys
