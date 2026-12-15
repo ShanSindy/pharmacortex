@@ -26,14 +26,29 @@ def test_the_api_has_only_the_application_password():
     assert "db_admin_password" not in api
 
 
-def test_init_script_creates_a_non_superuser_application_role_that_owns_only_its_database():
+def test_init_script_creates_separate_owner_and_runtime_roles():
     db = service("db")
     assert "./initdb:/docker-entrypoint-initdb.d:ro" in db
-    sql = (DEPLOY / "initdb" / "10-app-role.sh").read_text()
-    assert re.search(r"create role pharmacortex_app login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password :'pw'", sql)
-    assert "alter database pharmacortex owner to pharmacortex_app" in sql
-    assert "/run/secrets/db_app_password" in sql
+    assert re.search(r"secrets: \[db_admin_password, db_owner_password, db_app_password\]", db)
+    sh = (DEPLOY / "initdb" / "10-roles.sh").read_text()
+    assert "/run/secrets/db_owner_password" in sh and "/run/secrets/db_app_password" in sh and "-f" in sh and "roles.psql" in sh
+    sql = (DEPLOY / "initdb" / "roles.psql").read_text()
+    for role in ("pharmacortex_owner", "pharmacortex_app"):
+        assert re.search(rf"alter role {role} login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password :'\w+'", sql)
+    assert "reassign owned by pharmacortex_app to pharmacortex_owner" in sql
+    assert re.search(r'alter database :"db" owner to pharmacortex_owner', sql)
+    assert "revoke create on schema public from public" in sql
 
+
+def test_migrations_run_in_their_own_one_shot_service_with_the_owner_password():
+    mig = service("migrate")
+    assert re.search(r"secrets: \[db_owner_password\]", mig)
+    assert '"alembic", "upgrade", "head"' in mig
+    assert "ports" not in mig and "networks: [backend]" in mig
+    api = service("api")
+    assert "db_owner_password" not in api
+    assert re.search(r"migrate:\n\s+condition: service_completed_successfully", api)
+    assert "alembic" not in (DEPLOY / "entrypoint.sh").read_text()
 
 
 def test_macos_override_only_points_the_api_at_the_host_loopback_model():
