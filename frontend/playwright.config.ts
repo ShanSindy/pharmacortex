@@ -1,9 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-/** Locally uses the system Microsoft Edge (Chromium) via the msedge channel, so no browser download is needed; CI sets
- * PHARMACORTEX_E2E_CHANNEL=chromium to use Playwright's own Chromium.
+/** On Windows the default is the system Microsoft Edge (Chromium) via the msedge channel, so no browser download is needed;
+ * elsewhere (macOS, Linux, CI) Playwright's own Chromium (`npx playwright install chromium`). PHARMACORTEX_E2E_CHANNEL overrides.
  * E2E runs against the real combined server (API + built SPA) on loopback; start it first (see docs/operations.md). */
-const channel = process.env.PHARMACORTEX_E2E_CHANNEL || "msedge";
+const channel = process.env.PHARMACORTEX_E2E_CHANNEL || (process.platform === "win32" ? "msedge" : "chromium");
 
 export default defineConfig({
   testDir: "e2e",

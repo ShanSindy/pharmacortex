@@ -22,7 +22,7 @@ test.describe("real server", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`every page renders and passes axe (WCAG 2.1 AA) in ${theme} theme`, async ({ page }) => {
+    test(`every page renders and passes axe (WCAG 2.2 AA) in ${theme} theme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme });
       await signIn(page, "admin");
       const errors: string[] = [];
@@ -33,7 +33,7 @@ test.describe("real server", () => {
         await expect(page.getByRole("heading", { level: 1, name: p.heading })).toBeVisible();
         await expect(page.getByRole("status").filter({ hasText: "Loading" })).toHaveCount(0, { timeout: 30_000 });
         await expect(page.getByRole("alert")).toHaveCount(0);
-        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         for (const v of r.violations) violations.push(`${p.path} ${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${theme}-${p.path === "/" ? "overview" : p.path.slice(1)}.png`, fullPage: true });
       }
@@ -128,5 +128,26 @@ test.describe("real server", () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(overflow).toBe(false);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-risks.png`, fullPage: true });
+  });
+
+  test("touch targets are at least 44 px tall on a touch screen @mobile", async ({ page }) => {
+    const small = async (where: string) => page.evaluate((w) => [...document.querySelectorAll<HTMLElement>("button, a[href], select, input:not([type=checkbox]), summary, .check")]
+      .filter((el) => el.offsetParent !== null && !el.closest(".table-wrap thead")   // visible; sort headers are dense table cells, not standalone targets
+        && getComputedStyle(el).display !== "inline"                                   // links inside running text are exempt (WCAG 2.5.8 inline exception)
+        && el.getBoundingClientRect().bottom > 0)                                      // the skip link waits off-screen until focused
+      .map((el) => ({ el, h: el.getBoundingClientRect().height }))
+      .filter(({ h }) => h > 0 && h < 44)
+      .map(({ el, h }) => `${w}: ${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 30)}" ${h.toFixed(0)}px`), where);
+    await signIn(page, "admin");
+    await page.getByRole("button", { name: "Menu" }).click();
+    const found = await small("menu");
+    await page.getByRole("link", { name: "Assistant", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Operations assistant" })).toBeVisible();
+    found.push(...(await small("assistant")));
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("link", { name: "Medications", exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "Pagination" })).toBeVisible({ timeout: 30_000 });
+    found.push(...(await small("medications")));
+    expect(found).toEqual([]);
   });
 });

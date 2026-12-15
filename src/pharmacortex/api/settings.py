@@ -20,10 +20,32 @@ def _file_secret(name: str) -> str:
         if not f.is_file():
             raise RuntimeError(f"secret {name!r} not found in PHARMACORTEX_SECRETS_DIR")
         return f.read_text().strip()
-    SECRETS.mkdir(parents=True, exist_ok=True)
-    f = SECRETS / name
-    if not f.exists():
-        f.write_text(secrets.token_urlsafe(32))
+    return private_secret(SECRETS, name, 32)
+
+
+def private_secret(folder: Path, name: str, nbytes: int) -> str:
+    """Read a generated secret, creating it once if absent or empty. On POSIX the folder is 0700 and the file 0600.
+    The value is written to a private temporary file and hard-linked into place: the link is atomic and never replaces an
+    existing file, so concurrent first use yields one complete value and a reader never sees a partly written one.
+    An existing file with wider permissions is tightened, not replaced. On Windows the user-profile ACL protects the folder."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    f = folder / name
+    if not (f.is_file() and f.read_text().strip()):
+        tmp = folder / f".{name}.{secrets.token_hex(8)}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as out:
+            out.write(secrets.token_urlsafe(nbytes)); out.flush(); os.fsync(out.fileno())
+        try:
+            if f.is_file() and not f.read_text().strip():
+                f.unlink(missing_ok=True)   # left empty by a crash in an older version
+            os.link(tmp, f)
+        except FileExistsError:
+            pass                            # another process won; use its value
+        finally:
+            tmp.unlink()
+    if os.name == "posix":
+        folder.chmod(0o700)
+        f.chmod(0o600)
     return f.read_text().strip()
 
 

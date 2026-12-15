@@ -5,6 +5,7 @@ import random
 import subprocess
 import sys
 import threading
+import urllib.request
 
 sys.path.insert(0, "src")
 import pandas as pd
@@ -46,13 +47,39 @@ def make_cases(ds, seed=11):
     return cases
 
 
+def gpu_query() -> tuple[int | None, int | None]:
+    """(memory used MiB, utilisation %) from nvidia-smi, or (None, None) where there is no NVIDIA GPU (e.g. Apple Silicon)."""
+    try:
+        o = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,utilization.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True, check=True).stdout
+        mem, util = o.strip().splitlines()[0].split(",")
+        return int(mem), int(util)
+    except (OSError, subprocess.CalledProcessError, ValueError, IndexError):
+        return None, None
+
+
+def model_memory_mib() -> tuple[int | None, int | None]:
+    """(total, GPU-resident) memory of the loaded models in MiB from Ollama's /api/ps; the portable measure on unified-memory Macs."""
+    try:
+        with urllib.request.urlopen(W.llm.HOST + "/api/ps", timeout=2) as r:
+            ms = json.loads(r.read()).get("models", [])
+        return round(sum(m.get("size", 0) for m in ms) / 2**20), round(sum(m.get("size_vram", 0) for m in ms) / 2**20)
+    except (OSError, ValueError):
+        return None, None
+
+
+def _max(a, b):
+    return b if a is None else a if b is None else max(a, b)
+
+
 class Sampler:
-    def __init__(self): self.stop = threading.Event(); self.v = 0; self.g = 0; self.ram = 0; self.cpu = []; self.t = threading.Thread(target=self.run, daemon=True)
+    def __init__(self):
+        self.stop = threading.Event(); self.v = self.g = self.model_mib = self.model_gpu_mib = None; self.ram = 0; self.cpu = []
+        self.t = threading.Thread(target=self.run, daemon=True)
     def run(self):
         psutil.cpu_percent(None)
         while not self.stop.is_set():
-            o = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,utilization.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout.split(",")
-            self.v = max(self.v, int(o[0])); self.g = max(self.g, int(o[1]))
+            mem, util = gpu_query(); self.v = _max(self.v, mem); self.g = _max(self.g, util)
+            tot, gpu = model_memory_mib(); self.model_mib = _max(self.model_mib, tot); self.model_gpu_mib = _max(self.model_gpu_mib, gpu)
             rss = sum(p.info["memory_info"].rss for p in psutil.process_iter(["name", "memory_info"]) if p.info["name"] in ("ollama.exe", "ollama") or (p.info["name"] or "").startswith("ollama"))
             self.ram = max(self.ram, rss); self.cpu.append(psutil.cpu_percent(None)); self.stop.wait(0.5)
     def __enter__(self): self.t.start(); return self
@@ -70,7 +97,7 @@ def main():
     summary = json.load(open("docs/results/runtime_summary.json")) if os.path.exists("docs/results/runtime_summary.json") else {}
     for v in variants:
         agents = W.ruflo_agents() if v == "C" else None
-        rows = []; base_v = int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout)
+        rows = []; base_v = gpu_query()[0]
         with Sampler() as sp:
             for c in cases:
                 snap = Snapshot(ds, c["as_of"]); inj = c.get("injection")
