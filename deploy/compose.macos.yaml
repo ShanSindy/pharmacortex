@@ -1,0 +1,8 @@
+# macOS override: use the native, Metal-accelerated Ollama on the host instead of the `ollama` service (a Linux container on
+# a Mac is CPU-only). The host Ollama stays bound to 127.0.0.1:11437 (tools/ollama_ctl.py); Lima maps host.docker.internal
+# to the host's loopback, so nothing listens on a network interface. Do not combine with `--profile ai`.
+# Usage: docker compose -f deploy/compose.yaml -f deploy/compose.macos.yaml up -d db api
+services:
+  api:
+    environment:
+      PHARMACORTEX_OLLAMA_URL: http://host.docker.internal:11437
