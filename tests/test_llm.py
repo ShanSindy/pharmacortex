@@ -146,3 +146,31 @@ def test_chat_posts_the_bounded_request_to_the_configured_loopback_host(monkeypa
     assert r["message"]["content"] == "hi" and got["path"] == "/api/chat"
     assert b["stream"] is False and b["think"] == "low" and b["format"] == {"type": "object"} and b["tools"]
     assert b["options"]["seed"] == 3 and b["options"]["num_ctx"] == 8192 and b["options"]["temperature"] == 0.0
+
+
+def _http_500(body: bytes):
+    import io
+    import urllib.error
+    return urllib.error.HTTPError("http://127.0.0.1:11437/api/chat", 500, "Internal Server Error", None, io.BytesIO(body))  # type: ignore[arg-type]
+
+
+def test_an_unparsable_tool_call_in_the_final_answer_is_retried_like_malformed_output(snap, monkeypatch):
+    # gpt-oss sometimes emits an invented (e.g. SQL) tool call although no tools are offered; Ollama answers HTTP 500
+    bad = _http_500(b'{"error":"error parsing tool call: raw=\'SELECT * FROM inventory\', err=invalid character"}')
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(""), bad, msg(final_json())])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"]["status"] == "answered" and out["failure"] is None
+    assert [(s["num_predict"], s["temperature"]) for s in seen[2:]] == [(2000, 0.0), (3000, 0.3)]
+
+
+def test_unparsable_tool_calls_on_every_retry_still_give_no_answer(snap, monkeypatch):
+    body = b'{"error":"error parsing tool call: raw=\'DROP TABLE x\'"}'
+    script(monkeypatch, [msg(tool_calls=[TOOL]), msg(""), _http_500(body), _http_500(body), _http_500(body)])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and "HTTPError" in out["failure"]
+
+
+def test_other_model_server_errors_are_not_retried(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(""), _http_500(b'{"error":"model runner has unexpectedly stopped"}')])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and len(seen) == 3
