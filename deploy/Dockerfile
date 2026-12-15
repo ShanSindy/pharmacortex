@@ -16,7 +16,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY deploy/requirements-runtime.txt ./
-RUN pip install --no-deps -r requirements-runtime.txt
+RUN pip install --require-hashes --no-deps -r requirements-runtime.txt
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY src ./src

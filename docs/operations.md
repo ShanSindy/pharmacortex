@@ -4,7 +4,7 @@ Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Py
 `PY` below means `.venv/Scripts/python` (Windows) or `.venv/bin/python` (macOS/Linux; see docs/portability-macos.md).
 
 ## First-time setup
-1. Python 3.14 venv: `python -m venv .venv`, then `PY -m pip install -r requirements-lock.txt` (exact pins) and `PY -m pip install -e .`.
+1. Python 3.14 venv: `python -m venv .venv`, then `PY -m pip install --require-hashes -r requirements-lock.txt` (exact versions and file hashes) and `PY -m pip install -e .`.
 2. Frontend: `cd frontend && npm ci` (`.npmrc`: exact versions, install scripts disabled), then `npm run build`.
 3. Database: `PY tools/dev_db.py start` creates `.local/pg16` (PostgreSQL 16, 127.0.0.1:54329, SCRAM), the database `pharmacortex` and two roles: `pharmacortex_owner` owns the schema and runs migrations; `pharmacortex_app` is the runtime role and owns nothing (`deploy/initdb/roles.psql`, via `tools/db_roles.py`). Each start re-applies the role script, which also upgrades a database created before the split. Note: the script's `REASSIGN OWNED` also hands over any *other* database in the same cluster that the runtime role owned (a shared object), but not the tables inside it; run the role script in each such database before using it (`tools/dev_db.py` does this for `pharmacortex`, `pharmacortex_test` and restore targets). Secrets are generated into `.local/secrets` (git-ignored).
 4. Schema and data: `PY -m alembic upgrade head` (connects as `pharmacortex_owner`; set `PHARMACORTEX_MIGRATION_DATABASE_URL` for another server; it refuses to run as the runtime role), then `PY -m pharmacortex.cli seed` (synthetic data, default seed 2026; runs as the runtime role).
