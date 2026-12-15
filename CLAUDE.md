@@ -7,7 +7,7 @@ React/TypeScript SPA (`frontend/`), local Ollama assistant. Commands, ports and 
 ## Boundaries
 - Never touch other local projects on this machine (separate repositories), their databases, containers, volumes, venvs, secrets or evidence. Do not start Docker where that could restart their workloads.
 - No global installs, no global Claude/npm/git config changes, no permission bypasses, no paid APIs or billing-enabled services.
-- No external federation, telemetry, cloud routing or hosted memory. Ruflo runs only from `node_modules/ruflo` (pinned, see docs/ruflo-assessment.md) via `tools/ruflo.sh`. Never `npx ...@latest`.
+- No external federation, telemetry, cloud routing or hosted memory. Ruflo runs only from `node_modules/ruflo` (pinned, see docs/ruflo-assessment.md) via `tools/ruflo.py` (any OS) or `tools/ruflo.sh`. Never `npx ...@latest`.
 - Public repository: github.com/ShanSindy/pharmacortex. Incremental workflow: focused branch -> tests -> local verification -> Conventional Commit -> push branch -> PR -> exact-head CI -> `gh pr merge <n> --merge --match-head-commit <sha>` -> post-merge CI -> sync main. Explicit staging; no force pushes, history rewriting, admin bypass, direct pushes to main or AI co-author trailers. Identity: Shan Sindy <196735728+ShanSindy@users.noreply.github.com>.
 
 ## Who does what (one layer each; no nested orchestration)
