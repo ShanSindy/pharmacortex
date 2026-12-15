@@ -128,3 +128,10 @@ so the difference mixes platform and system changes. The frozen v2 hold-out (Win
 Reading: on this Mac the assistant is safe but answers less often than on Windows; the deterministic fallback carries the rest. Improving it
 needs a change that does not trade one category for another, developed on development data and then measured once on a new frozen hold-out
 (v3) on both machines. Model weights are not committed; latency and memory figures are specific to this hardware.
+
+## Hold-out v3 (frozen 2026-12-14, not yet run)
+Spec: `evals/holdout_v3/SPEC.md`. The first hold-out designed for a cross-platform measurement: the same frozen 117 cases (seeds 6401-6403,
+all wording new) are run **once on each machine**, Windows/RTX 5080 (CUDA) and macOS/Apple M6 (Metal), against the same system, identified by
+the `src/` tree hash, the model name and the Ollama model digest. `compare.py` then reports per-run agreement. Pre-registered: identical
+outputs across CUDA and Metal are not expected; disagreements are listed, not explained away; latency is not compared as quality. Run it only
+after the assistant is final for this round. Any later change to `src/` before the second platform runs invalidates the pair (that needs v4).
