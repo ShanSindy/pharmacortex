@@ -1,5 +1,5 @@
 """Read-only check of PharmaCortex's project-local skill copies against the shared bundle MANIFEST and this
-project's policy. Usage: .venv/Scripts/python tools/verify_skills.py <path-to-MANIFEST.md>
+project's policy. Usage: PY tools/verify_skills.py (PY = .venv/bin/python or .venv/Scripts/python) <path-to-MANIFEST.md>
 (or set PHARMACORTEX_SKILLS_MANIFEST). Writes nothing."""
 import hashlib
 import os
