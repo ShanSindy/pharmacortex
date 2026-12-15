@@ -33,3 +33,11 @@ def test_init_script_creates_a_non_superuser_application_role_that_owns_only_its
     assert re.search(r"create role pharmacortex_app login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password :'pw'", sql)
     assert "alter database pharmacortex owner to pharmacortex_app" in sql
     assert "/run/secrets/db_app_password" in sql
+
+
+
+def test_macos_override_only_points_the_api_at_the_host_loopback_model():
+    mac = (DEPLOY / "compose.macos.yaml").read_text()
+    body = "\n".join(line for line in mac.splitlines() if not line.lstrip().startswith("#"))
+    assert "PHARMACORTEX_OLLAMA_URL: http://host.docker.internal:11437" in body
+    assert "ports" not in body and "profiles" not in body and "privileged" not in body

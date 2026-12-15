@@ -1,10 +1,10 @@
-# PharmaCortex local deployment (synthetic data only). NOT YET EXECUTED: see docs/deployment.md for the verification status
-# and the blocker. Project-specific names, ports, volumes and network so it cannot collide with other local stacks.
+# PharmaCortex local deployment (synthetic data only). Verified on macOS/arm64 2026-12-14 (docs/deployment.md); the `ai`
+# profile is not yet verified. Project-specific names, ports, volumes and network so it cannot collide with other local stacks.
 name: pharmacortex
 
 services:
   db:
-    image: postgres:16-bookworm            # official image; pin by digest before first use
+    image: postgres:16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37   # official; multi-arch index digest tested 2026-12-14 (arm64)
     restart: "no"                          # never auto-start with the Docker daemon
     environment:
       POSTGRES_DB: pharmacortex
@@ -50,7 +50,7 @@ services:
 
   ollama:                                  # optional: docker compose --profile ai up
     profiles: ["ai"]
-    image: ollama/ollama:latest            # pin a tested version by digest before first use
+    image: ollama/ollama:0.40.22            # same version as the native installs; not run in a container yet, pin by digest after testing
     restart: "no"
     environment:
       OLLAMA_HOST: 0.0.0.0:11434           # inside the private network only; no published port

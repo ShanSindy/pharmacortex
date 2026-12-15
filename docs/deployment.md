@@ -1,6 +1,9 @@
 # Container deployment (Docker Compose)
 
-## Verification status: NOT EXECUTED
+## Verification status: VERIFIED on macOS/arm64 (2026-12-14), `db` + `api`; the `ai` profile container is not verified
+See "Verification results (macOS, 2026-12-14)" below. The paragraphs up to "Verification plan" are the original Windows-era record, kept as written.
+
+### Original status (2026-12-13): NOT EXECUTED
 `deploy/compose.yaml`, `deploy/Dockerfile` and `deploy/entrypoint.sh` were written and **statically validated only**:
 `docker compose -f deploy/compose.yaml config --quiet` (and with `--profile ai`) parses and resolves without errors (Docker CLI 29.10.1, Compose v5.8.1; this command does not contact the Docker engine). **No image has been built, no container started, and nothing here has been tested end to end.** Treat the files as a reviewed starting point, not a verified deployment.
 
@@ -28,4 +31,41 @@ All services use `restart: "no"`, project name `pharmacortex`, and project-prefi
 5. Confirm nothing listens beyond loopback (`docker compose port api 8000`, `netstat`), the database is unreachable from the host, and `restart` stays `no`.
 6. Backup: `docker compose exec db pg_dump -U pharmacortex_app -Fc pharmacortex > backup.dump`; restore into a new database and compare counts as in docs/operations.md.
 7. `docker compose -f deploy/compose.yaml down` (keeps volumes) and `down -v` only when the data may be discarded.
-Record results in docs/progress.md; until then this document's status line stays "NOT EXECUTED".
+Record results in docs/progress.md.
+
+## Verification results (macOS, 2026-12-14)
+Host: MacBook Pro, Apple M6, 32 GB, macOS 27.2.1. Engine: Colima 0.10.3 (Lima 2.3.1, Apple Virtualization.framework, 4 CPU / 6 GB / 40 GB VM)
+running Docker Engine 29.5.2 (arm64); Docker CLI 29.10.2 and Compose 5.8.1, all project-local under `.local/` (`tools/docker_mac.sh`).
+This Mac had no other Docker workloads, so the Windows-era blocker (engine start could restart other projects' containers) did not apply.
+
+| Check | Result |
+|---|---|
+| Build | `pharmacortex/app:local` builds for arm64 (176 MB); runs as uid 10001 `app`; `docker history` contains no secret values; root filesystem read-only (writes to `/app`, `/usr` refused), all capabilities dropped, `no-new-privileges` |
+| Base images | pinned to the multi-arch index digests that were tested (compose `db`, Dockerfile `web`/`app` stages); rebuilding with the pins gives the identical image ID |
+| Startup | `db` healthy, then `api` healthy; entrypoint ran `alembic upgrade head` (head `0002`, append-only audit) |
+| Synthetic data | `cli seed` in the container: 78,840 demand rows, 18,884 lots, 6,474 purchase orders (identical to the native runs on Windows and macOS) |
+| Database roles | **Found and fixed:** the api connected as a superuser because the image makes `POSTGRES_USER` a superuser. Now `pharmacortex_admin` is the bootstrap superuser (own secret, read only by `db`) and `deploy/initdb/10-app-role.sh` creates `pharmacortex_app` without superuser/createrole/createdb/replication/bypassrls. Verified: create role, `COPY ... TO PROGRAM`, create database and `pg_read_file` are refused for the app role |
+| Append-only audit | UPDATE, DELETE and TRUNCATE on `audit_log` refused by the database for the app role; survives backup/restore. Residual: as table owner the app role can still `ALTER TABLE ... DISABLE TRIGGER` (shown inside a rolled-back transaction); closing that needs a separate migration role |
+| Authentication and roles | no token / tampered token 401; viewer and analyst 403 on audit, analyst 403 on model registration, viewer 403 on generating recommendations; admin 200 |
+| Frontend + backend | Playwright + axe suite against `http://127.0.0.1:8180`: 12/12 passed (axe 0 violations on 11 pages in both themes), before and after the role fix |
+| Model registry | `cli train-model` in the container (test WAPE 0.138, interval coverage 0.795), registered via the API, all 4 gate checks passed, promoted; forecasts cite the active version; a second version promoted, then rollback restored v1; non-schema configuration rejected (422); every step audited |
+| AI unavailable | with no model reachable, the assistant returned the labelled deterministic summary (e2e test 8) |
+| Local AI | `deploy/compose.macos.yaml` points the api at the native Metal Ollama via `host.docker.internal:11437`; the container reached Ollama 0.40.22 while Ollama stayed bound to host 127.0.0.1. Model results: docs/ai-evaluation.md |
+| Backup and restore | `pg_dump -Fc` from the running stack (872 KB); restored into a new database created by the admin role and owned by the app role; row counts identical in all 14 tables and MD5 of ordered rows identical for `demand_daily`, `lots` and `audit_log`; scratch database dropped |
+| Restart and persistence | identical data fingerprint after `compose restart`, after `down` + `up` (volume kept) and after a full VM stop/start; after the VM restart both containers stayed `Exited` until started explicitly (`restart: "no"`) |
+| Exposure | only `127.0.0.1:8180` on the host; database port not reachable from the host; `backend` and `ai` networks internal (database container has no egress: connect to an internet address fails "Network is unreachable"); `edge` has egress for the api |
+| VM port forwarding | **Found and fixed:** Colima's defaults forward guest ports bound to `0.0.0.0` to the host's `0.0.0.0`, and the VM's internal dnsmasq (`[::1]:53`) appeared on a wildcard host socket reachable from the LAN. `tools/docker_mac.sh` writes a Lima override that ignores guest port 53 and forwards everything else to host 127.0.0.1 only; verified with a container published on `0.0.0.0` (reachable on host loopback, not on the LAN address) |
+
+Not verified: the `ollama` container (`--profile ai`, NVIDIA reservation; not useful on a Mac), image signing/SBOM, TLS (loopback only by design),
+Windows or Linux hosts (CI builds nothing with Docker). Operational note: on a slow network the VM's boot-time package index update can exceed
+Lima's 10-minute start timeout; the VM finishes booting afterwards (`tools/docker_mac.sh status`).
+
+### macOS usage
+```
+tools/docker_mac.sh start                       # project-local VM; first start downloads the VM image
+eval "$(tools/docker_mac.sh env)"
+docker compose -f deploy/compose.yaml -f deploy/compose.macos.yaml build
+docker compose -f deploy/compose.yaml -f deploy/compose.macos.yaml up -d db api
+```
+Secrets: `deploy/secrets/{db_admin_password,db_app_password,jwt_secret}` (0600). Restore into a new database: create it as `pharmacortex_admin`
+(`create database <new> owner pharmacortex_app`), then `pg_restore --no-owner` as `pharmacortex_app`.
