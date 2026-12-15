@@ -39,7 +39,7 @@ Deterministic analytics (forecasts, stockout probabilities, recommendations) are
 - Dependency audits, coverage, and secret scans of content and history: results recorded in docs/progress.md.
 
 ## Open findings (accepted for a local prototype; must be fixed before any shared deployment)
-1. Audit log: since migration 0002 the database refuses UPDATE, DELETE and TRUNCATE on `audit_log` for every role (triggers; tested, mutation-checked). Remaining gap: the app role owns the table, so a compromised API process with DDL could drop the triggers. Full fix: a separate migration role owning the schema, with the app role limited to DML and INSERT/SELECT on `audit_log`.
+1. Audit log: since migration 0002 the database refuses UPDATE, DELETE and TRUNCATE on `audit_log` for every role (triggers; tested, mutation-checked). Remaining gap: the app role owns the table, so a compromised API process with DDL could drop the triggers. Full fix: a separate migration role owning the schema, with the app role limited to DML and INSERT/SELECT on `audit_log`. **Closed 2026-12-14:** `pharmacortex_owner` owns the schema and runs migrations (Compose: one-shot `migrate` service); the runtime role `pharmacortex_app` owns nothing, has only SELECT/INSERT on `audit_log`, and is refused `DISABLE TRIGGER`, `DROP TRIGGER` and `DROP TABLE` (tests in `tests/test_api.py`; Compose results in docs/deployment.md). Remaining: the owner role and superusers can still drop the triggers, so the owner password stays with the migration step.
 2. No TLS and no general rate limiting (login lockout and a single-generation gate only). Loopback only.
 3. Symmetric JWT, no revocation list (30-minute expiry).
 4. Embedded PostgreSQL binaries unsigned (docs/postgres-assessment.md); dev only.

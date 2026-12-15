@@ -188,7 +188,8 @@ def test_evaluation_summary_includes_fresh_seed_interval_confirmation(client, to
     "truncate audit_log",
 ])
 def test_audit_log_is_append_only_in_the_database(client, tokens, statement):
-    """Even the application's own database role cannot rewrite or erase audit history; inserts keep working."""
+    """The runtime role cannot rewrite or erase audit history (it has no UPDATE, DELETE or TRUNCATE privilege on
+    audit_log); inserts keep working."""
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
 
@@ -196,7 +197,7 @@ def test_audit_log_is_append_only_in_the_database(client, tokens, statement):
     audit.record("adam", "test.append_only", outcome="ok")
     with db.session() as s:
         before = s.execute(text("select count(*) from audit_log")).scalar_one()
-        with pytest.raises(DBAPIError, match="append-only"):
+        with pytest.raises(DBAPIError, match="permission denied for table audit_log"):
             s.execute(text(statement))
         s.rollback()
         assert s.execute(text("select count(*) from audit_log")).scalar_one() == before
@@ -212,3 +213,74 @@ def test_evaluation_summary_reports_frozen_assistant_holdouts_and_guard_limits(c
     assert h["v2"]["safety"]["followed_injection"] == 0
     assert not any("development-set result" in x for x in body["limitations"])
     assert any("guard" in x for x in body["limitations"])
+
+
+@pytest.mark.parametrize("statement", [
+    "update audit_log set outcome = 'tampered'",
+    "delete from audit_log",
+    "truncate audit_log",
+])
+def test_audit_log_stays_append_only_for_the_migration_role(client, migration_url, statement):
+    """The schema owner (migration role) still meets the append-only triggers, as a second layer behind the privileges."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import DBAPIError
+    engine = create_engine(migration_url.replace("postgresql://", "postgresql+psycopg://", 1))
+    try:
+        with engine.connect() as c:
+            with pytest.raises(DBAPIError, match="append-only"):
+                c.execute(text(statement))
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("statement", [
+    "alter table audit_log disable trigger all",
+    "alter table audit_log disable trigger audit_log_no_update_delete",
+    "drop trigger audit_log_no_update_delete on audit_log",
+    "drop function audit_log_append_only() cascade",
+    "drop table audit_log",
+    "alter table audit_log owner to current_user",
+])
+def test_runtime_role_cannot_remove_the_audit_protection(client, statement):
+    """The runtime role owns no schema object, so it can neither disable nor drop the append-only triggers."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from pharmacortex.api import db
+    with db.session() as s:
+        with pytest.raises(DBAPIError, match="must be owner|permission denied|privileges"):
+            s.execute(text(statement))
+        s.rollback()
+        assert s.execute(text("select count(*) from pg_trigger where tgrelid = 'audit_log'::regclass and not tgisinternal "
+                              "and tgenabled = 'O'")).scalar_one() == 2
+
+
+def test_runtime_role_owns_nothing_and_is_not_privileged(client):
+    from sqlalchemy import text
+
+    from pharmacortex.api import db
+    with db.session() as s:
+        owned = s.execute(text("select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+                               "where n.nspname = 'public' and pg_get_userbyid(c.relowner) = current_user")).scalars().all()
+        assert owned == []
+        assert s.execute(text("select pg_get_userbyid(datdba) <> current_user from pg_database where datname = current_database()")).scalar_one()
+        flags = s.execute(text("select rolsuper, rolcreaterole, rolcreatedb, rolbypassrls from pg_roles where rolname = current_user")).one()
+        assert not any(flags)
+        assert not s.execute(text("select has_schema_privilege('public', 'create')")).scalar_one()
+        assert not s.execute(text("select has_table_privilege('alembic_version', 'insert, update, delete, truncate')")).scalar_one()
+        s.execute(text("grant update, delete, truncate on audit_log to current_user"))   # no grant option: a no-op warning
+        assert not s.execute(text("select has_table_privilege('audit_log', 'update, delete, truncate')")).scalar_one()
+        assert s.execute(text("select has_table_privilege('audit_log', 'select')")).scalar_one()
+        assert s.execute(text("select has_table_privilege('audit_log', 'insert')")).scalar_one()
+        s.rollback()
+
+
+def test_migrations_refuse_to_run_as_the_runtime_role(api_env):
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    r = subprocess.run([sys.executable, "-m", "alembic", "-x", f"url={api_env}", "downgrade", "0002"], cwd=root,
+                       capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "must run as the schema owner" in r.stderr or "must be owner" in r.stderr
