@@ -1,22 +1,23 @@
-# PharmaCortex local deployment (synthetic data only). NOT YET EXECUTED: see docs/deployment.md for the verification status
-# and the blocker. Project-specific names, ports, volumes and network so it cannot collide with other local stacks.
+# PharmaCortex local deployment (synthetic data only). Verified on macOS/arm64 2026-12-14 (docs/deployment.md); the `ai`
+# profile is not yet verified. Project-specific names, ports, volumes and network so it cannot collide with other local stacks.
 name: pharmacortex
 
 services:
   db:
-    image: postgres:16-bookworm            # official image; pin by digest before first use
+    image: postgres:16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37   # official; multi-arch index digest tested 2026-12-14 (arm64)
     restart: "no"                          # never auto-start with the Docker daemon
     environment:
       POSTGRES_DB: pharmacortex
-      POSTGRES_USER: pharmacortex_app
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_app_password
+      POSTGRES_USER: pharmacortex_admin      # bootstrap superuser (the image makes POSTGRES_USER a superuser); the api never uses it
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
-    secrets: [db_app_password]
+    secrets: [db_admin_password, db_app_password]
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro   # creates the non-superuser application role on first start
     networks: [backend]                    # no published port: reachable only from the api container
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pharmacortex_app -d pharmacortex"]
+      test: ["CMD-SHELL", "pg_isready -U pharmacortex_admin -d pharmacortex"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -49,7 +50,7 @@ services:
 
   ollama:                                  # optional: docker compose --profile ai up
     profiles: ["ai"]
-    image: ollama/ollama:latest            # pin a tested version by digest before first use
+    image: ollama/ollama:0.40.22            # same version as the native installs; not run in a container yet, pin by digest after testing
     restart: "no"
     environment:
       OLLAMA_HOST: 0.0.0.0:11434           # inside the private network only; no published port
@@ -83,6 +84,8 @@ volumes:
     name: pharmacortex_ollama
 
 secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password
   db_app_password:
     file: ./secrets/db_app_password
   jwt_secret:
