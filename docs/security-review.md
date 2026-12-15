@@ -54,9 +54,9 @@ Deterministic analytics (forecasts, stockout probabilities, recommendations) are
 ## Addendum 2026-12-14 (macOS verification)
 New findings, each fixed test-first on its own branch:
 1. **Compose ran the application as a PostgreSQL superuser** (the official image makes `POSTGRES_USER` a superuser and the compose file used the
-   application role). Fixed: separate bootstrap superuser `pharmacortex_admin`; `pharmacortex_app` is created by `deploy/initdb/10-app-role.sh`
+   application role). Fixed (PR #15): separate bootstrap superuser `pharmacortex_admin`; `pharmacortex_app` was created by `deploy/initdb/10-app-role.sh` (since PR #18: `roles.psql`)
    without superuser/createrole/createdb/replication/bypassrls. Verified on the running stack (create role, `COPY ... PROGRAM`, create database,
-   `pg_read_file` refused). Open finding 1 above (table owner can drop/disable the audit triggers) still applies.
+   `pg_read_file` refused). Open finding 1 above (table owner can drop/disable the audit triggers) was then closed by the owner/runtime role split (PR #18).
 2. **Generated secrets in `.local/secrets` were world-readable (0644) on POSIX.** Fixed: `settings.private_secret` (0700 folder, 0600 files,
    atomic create via hard link, empty files replaced, existing files tightened).
 3. **Colima's default port forwarding** published guest ports bound to `0.0.0.0` on the host's `0.0.0.0` and exposed the VM's internal DNS on
@@ -70,3 +70,17 @@ gitleaks 8.30.1 on the history of main and every new branch and on the tracked t
 weights tracked; feature commits use the noreply identity and carry no AI co-author trailers. The 8 GitHub merge commits record the maintainer's
 account e-mail rather than the noreply address (GitHub uses the account's primary e-mail for merges made through the API); this is a GitHub
 account setting ("Keep my email addresses private"), and history is not rewritten.
+
+Later on 2026-12-14/15 (published as PRs #9-#23):
+5. **Python dependencies were pinned by version only.** Fixed (PR #21): both lock files carry the SHA-256 of every published file and every
+   install uses `--require-hashes`; a corrupted hash is refused (tested). GitHub Actions are pinned to commit SHAs, npm locks carry integrity
+   hashes, container base images are pinned by digest.
+6. **Skill copies could not be verified on a fresh machine.** Fixed (PR #20): committed SHA-256 manifest; the verifier fails on changed,
+   missing or unexpected files.
+7. **Role provisioning review (PR #18, independent read-only review):** no path for the runtime role to alter audit history; low-severity
+   hardening applied (empty-password refusal, advisory lock, no password echo in errors, fixed runtime role name, privilege-per-table test).
+
+Correction to "Repository publication review" above (appended, not rewritten): on 2026-12-14 the maintainer removed the `Bash(git push*)` deny
+rule so Claude Code can push focused branches (PR #9). Branch protection on `main` (required checks, strict, admins enforced, no force pushes)
+still prevents direct pushes to `main`; the other deny rules are unchanged. The generated `claudeFlow.platform` block (`windows`) was removed
+in PR #19.

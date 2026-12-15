@@ -33,11 +33,11 @@ Addendum 2026-12-13: the Ollama control column's `tools/ollama-start.ps1` is sup
 | Tool | Version | I / A / C / U |
 |---|---|---|
 | VS Code + `anthropic.claude-code` | 1.149.0 / 2.1.339 (only extension) | I/A/C/U yes |
-| Claude Code skills: Superpowers (10, tag v7.0.2) + UI/UX Pro Max (tag 2.15.0) | restored from upstream tags into `.claude/skills` (git-ignored) with a local SHA-256 manifest; the Windows bundle MANIFEST is not on this Mac, so `tools/verify_skills.py` cannot report its 80/80 check | I/C yes; A from the next session started in this folder; U: practices applied, `ui-ux-pro-max` search script used (`--domain ux`) |
-| Native agents | built in | U once: one read-only independent review (Sonnet); findings verified before acting |
-| Ruflo | 3.87.0 (`npm ci --ignore-scripts`) | I/C yes; `tools/ruflo.sh --version` works on macOS (exec bit fixed); MCP server not started (it fails to connect without `node` on PATH, which keeps it off); U no |
+| Claude Code skills: Superpowers (10, tag v7.0.2) + UI/UX Pro Max (tag 2.15.0) | restored from upstream tags into `.claude/skills` (git-ignored), byte-identical to the tag archives; committed manifest `docs/skills-manifest.sha256` (105 files), `tools/verify_skills.py` PASS (docs/skills-provenance.md, PR #20). The Windows bundle's 80-file MANIFEST is not on this Mac, so the two sets cannot be compared file by file | I/C yes; A from the next session started in this folder; U: practices applied, `ui-ux-pro-max` search script used (`--domain ux`) |
+| Native agents | built in | U twice, one at a time: two read-only independent reviews by Sonnet subagents (the first macOS branches: portability, secrets, Compose roles, Colima; then the audit-role split, PR #18); every finding verified before acting |
+| Ruflo | 3.87.0 (`npm ci --ignore-scripts`) | I/C yes; `tools/ruflo.sh --version` and the cross-platform `tools/ruflo.py --version` work on macOS (PR #19); MCP server not started (it fails to connect without `node` on PATH, which keeps it off); U no |
 | Python 3.14.11 (uv 0.13.15), Node 26.15.0 / npm 11.21.3 | project-local | I/A/C/U yes |
 | PostgreSQL 16 (pgserver wheel), Ollama 0.40.22 + gpt-oss:20b, Playwright Chromium | project-local | I/A/C/U yes |
 | Colima 0.10.3 / Lima 2.3.1 / Docker CLI 29.10.2 / Compose 5.8.1 (engine 29.5.2 in the VM) | project-local (`tools/docker_mac.sh`) | I/A/C/U yes |
-| gitleaks 8.30.1, GitHub CLI 2.107.0 | project-local | gitleaks U yes; gh installed but **not authenticated** (no GitHub credentials on this Mac) |
+| gitleaks 8.30.1, GitHub CLI 2.107.0 | project-local | gitleaks U yes; gh U yes (authenticated by the maintainer on 2026-12-14 with `gh auth setup-git`; used for PRs #9-#23, CI checks and pinned-SHA merges) |
 | Not available | Homebrew, global Python/Node, Docker Desktop, NVIDIA tools | n/a |

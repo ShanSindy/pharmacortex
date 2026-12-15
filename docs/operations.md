@@ -52,11 +52,14 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 ## macOS (Apple Silicon) setup, verified 2026-12-14
 Everything project-local under the git-ignored `.local/`; no Homebrew or system-wide installs needed (docs/portability-macos.md lists sources and checksums).
 - Python: uv standalone with `UV_PYTHON_INSTALL_DIR=.local/python UV_CACHE_DIR=.local/uv-cache`; `uv python install 3.14`, `uv venv --python 3.14 .venv`,
-  `uv pip install --python .venv/bin/python -r requirements-lock.txt` and `--no-deps -e .`. uv also places a `python3.14` launcher in `~/.local/bin`;
+  `uv pip install --python .venv/bin/python --require-hashes -r requirements-lock.txt` and `--no-deps -e .` (or plain `pip install --require-hashes`). uv also places a `python3.14` launcher in `~/.local/bin`;
   the venv does not use it and it can be deleted.
 - Node 26: official darwin-arm64 tarball in `.local/tools/node`; put `.local/tools/node/bin` first on `PATH` for `npm ci` and the frontend commands.
 - Local model: Ollama 0.40.22 `ollama-darwin.tgz` extracted to `.local/ollama`; `PY tools/ollama_ctl.py start|stop|status` (Metal; `stop` ends the
   server and its model runner after checking they run `.local/ollama/ollama`). Pull with `OLLAMA_HOST=127.0.0.1:11437 .local/ollama/ollama pull gpt-oss:20b`.
+  Outside the project, `ollama serve` creates an identity key pair in `~/.ollama/` (`id_ed25519`, 0600) regardless of `OLLAMA_MODELS`; it is used
+  only for ollama.com registry features, which this project does not use, and can be deleted (it is recreated on the next start). Colima keeps
+  about 20 KB of configuration and socket links in `~/.colima` even with `COLIMA_HOME` set.
 - Browser tests: `PLAYWRIGHT_BROWSERS_PATH=.local/ms-playwright npx playwright install chromium`, then run as above (Chromium is the default off Windows).
 - Containers: `tools/docker_mac.sh` (docs/deployment.md, "macOS usage").
 - Measured here: backend suite incl. backup/restore, frontend unit tests, Playwright + axe 12/12, Compose stack, assistant on Metal (docs/ai-evaluation.md).
