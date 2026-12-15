@@ -6,12 +6,13 @@ Usage: python tools/dev_db.py start|stop|status|uri
 Secrets live in .local/secrets (git-ignored)."""
 import datetime as dt
 import os
-import secrets
 import subprocess
 import sys
 from pathlib import Path
 
 import pixeltable_pgserver
+
+from pharmacortex.api.settings import private_secret
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = Path(pixeltable_pgserver.__file__).parent / "pginstall" / "bin"
@@ -42,11 +43,7 @@ def run(exe: str, *args: str, check: bool = True, env: dict | None = None) -> su
 
 
 def secret(name: str) -> str:
-    SECRETS.mkdir(parents=True, exist_ok=True)
-    f = SECRETS / name
-    if not f.exists():
-        f.write_text(secrets.token_urlsafe(24))
-    return f.read_text().strip()
+    return private_secret(SECRETS, name, 24)
 
 
 def running() -> bool:

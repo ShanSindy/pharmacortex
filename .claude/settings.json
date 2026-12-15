@@ -8,8 +8,7 @@
       "Bash(npm i -g*)",
       "Bash(npx *@latest*)",
       "Bash(npx *@alpha*)",
-      "Bash(curl *|*sh*)",
-      "Bash(git push*)"
+      "Bash(curl *|*sh*)"
     ]
   },
   "env": {
