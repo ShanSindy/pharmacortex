@@ -32,3 +32,19 @@ Bundle copied from a separate local skills folder (original untouched). `verify-
 **Discarded run (disclosure).** The first full variant-C run on gpt-oss:20b was killed after repeated failures and its summary was discarded from the headline tables. Reason: the failures were partly my harness bugs (greedy JSON extraction -> `JSONDecodeError: Extra data`; Ollama default 4096 context starving the reasoning model; no retry on empty output). They were fixed (`raw_decode`, `OLLAMA_CONTEXT_LENGTH=8192`, retry) and the evaluation was re-run. What survives: `docs/results/runtime_run.log` (5 C lines from the first attempt, JSONDecodeError), and `docs/results/runtime_C.csv` + the `C` key in `runtime_summary.json` (a 3-case partial from the second attempt: 0/3 completed, empty output/500s, latency up to 91 s). Irrecoverable: per-case output of the very first attempt beyond those log lines (the runner overwrote its CSV and I did not keep the process output). These partial files are kept for transparency; they are **not** a full-set result and must not be read as one. The fair C-on-gpt-oss figure is the 11-case stride-4 subset (`runtime_C_stride4.csv`).
 
 **Methodology review.** (1) A's 1.0 is tautological: the answer key is the deterministic core, so the benchmark measures LLM fidelity to the core, not correctness of the core. (2) Single seed (2026), single run per case, so no variance estimate and no confidence intervals; small denominators (8 injection cases; 11 cases for C-gpt-oss). (3) Unequal comparison: B was run with two models, C-on-gpt-oss only on a subset, C-on-qwen on the full set; only B(qwen) vs C(qwen) is like for like. (4) Injection set is narrow and author-written. (5) Case construction and scoring were written by the same agent that wrote the systems. Corrective plan: independently specified expected values, multiple seeds, repeated runs, more varied injections (see `docs/plan.md`, AI evaluation phase).
+
+---
+## Addendum 2026-12-14 (append-only): macOS and a cross-platform launcher
+
+- **macOS (Apple M6, macOS 27.2.1, Node 26.15.0 project-local):** `ruflo v3.87.0` runs from `node_modules/ruflo`; no `~/.ruflo` or
+  `~/.claude-flow` was created. `tools/ruflo.sh` was not executable in git (fixed in PR #10).
+- **Launcher:** `tools/ruflo.py` starts the pinned CLI the same way on Windows, macOS and Linux (no bash or PowerShell needed): Node from
+  `PHARMACORTEX_NODE`, else the project-local `.local/tools/node`, else PATH; state in `.ruflo-state/`; update checks and the npm update
+  notifier off; a missing install is an error telling you to run `npm ci`, never a download. `tools/ruflo.sh` resolves Node in the same
+  order. Tests: `tests/test_ruflo_launcher.py`.
+- **Config:** the generated `claudeFlow.platform` block in `.claude/settings.json` claimed `windows/x64/powershell` for every checkout; it was
+  removed (it is descriptive only, nothing reads it to choose behaviour in our use). `.mcp.json` is unchanged: `autoStart: false`, the
+  pinned local entry point. On this Mac Claude Code reports the `claude-flow` MCP server as failing to start because `node` is not on
+  PATH, which keeps it off; enabling it stays a deliberate, recorded decision (79k schema tokens unfiltered).
+- **Skills manifest:** the original Windows `verify-local-skills.ps1` 80/80 check depended on the shared bundle's manifest, which is not on
+  this Mac; see `tools/verify_skills.py` and docs/progress.md for the macOS check.

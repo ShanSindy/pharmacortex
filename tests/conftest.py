@@ -12,22 +12,27 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 @pytest.fixture(scope="session")
 def api_env():
-    """Uses PHARMACORTEX_TEST_DATABASE_URL when set (CI: a disposable PostgreSQL service container); otherwise starts the
-    project-local dev PostgreSQL and creates the `pharmacortex_test` database."""
+    """Uses PHARMACORTEX_TEST_DATABASE_URL (runtime role) and PHARMACORTEX_TEST_MIGRATION_DATABASE_URL (schema owner) when
+    set (CI: a disposable PostgreSQL service container provisioned by tools/db_roles.py); otherwise starts the project-local
+    dev PostgreSQL and creates and provisions the `pharmacortex_test` database. Returns the runtime URL."""
     if url := os.environ.get("PHARMACORTEX_TEST_DATABASE_URL"):
-        os.environ["PHARMACORTEX_DATABASE_URL"] = url
-        _migrate_fresh()
-        return url
-    import dev_db
-    dev_db.start()
-    env = dev_db.pg_env(dev_db.secret("pg_superuser.pw"))
-    base = ["-h", "127.0.0.1", "-p", str(dev_db.PORT), "-U", "pharmacortex_admin", "-d", "postgres", "-q", "-t", "-A"]
-    if not dev_db.run("psql", *base, "-c", "select 1 from pg_database where datname='pharmacortex_test'", env=env).stdout.strip():
-        dev_db.run("psql", *base, "-c", f"create database pharmacortex_test owner {dev_db.ROLE}", env=env)
-    url = f"postgresql://{dev_db.ROLE}:{dev_db.secret('db_app_password')}@127.0.0.1:{dev_db.PORT}/pharmacortex_test"
+        mig = os.environ.get("PHARMACORTEX_TEST_MIGRATION_DATABASE_URL")
+        if not mig:
+            pytest.fail("set PHARMACORTEX_TEST_MIGRATION_DATABASE_URL (schema owner role) with PHARMACORTEX_TEST_DATABASE_URL")
+    else:
+        import dev_db
+        dev_db.start()
+        dev_db.ensure_database("pharmacortex_test")
+        url, mig = dev_db.uri("pharmacortex_test"), dev_db.uri("pharmacortex_test", owner=True)
     os.environ["PHARMACORTEX_DATABASE_URL"] = url
+    os.environ["PHARMACORTEX_MIGRATION_DATABASE_URL"] = mig
     _migrate_fresh()
     return url
+
+
+@pytest.fixture(scope="session")
+def migration_url(api_env):
+    return os.environ["PHARMACORTEX_MIGRATION_DATABASE_URL"]
 
 
 def _migrate_fresh() -> None:

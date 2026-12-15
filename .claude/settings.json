@@ -20,11 +20,6 @@
   "claudeFlow": {
     "version": "3.0.0",
     "enabled": true,
-    "platform": {
-      "os": "windows",
-      "arch": "x64",
-      "shell": "powershell"
-    },
     "modelPreferences": {
       "default": "sonnet",
       "routing": "sonnet",
