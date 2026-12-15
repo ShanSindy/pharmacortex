@@ -1,10 +1,14 @@
 """separate the schema owner from the runtime role
 
-Migrations run as the schema owner (pharmacortex_owner). The runtime role (pharmacortex_app, or PHARMACORTEX_APP_ROLE)
+Migrations run as the schema owner (pharmacortex_owner). The runtime role (pharmacortex_app)
 owns nothing and gets only data privileges: it can read and write operational tables, only SELECT and INSERT on
 audit_log, and only SELECT on alembic_version. Because it does not own audit_log it can neither disable nor drop the
 append-only triggers from 0002; those triggers still bind the owner. Default privileges cover tables added later.
 Provision the roles first (tools/db_roles.py, deploy/initdb/roles.psql).
+
+Downgrade removes the runtime role's privileges; it does not return ownership to the runtime role (the owner cannot give its objects
+away to a role it is not a member of). Below 0003 the runtime role therefore has no access until an administrator restores the old
+single-role layout; downgrading is meant for tests and rebuilds, not production.
 
 Revision ID: 0003
 Revises: 0002

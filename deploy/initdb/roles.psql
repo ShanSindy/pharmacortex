@@ -9,12 +9,21 @@
 \getenv app_pw PHARMACORTEX_APP_PASSWORD
 \if :{?owner_pw}
 \else
-do $$ begin raise exception 'PHARMACORTEX_OWNER_PASSWORD is not set'; end $$;
+\set owner_pw ''
 \endif
 \if :{?app_pw}
 \else
-do $$ begin raise exception 'PHARMACORTEX_APP_PASSWORD is not set'; end $$;
+\set app_pw ''
 \endif
+select length(:'owner_pw') = 0 as owner_pw_empty, length(:'app_pw') = 0 as app_pw_empty \gset
+\if :owner_pw_empty
+do $$ begin raise exception 'PHARMACORTEX_OWNER_PASSWORD is not set or empty'; end $$;
+\endif
+\if :app_pw_empty
+do $$ begin raise exception 'PHARMACORTEX_APP_PASSWORD is not set or empty'; end $$;
+\endif
+-- Serialise concurrent runs (parallel test workers, restore during start); released when this session ends.
+select pg_advisory_lock(73104315) \gset
 select 'create role pharmacortex_owner' where not exists (select 1 from pg_roles where rolname = 'pharmacortex_owner') \gexec
 select 'create role pharmacortex_app' where not exists (select 1 from pg_roles where rolname = 'pharmacortex_app') \gexec
 alter role pharmacortex_owner login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password :'owner_pw';

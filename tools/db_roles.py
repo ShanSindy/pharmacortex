@@ -40,7 +40,9 @@ def provision(host: str, port: int, admin_user: str, db: str, owner_pw: str, app
     r = subprocess.run(cmd, capture_output=True, text=True,
                        env={**env, "PHARMACORTEX_OWNER_PASSWORD": owner_pw, "PHARMACORTEX_APP_PASSWORD": app_pw})
     if r.returncode:
-        raise SystemExit(f"role provisioning failed for {db!r}: {r.stderr.strip()}")
+        # psql may echo the failing statement ("LINE 1: alter role ... password '...'"); never pass that on to logs.
+        safe = [ln for ln in r.stderr.splitlines() if "password" not in ln.lower() and not ln.lstrip().startswith(("LINE", "^"))]
+        raise SystemExit(f"role provisioning failed for {db!r}: {' '.join(safe).strip() or 'see the server log'}")
 
 
 def main(argv: list[str] | None = None) -> None:

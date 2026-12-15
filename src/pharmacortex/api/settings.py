@@ -36,7 +36,7 @@ def database_url() -> str:
     return f"postgresql+psycopg://pharmacortex_app:{pw}@{host}:{port}/pharmacortex"
 
 
-APP_ROLE = os.environ.get("PHARMACORTEX_APP_ROLE", "pharmacortex_app")
+APP_ROLE = "pharmacortex_app"   # fixed name, as in deploy/initdb/roles.psql
 
 
 def migration_database_url() -> str:

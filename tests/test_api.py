@@ -284,3 +284,40 @@ def test_migrations_refuse_to_run_as_the_runtime_role(api_env):
                        capture_output=True, text=True)
     assert r.returncode != 0
     assert "must run as the schema owner" in r.stderr or "must be owner" in r.stderr
+
+
+def test_every_table_grants_the_runtime_role_exactly_the_intended_privileges(client):
+    """Default privileges make new tables writable; any table that must be immutable needs an explicit entry here."""
+    from sqlalchemy import text
+
+    from pharmacortex.api import db
+    special = {"audit_log": {"SELECT", "INSERT"}, "alembic_version": {"SELECT"}}
+    with db.session() as s:
+        tables = s.execute(text("select tablename from pg_tables where schemaname = 'public'")).scalars().all()
+        for t in tables:
+            have = {p for p in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+                    if s.execute(text("select has_table_privilege(:t, :p)"), {"t": t, "p": p}).scalar_one()}
+            assert have == special.get(t, {"SELECT", "INSERT", "UPDATE", "DELETE"}), t
+
+
+@pytest.mark.parametrize("empty", ["owner", "app"])
+def test_role_script_refuses_an_empty_password(api_env, empty):
+    import db_roles
+    import dev_db
+    env = {**dev_db.pg_env(dev_db.secret("pg_superuser.pw")), "PHARMACORTEX_OWNER_PASSWORD": "x" * 20, "PHARMACORTEX_APP_PASSWORD": "y" * 20,
+           f"PHARMACORTEX_{empty.upper()}_PASSWORD": ""}
+    import subprocess
+    r = subprocess.run([str(db_roles.psql_path()), "-h", "127.0.0.1", "-p", str(dev_db.PORT), "-U", "pharmacortex_admin", "-d", "pharmacortex_test",
+                        "-X", "-q", "-v", "db=pharmacortex_test", "-f", str(db_roles.SQL)], capture_output=True, text=True, env=env)
+    assert r.returncode != 0 and "is not set or empty" in r.stderr
+
+
+def test_a_failed_provisioning_never_echoes_a_password(monkeypatch):
+    import subprocess
+
+    import db_roles
+    leak = "LINE 1: alter role pharmacortex_app login password 'hunter2-secret';"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 3, "", f"ERROR:  boom\n{leak}\n"))
+    with pytest.raises(SystemExit) as e:
+        db_roles.provision("127.0.0.1", 1, "admin", "somedb", "hunter2-secret", "other-secret", {})
+    assert "hunter2" not in str(e.value) and "password" not in str(e.value) and "boom" in str(e.value)
