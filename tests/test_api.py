@@ -93,7 +93,7 @@ def test_concurrent_review_cannot_overwrite_a_recorded_decision(client, tokens):
     import threading
     import time
 
-    from sqlalchemy import select
+    from sqlalchemy import select, text
 
     from pharmacortex.api import db
     from pharmacortex.api import models as m
@@ -103,16 +103,28 @@ def test_concurrent_review_cannot_overwrite_a_recorded_decision(client, tokens):
         s.add(rec); s.commit()
         rid = rec.id
     first = db.session()
-    locked = first.get(m.Recommendation, rid, with_for_update=True)
-    locked.status, locked.reviewed_by, locked.review_note = "rejected", "other-analyst", "decided first"
-    first.flush()
     out: dict = {}
-    t = threading.Thread(target=lambda: out.update(r=client.post(f"/recommendations/{rid}/review", headers=tokens["ana"],
-                                                                 json={"decision": "accepted", "note": "decided second"})))
-    t.start()
-    time.sleep(1.0)   # let the request reach the row while the first decision is still uncommitted
-    first.commit(); first.close()
-    t.join(20)
+    try:
+        locked = first.get(m.Recommendation, rid, with_for_update=True)
+        locked.status, locked.reviewed_by, locked.review_note = "rejected", "other-analyst", "decided first"
+        first.flush()
+        t = threading.Thread(target=lambda: out.update(r=client.post(f"/recommendations/{rid}/review", headers=tokens["ana"],
+                                                                     json={"decision": "accepted", "note": "decided second"})))
+        t.start()
+        # Commit only once PostgreSQL reports a backend waiting on a lock, i.e. the request really is blocked behind the first decision.
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            with db.session() as probe:
+                if probe.execute(text("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()")).scalar():
+                    break
+            time.sleep(0.05)
+        else:
+            pytest.fail("review request never blocked on the row lock")
+        first.commit()
+        t.join(20)
+        assert not t.is_alive()
+    finally:
+        first.rollback(); first.close()
     assert out["r"].status_code == 409, out["r"].text
     with db.session() as s:
         row = s.get(m.Recommendation, rid)
