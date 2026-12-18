@@ -99,14 +99,21 @@ jobs:
         run: |
           python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
-      - name: DIAGNOSTIC initdb (temporary)
+      - name: DIAGNOSTIC dev_db.start (temporary)
         continue-on-error: true
         shell: bash
         run: |
-          whoami; echo pw > "$RUNNER_TEMP/pw"
-          python -c "import pixeltable_pgserver as p,pathlib;print(pathlib.Path(p.__file__).parent/'pginstall'/'bin')"
-          B=$(python -c "import pixeltable_pgserver as p,pathlib;print(pathlib.Path(p.__file__).parent/'pginstall'/'bin')")
-          "$B/initdb.exe" -D "$RUNNER_TEMP/pgd" -U x --auth=scram-sha-256 --pwfile="$RUNNER_TEMP/pw" -E UTF8 2>&1 | tail -15
+          python - <<'PY'
+          import subprocess, sys
+          sys.path.insert(0, "tools")
+          import dev_db
+          try:
+              dev_db.start()
+          except subprocess.CalledProcessError as e:
+              print("STDERR:", e.stderr); print("STDOUT:", e.stdout)
+          PY
+          python tools/dev_db.py stop || true
+          rm -rf .local
       - name: Pytest via tools/dev_db.py (embedded PostgreSQL, backup/restore included)
         run: python -m pytest -q -rs
       - name: Stop the dev database
