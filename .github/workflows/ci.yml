@@ -99,12 +99,8 @@ jobs:
         run: |
           python -m pip install --require-hashes -r requirements-lock.txt
           python -m pip install --no-deps -e .
-      - name: DIAGNOSTIC dev_db.start in pwsh (temporary)
-        continue-on-error: true
-        run: |
-          python -c "import subprocess,sys; sys.path.insert(0,'tools'); import dev_db; exec('try:\n dev_db.start()\n print(\'START OK\')\nexcept subprocess.CalledProcessError as e:\n print(\'STDERR:\', e.stderr)')"
-          python -m pytest -q -x tests/test_cli.py --tb=short -p no:cacheprovider
       - name: Pytest via tools/dev_db.py (embedded PostgreSQL, backup/restore included)
+        shell: bash   # initdb could not read its password file when started from the default PowerShell step
         run: python -m pytest -q -rs
       - name: Stop the dev database
         if: always()
