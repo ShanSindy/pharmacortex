@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import ollama_ctl  # noqa: E402
 
@@ -22,8 +24,22 @@ def test_server_is_detached_with_windows_flags_or_a_new_posix_session():
     assert ollama_ctl.detach_kwargs("darwin") == {"start_new_session": True}
 
 
-def test_posix_stop_ignores_a_missing_or_stale_pid_file(tmp_path):
+def test_posix_stop_ignores_a_missing_pid_file(tmp_path):
     assert ollama_ctl.stop_posix(tmp_path / "missing.pid") == "not running"
+
+
+def test_windows_stop_only_targets_processes_under_the_project_folder(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(ollama_ctl.sys, "platform", "win32")
+    monkeypatch.setattr(ollama_ctl.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    ollama_ctl.stop()
+    (cmd,) = calls
+    assert cmd[0] == "powershell" and f"$_.Path -like '{ollama_ctl.OLLAMA_DIR}*'" in cmd[-1]
+    assert "Stop-Process" in cmd[-1] and "only processes under" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="stop_posix is never used on Windows (stop() uses PowerShell); there os.kill(pid, 0) is TerminateProcess, not a liveness probe")
+def test_posix_stop_ignores_a_stale_pid_file(tmp_path):
     stale = tmp_path / "stale.pid"
     stale.write_text("999999999")
     assert ollama_ctl.stop_posix(stale) == "not running"
