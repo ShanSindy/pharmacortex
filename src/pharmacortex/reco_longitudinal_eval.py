@@ -1,0 +1,127 @@
+"""Connects the closed-loop engine (`reco_longitudinal`) to the synthetic `Dataset` and to the replenishment policies in `reco_eval`.
+
+Every policy of a case starts from the same state at day t0: the same stock, the same orders already in transit (with their true arrival,
+known to the world only) and the same history. The policy sees a `Snapshot` built *only* from that history plus the Observation of the
+replay so far; realized demand after the decision day is never put into the frames it reads. Supplier lead time and fill for a new
+order come from the world's own generative process (`synth.generate`: normal lead time, 3x lead and 60 % fill during a disruption
+window) with randomness keyed to (seed, location, medication, t0, decision day), so it is the same for every policy."""
+from __future__ import annotations
+
+import zlib
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from .reco_eval import POLICIES
+from .reco_longitudinal import Observation, OpenOrder, simulate_closed_loop, summarize
+from .risk import Snapshot
+from .synth import Dataset
+
+HORIZON_DAYS = 84
+REVIEW_DAYS = 7
+
+
+@dataclass(frozen=True)
+class Case:
+    loc: str
+    med: str
+    t0: pd.Timestamp
+    on_hand0: int
+    open_orders: tuple[OpenOrder, ...]
+    demand: tuple[int, ...]
+    lead_days: int                  # nominal supplier lead time (rounded), as used by the baselines
+    expected_lead: int
+    supplier: str
+    lead_mean: float
+    lead_sd: float
+    disrupted_days: frozenset[int]  # replay days (relative to t0) on which the supplier is in a disruption window
+    seed: int
+
+
+def build_case(ds: Dataset, loc: str, med: str, t0: pd.Timestamp, horizon: int = HORIZON_DAYS) -> Case | None:
+    t0 = pd.Timestamp(t0)
+    d = ds.demand
+    fut = d[(d.location_id == loc) & (d.med_id == med) & (d.date > t0) & (d.date <= t0 + pd.Timedelta(days=horizon))].sort_values("date")
+    if len(fut) < horizon:
+        return None
+    inv = ds.inventory[(ds.inventory.location_id == loc) & (ds.inventory.med_id == med) & (ds.inventory.date == t0)]
+    if inv.empty:
+        return None
+    cat = ds.catalog.set_index("med_id").loc[med]
+    sup = ds.suppliers.set_index("supplier_id").loc[cat.supplier_id]
+    po = ds.purchase_orders
+    po = po[(po.location_id == loc) & (po.med_id == med) & (po.order_date <= t0) & ((po.receipt_date > t0) | po.receipt_date.isna())]
+    far = horizon + 10_000                                 # an order the dataset never received: never arrives inside the replay
+    opens = tuple(OpenOrder(int((r.order_date - t0).days), int(r.qty_ordered), int((r.expected_date - t0).days),
+                            int((r.receipt_date - t0).days) if pd.notna(r.receipt_date) else far, int(r.qty_received) if pd.notna(r.receipt_date) else 0)
+                  for r in po.itertuples())
+    windows = ds.truth["disruptions"]
+    windows = windows[windows.supplier_id == cat.supplier_id]
+    disrupted = frozenset(day for day in range(horizon + 1) if ((windows.start <= t0 + pd.Timedelta(days=day)) & (windows.end >= t0 + pd.Timedelta(days=day))).any())
+    return Case(loc, med, t0, int(inv.on_hand.iloc[0]), opens, tuple(int(x) for x in fut.demanded), max(1, round(float(sup.lead_mean))),
+                int(round(float(sup.lead_mean))), str(cat.supplier_id), float(sup.lead_mean), float(sup.lead_sd), disrupted, int(ds.truth["seed"]))
+
+
+def realizer(case: Case) -> Callable[[int], tuple[int, float]]:
+    """(lead days, fill fraction) of an order placed on replay day `day`; independent of which policy placed it."""
+    def realize(day: int) -> tuple[int, float]:
+        rng = np.random.default_rng([case.seed, zlib.crc32(case.loc.encode()), zlib.crc32(case.med.encode()), int(case.t0.value // 86_400_000_000_000), day])
+        f = 3.0 if day in case.disrupted_days else 1.0
+        return max(1, int(round(rng.normal(case.lead_mean * f, case.lead_sd * f)))), (0.6 if day in case.disrupted_days else 1.0)
+    return realize
+
+
+class _Bridge:
+    """Builds the Snapshot a policy sees from the shared history and the Observation."""
+
+    def __init__(self, ds: Dataset, case: Case):
+        self.case, self.ds = case, ds
+        t0, loc, med = case.t0, case.loc, case.med
+        pair = lambda df: df[(df.location_id == loc) & (df.med_id == med)]   # noqa: E731
+        self.demand = pair(ds.demand[ds.demand.date <= t0 + pd.Timedelta(days=HORIZON_DAYS + 1)])
+        self.inventory = pair(ds.inventory[ds.inventory.date <= t0])
+        self.lots = pair(ds.lots[ds.lots.date <= t0])
+        self.po = ds.purchase_orders[(ds.purchase_orders.supplier_id == case.supplier) & (ds.purchase_orders.order_date <= t0)]
+        self.n_open = len(case.open_orders)
+
+    def snapshot(self, obs: Observation) -> Snapshot:
+        c, t0 = self.case, self.case.t0
+        as_of = t0 + pd.Timedelta(days=obs.day)
+        inv = pd.concat([self.inventory, pd.DataFrame({"date": [t0 + pd.Timedelta(days=i + 1) for i in range(len(obs.on_hand_history))],
+                                                       "location_id": c.loc, "med_id": c.med, "on_hand": list(obs.on_hand_history)})], ignore_index=True)
+        new = [{"po_id": f"SIM-{i:04d}", "location_id": c.loc, "med_id": c.med, "supplier_id": c.supplier, "order_date": t0 + pd.Timedelta(days=o.placed_day),
+                "expected_date": t0 + pd.Timedelta(days=o.expected_day),
+                "receipt_date": t0 + pd.Timedelta(days=o.received_day) if o.received_day is not None else pd.NaT,
+                "qty_ordered": o.qty_ordered, "qty_received": o.qty_received or 0} for i, o in enumerate(obs.orders[self.n_open:])]
+        po = pd.concat([self.po, pd.DataFrame(new, columns=self.po.columns)], ignore_index=True) if new else self.po
+        empty = pd.DataFrame(columns=["date", "location_id", "med_id"])
+        ds = Dataset(catalog=self.ds.catalog, locations=self.ds.locations, suppliers=self.ds.suppliers, demand=self.demand[self.demand.date <= as_of],
+                     inventory=inv, lots=self.lots, purchase_orders=po, stockouts=empty, waste=empty, truth={})
+        snap = Snapshot(ds, as_of)
+        if snap.on_hand(c.loc, c.med) != obs.on_hand:
+            raise AssertionError("snapshot stock does not match the replay state")
+        return snap
+
+
+def run_case(ds: Dataset, case: Case, policy: Callable, review_days: int = REVIEW_DAYS) -> dict[str, float]:
+    bridge = _Bridge(ds, case)
+    decide = lambda obs: int(policy(bridge.snapshot(obs), case.loc, case.med, case.lead_days))   # noqa: E731
+    tr = simulate_closed_loop(case.on_hand0, case.open_orders, case.demand, decide, realizer(case), review_days=review_days, expected_lead=case.expected_lead)
+    return summarize(tr)
+
+
+def evaluate(ds: Dataset, t0s: Sequence[pd.Timestamp], horizon: int = HORIZON_DAYS, review_days: int = REVIEW_DAYS,
+             pairs: Sequence[tuple[str, str]] | None = None) -> list[dict]:
+    """One row per (t0, location, medication) with a full horizon, holding the outcome of every policy. Deterministic for a dataset."""
+    pairs = list(pairs) if pairs is not None else [(loc, med) for loc in ds.locations.location_id for med in ds.catalog.med_id]
+    rows = []
+    for t0 in t0s:
+        for loc, med in pairs:
+            case = build_case(ds, loc, med, t0, horizon)
+            if case is None:
+                continue
+            rows.append({"seed": case.seed, "t0": str(case.t0.date()), "loc": loc, "med": med, "case_start_on_hand": case.on_hand0,
+                         "policies": {name: run_case(ds, case, fn, review_days) for name, fn in POLICIES.items()}})
+    return rows

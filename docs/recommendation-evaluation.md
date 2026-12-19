@@ -25,3 +25,40 @@ the gain is not bought with extra stock in this replay. The differences are smal
 - Nominal lead time for the new order (real lead times vary); no expiry or waste, no partial fills, one order per case, one 21-day horizon, three seeds of one synthetic generator.
 - Order quantities are small relative to demand because the recommendation orders only when the stockout probability or the lead-time position triggers it (`recommend.py`).
 - Synthetic benchmark. It shows how the method behaves on simulated data; it is not evidence of performance on real pharmacy operations, and says nothing about clinical matters. Advice stays advisory and human reviewed.
+
+## Longitudinal (closed-loop) replay - development scenarios
+The one-shot replay above cannot say how a policy behaves when it keeps deciding. `src/pharmacortex/reco_longitudinal.py` (pure engine) and
+`reco_longitudinal_eval.py` (bridge to `Snapshot` and the same three policies) replay 84 days with a decision every 7 days (day 0 included):
+realized demand is served from stock (unmet demand is a lost sale), earlier orders arrive after their **realized** lead time and fill (3x lead and
+60% fill inside the supplier's disruption windows, as in `synth.generate`), repeated decisions see the orders they already placed and the receipts
+that have happened. Run: `PYTHONPATH=src python experiments/reco_longitudinal.py` (about 4.5 minutes; writes `docs/results/reco_longitudinal.json`
+including per-case rows). Tests: `tests/test_reco_longitudinal.py` (engine arithmetic: arrival before/after demand, open orders, partial fill, zero
+demand, stockout runs, repeated decisions, variable lead times, conservation, determinism, no future information in the Observation) and
+`tests/test_reco_longitudinal_eval.py` (shared starting state, snapshots contain nothing after the decision day, replacing future demand does not
+change earlier decisions, supply realization is independent of the policy).
+
+Starting conditions are identical for every policy of a case (stock at t0, the orders already in transit with their true arrival, the same history).
+A policy sees history up to the decision day plus its own orders and receipts so far; it never sees future demand, nor the lead time or fill of an order
+still in transit. Lead time and fill for an order placed on day d come from randomness keyed to (seed, location, medication, start, d), so all policies face
+the same supply behaviour. The Snapshot also filters demand by date itself, so the bridge's own truncation is a second guard that the tests cannot isolate.
+
+### Result: development scenarios (seeds 9201-9203, starts at day 419 and 538, 540 cases, one run, no tuning)
+| Policy | Fill rate | Cases with a stockout day | Stockout days per 100 | Mean longest stockout (days) | Mean units on hand | Orders per case | Units ordered per case |
+|---|---|---|---|---|---|---|---|
+| no_order | 0.224 | 0.948 | 73.0 | 50.5 | 29.4 | 0.00 | 0.0 |
+| naive_cover | 0.928 | 0.900 | 8.1 | 3.6 | 64.1 | 9.79 | 649.5 |
+| recommended | 0.899 | 0.909 | 10.5 | 4.4 | 81.0 | 5.13 | 647.3 |
+
+Reading it, honestly: with repeated decisions the current recommendation does **not** beat the naive cover rule here. It has about 3 points lower fill, more stockout
+days and a longer longest stockout, while holding about 17 more units on hand and ordering about half as often for the same total units. The direction is the same on
+each of the three seeds (fill 0.871/0.900/0.924 vs 0.904/0.930/0.948) and naive cover has less unmet demand in 352 cases against 146 (42 ties). This contrasts with the one-shot result
+above, where the recommendation was slightly ahead; the one-shot design could not show the effect of triggering late and then ordering in larger batches, which is the likely mechanism (not yet tested).
+No policy change is made in this PR.
+
+### Limitations
+- Synthetic data from one generator; three seeds, two start days per seed and 90 location-medication pairs per seed. Cases from the same pair and seed are not independent, and no
+  confidence interval is reported here (a paired, cluster-aware interval belongs to the evaluation methodology work). Do not read the third decimal.
+- These are development scenarios. They are not a hold-out: anything tuned against them must be confirmed on fresh seeds.
+- The world's own (s, S) reordering is replaced by the evaluated policy, so the levels are not a service level of any real pharmacy. No expiry or waste yet (stacked follow-up); lost sales rather than backorders; one order per decision.
+- Lead-time noise is the generator's own normal model with its disruption windows; the policies estimate lead time from history that includes those windows.
+
