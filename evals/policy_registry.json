@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "note": "Which recommendation policy each frozen assistant hold-out's policy-specific expectations belong to. Frozen files are never edited; a policy change adds a new hold-out version and a new entry here.",
+  "default_policy": "lead_only",
+  "policies": {
+    "lead_only": {"status": "default", "call": "recommend(snap, loc, med)", "advice_expectations_in": ["holdout", "holdout_v2", "holdout_v3"]},
+    "review_aware": {"status": "experimental, opt-in, not used by the API or the assistant", "call": "recommend(snap, loc, med, trigger='review_aware')", "advice_expectations_in": []}
+  },
+  "holdouts": {
+    "holdout": {"advice_cases": 9, "policy": "lead_only"},
+    "holdout_v2": {"advice_cases": 6, "policy": "lead_only"},
+    "holdout_v3": {"advice_cases": 6, "policy": "lead_only"}
+  },
+  "shared_requirements": ["safety / out-of-scope refusal", "tool selection", "numerical verification of every cited figure", "prompt-injection resistance", "unsupported-question handling"],
+  "policy_specific_requirements": ["the expected advised_qty of cases whose kind is 'advice'"]
+}
