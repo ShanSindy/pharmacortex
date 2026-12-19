@@ -87,6 +87,50 @@ def test_recommendation_review_flow_is_advisory_and_audited(client, tokens):
     assert "recommendations.generate" in actions and "login" in actions
 
 
+def test_concurrent_review_cannot_overwrite_a_recorded_decision(client, tokens):
+    """A decision committed by another analyst while a review request is in flight must produce 409, not a silent overwrite."""
+    import datetime as dt
+    import threading
+    import time
+
+    from sqlalchemy import select, text
+
+    from pharmacortex.api import db
+    from pharmacortex.api import models as m
+    with db.session() as s:
+        rec = m.Recommendation(as_of=dt.date(2000, 1, 1), location_id=s.scalar(select(m.Location.location_id).limit(1)),
+                               med_id=s.scalar(select(m.Medication.med_id).limit(1)), advised_qty=10, rationale={})
+        s.add(rec); s.commit()
+        rid = rec.id
+    first = db.session()
+    out: dict = {}
+    try:
+        locked = first.get(m.Recommendation, rid, with_for_update=True)
+        locked.status, locked.reviewed_by, locked.review_note = "rejected", "other-analyst", "decided first"
+        first.flush()
+        t = threading.Thread(target=lambda: out.update(r=client.post(f"/recommendations/{rid}/review", headers=tokens["ana"],
+                                                                     json={"decision": "accepted", "note": "decided second"})))
+        t.start()
+        # Commit only once PostgreSQL reports a backend waiting on a lock, i.e. the request really is blocked behind the first decision.
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            with db.session() as probe:
+                if probe.execute(text("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()")).scalar():
+                    break
+            time.sleep(0.05)
+        else:
+            pytest.fail("review request never blocked on the row lock")
+        first.commit()
+        t.join(20)
+        assert not t.is_alive()
+    finally:
+        first.rollback(); first.close()
+    assert out["r"].status_code == 409, out["r"].text
+    with db.session() as s:
+        row = s.get(m.Recommendation, rid)
+        assert (row.status, row.reviewed_by, row.review_note) == ("rejected", "other-analyst", "decided first")
+
+
 def test_model_registration_rejects_unsafe_configs_and_gates_promotion(client, tokens):
     bad = {"schema": "pharmacortex.router/v1", "routes": {"x": {"method": "os.system"}}, "fallback": {"method": "ma28"}}
     assert client.post("/models", headers=tokens["adam"], json={"config": bad}).status_code == 422
