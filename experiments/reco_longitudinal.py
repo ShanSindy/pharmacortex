@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from pharmacortex import reco_gate
 from pharmacortex import reco_longitudinal_eval as L
 from pharmacortex.reco_eval import CANDIDATES
 from pharmacortex.synth import generate
@@ -73,7 +74,7 @@ if __name__ == "__main__":
         rows += L.evaluate(generate(seed=seed), [START + pd.Timedelta(days=d) for d in START_DAYS], expiry=args.expiry, candidates=args.candidate)
     compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "supplier", "case_start_on_hand")},
                 "policies": {n: {k: round(p[k], 3) for k in KEYS + (EXPIRY_KEYS if args.expiry else ())} for n, p in r["policies"].items()}} for r in rows]
-    result = {"role": args.role, "expiry": args.expiry, "seeds": SEEDS, "start_days": START_DAYS, "horizon_days": L.HORIZON_DAYS, "review_days": L.REVIEW_DAYS,
+    result = {"eval_version": reco_gate.EVAL_VERSION, "role": args.role, "expiry": args.expiry, "seeds": SEEDS, "start_days": START_DAYS, "horizon_days": L.HORIZON_DAYS, "review_days": L.REVIEW_DAYS,
               "n_cases": len(rows), "pooled": pooled(rows, L.HORIZON_DAYS, args.expiry),
               "per_seed": {str(s): pooled([r for r in rows if r["seed"] == s], L.HORIZON_DAYS, args.expiry) for s in SEEDS}, "cases": compact}
     out.parent.mkdir(parents=True, exist_ok=True)
