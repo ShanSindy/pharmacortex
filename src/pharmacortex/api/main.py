@@ -240,7 +240,7 @@ def create_app() -> FastAPI:
 
     @app.post("/recommendations/{rec_id}/review")
     def review(rec_id: int, body: Review, p: Annotated[Principal, Depends(analyst)], session: SessionDep) -> dict:
-        rec = session.get(m.Recommendation, rec_id)
+        rec = session.get(m.Recommendation, rec_id, with_for_update=True)   # row lock: a concurrent review waits, then sees the decision
         if rec is None:
             raise HTTPException(404, "not found")
         if rec.status != "pending":
