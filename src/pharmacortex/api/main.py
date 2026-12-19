@@ -285,6 +285,13 @@ def create_app() -> FastAPI:
         session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == name).order_by(m.ModelVersion.id).with_for_update()
                         .execution_options(populate_existing=True)).all()
 
+    def retire_active(session: Session, name: str) -> None:
+        """Retire the current active version(s) of `name` and flush, so the UPDATE reaches PostgreSQL before the replacement is activated.
+        The partial unique index uq_model_one_active is checked per row; the ORM would otherwise order the two UPDATEs by primary key."""
+        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == name, m.ModelVersion.status == "active")):
+            other.status = "retired"
+        session.flush()
+
     @app.post("/models/{model_id}/promote")
     def promote(model_id: int, body: Promote, p: Annotated[Principal, Depends(admin)], session: SessionDep) -> dict:
         mv = session.get(m.ModelVersion, model_id)
@@ -295,8 +302,7 @@ def create_app() -> FastAPI:
         if not gate["passed"] and not body.override_gate:
             audit.record(p.username, "model.promote", entity="model", entity_id=str(model_id), outcome="denied", gate=gate)
             raise HTTPException(422, {"message": "promotion gate failed", "gate": gate})
-        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active")):
-            other.status = "retired"
+        retire_active(session, mv.name)
         mv.status, mv.promoted_by, mv.promotion_note = "active", p.username, body.note
         audit.add(session, p.username, "model.promote", entity="model", entity_id=str(model_id), gate=gate, override=body.override_gate)
         session.commit()
@@ -309,8 +315,7 @@ def create_app() -> FastAPI:
             lock_family(session, mv.name)
         if mv is None or mv.status != "retired":
             raise HTTPException(409, "only a retired version can be restored")
-        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active")):
-            other.status = "retired"
+        retire_active(session, mv.name)
         mv.status = "active"
         audit.add(session, p.username, "model.rollback", entity="model", entity_id=str(model_id))
         session.commit()
