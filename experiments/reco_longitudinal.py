@@ -1,9 +1,11 @@
 """Closed-loop replay of the replenishment policies (src/pharmacortex/reco_longitudinal_eval.py).
 
-    python experiments/reco_longitudinal.py [--out docs/results/reco_longitudinal.json]
+    python experiments/reco_longitudinal.py [--role development|validation|holdout] [--out FILE]
 
-DEVELOPMENT scenarios only: seeds 9201-9203, replay starts at days 419 and 538, 84-day horizon, review every 7 days. No policy was tuned on
-these results. Per-case rows are written so that a paired, cluster-aware comparison can be computed from them. Synthetic data only."""
+Scenario roles (see docs/recommendation-evaluation.md): `development` seeds 9201-9203 (already examined; used to find problems), `validation` seeds
+9301-9303 (used to choose between candidate policies), `holdout` seeds 9401-9403 (sealed: run once, only for a frozen policy, never to tune; needs
+--final-holdout and refuses to overwrite an earlier hold-out file). Replay starts at days 419 and 538, 84-day horizon, review every 7 days.
+Per-case rows are written so that a paired, cluster-aware comparison can be computed from them. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -14,7 +16,7 @@ from pharmacortex import reco_longitudinal_eval as L
 from pharmacortex.reco_eval import POLICIES
 from pharmacortex.synth import generate
 
-SEEDS = (9201, 9202, 9203)
+ROLES = {"development": (9201, 9202, 9203), "validation": (9301, 9302, 9303), "holdout": (9401, 9402, 9403)}
 START_DAYS = (419, 538)   # lot snapshots exist on days with index % 7 == 6 (needed by the expiry extension)
 START = pd.Timestamp("2025-01-01")
 KEYS = ("demand", "unmet", "stockout_days", "longest_stockout_days", "mean_on_hand", "ending_on_hand", "units_ordered", "n_orders", "units_received")
@@ -36,14 +38,23 @@ def pooled(rows: list[dict], horizon: int) -> dict[str, dict[str, float]]:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default="docs/results/reco_longitudinal.json")
-    out = Path(ap.parse_args().out)
+    ap.add_argument("--role", choices=sorted(ROLES), default="development")
+    ap.add_argument("--final-holdout", action="store_true", help="required for --role holdout: a frozen policy is being evaluated once")
+    ap.add_argument("--out", default=None)
+    args = ap.parse_args()
+    SEEDS = ROLES[args.role]
+    out = Path(args.out or ("docs/results/reco_longitudinal.json" if args.role == "development" else f"docs/results/reco_longitudinal_{args.role}.json"))
+    if args.role == "holdout":
+        if not args.final_holdout:
+            raise SystemExit("the hold-out seeds are sealed: pass --final-holdout only when evaluating a frozen policy, once")
+        if out.exists():
+            raise SystemExit(f"{out} already exists: the hold-out is run once and its result is never overwritten")
     rows: list[dict] = []
     for seed in SEEDS:
         rows += L.evaluate(generate(seed=seed), [START + pd.Timedelta(days=d) for d in START_DAYS])
-    compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "case_start_on_hand")},
+    compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "supplier", "case_start_on_hand")},
                 "policies": {n: {k: round(p[k], 3) for k in KEYS} for n, p in r["policies"].items()}} for r in rows]
-    result = {"role": "development", "seeds": SEEDS, "start_days": START_DAYS, "horizon_days": L.HORIZON_DAYS, "review_days": L.REVIEW_DAYS,
+    result = {"role": args.role, "seeds": SEEDS, "start_days": START_DAYS, "horizon_days": L.HORIZON_DAYS, "review_days": L.REVIEW_DAYS,
               "n_cases": len(rows), "pooled": pooled(rows, L.HORIZON_DAYS),
               "per_seed": {str(s): pooled([r for r in rows if r["seed"] == s], L.HORIZON_DAYS) for s in SEEDS}, "cases": compact}
     out.parent.mkdir(parents=True, exist_ok=True)

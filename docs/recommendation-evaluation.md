@@ -62,3 +62,42 @@ No policy change is made in this PR.
 - The world's own (s, S) reordering is replaced by the evaluated policy, so the levels are not a service level of any real pharmacy. No expiry or waste yet (stacked follow-up); lost sales rather than backorders; one order per decision.
 - Lead-time noise is the generator's own normal model with its disruption windows; the policies estimate lead time from history that includes those windows.
 
+## Evaluation roles and comparison methodology
+**Roles.** Scenario seeds have a role, and the role decides what a result may be used for:
+| Role | Seeds | Use |
+|---|---|---|
+| development | 9201-9203 | already examined (they exposed the closed-loop problem); used to find problems and debug, never to claim a result |
+| validation | 9301-9303 | choose between candidate policies and fix their parameters; may be run repeatedly |
+| hold-out | 9401-9403 | sealed. Evaluate **one frozen** policy, once, after all choices are made. `experiments/reco_longitudinal.py --role holdout --final-holdout` is required and refuses to overwrite an earlier hold-out file. Not run for any policy yet |
+
+(The one-shot replay seeds 9101-9103 are a separate, earlier experiment.)
+
+**Hard invariants and safety invariants are not statistics.** They are tests that must pass on every build: stock conservation, no unmet demand counted as served, no future data in what a policy reads
+(`tests/test_reco_longitudinal*.py`); recommendations stay advisory and human-reviewed, with inputs/reasons/assumptions recorded (`tests/test_recommend.py`, `tests/test_api.py`).
+
+**Comparative performance** is a paired comparison (`src/pharmacortex/reco_stats.py`, `experiments/reco_compare.py`):
+- Pairing: every policy is replayed on the same starting state, demand and supply realization, so the difference is computed within each case.
+- Dependence: cases are not independent. The default unit is a cluster of one seed + location + medication pair (its two start days share a demand process); sensitivity clusters group by seed + medication and by seed + supplier
+  (shared disruption windows). The bootstrap resamples whole clusters (4,000 resamples, percentile interval, fixed random seed), never single cases or days. Fewer than 20 clusters reports `insufficient_evidence`
+  instead of an interval; 20 is a conservative guard on whether a percentile bootstrap says anything, not a statistical rule.
+- Verdicts: `a_better` / `b_better` only when the interval excludes zero, otherwise `inconclusive`. For trade-off quantities with no inherent good direction (stock on hand, order count, units ordered) the verdict is `a_lower` / `a_higher`.
+  No significance claim is made beyond that, no multiple-comparison correction is applied across the metrics (read the table as descriptive), and no performance threshold is invented.
+- Operational trade-offs are reported next to outcomes (fill, stockout days, stock held, orders, units ordered, expired units), not collapsed into one score.
+
+**Quality-gate status: report, not enforce.** The model registry gate still checks forecast quality only. A gate on recommendation quality would need a target someone has chosen for a real reason (an acceptable stockout rate,
+an acceptable amount of stock held); there is no such target in this repository, and the synthetic world cannot supply one. `reco_compare.py` is therefore a reproducible comparison report. If a gate is wanted later,
+it should be defined as "not worse than the incumbent policy on validation scenarios by more than a margin the owner chooses", evaluated with this machinery, and the margin written down before it is run.
+
+### Existing recommendation vs naive cover, paired (recommended minus naive_cover; pair clusters; 270 clusters, 540 cases)
+| Metric | Development (9201-9203) | Validation (9301-9303) |
+|---|---|---|
+| Fill rate | -0.029 [-0.036, -0.022] | -0.030 [-0.038, -0.022] |
+| Share of cases with a stockout | +0.009 [-0.011, +0.030] (inconclusive) | +0.030 [+0.007, +0.052] |
+| Stockout days per case | +2.04 [+1.58, +2.48] | +1.44 [+0.88, +1.99] |
+| Mean units on hand | +17.0 [+15.1, +19.0] (higher) | +16.8 [+15.1, +18.5] (higher) |
+| Orders per case | -4.66 [-4.78, -4.54] (lower) | -4.59 [-4.73, -4.46] (lower) |
+| Units ordered per case | -2.1 [-10.3, +6.1] (inconclusive) | -5.2 [-14.3, +3.9] (inconclusive) |
+Pooled validation fill rates: no order 0.226, naive cover 0.932, recommended 0.902. The finding replicates on independent seeds: on synthetic data and in this closed-loop design, the current recommendation fills about
+3 points less demand than a simple cover rule, with more stockout days, while holding about 17 more units and ordering about half as often for the same total quantity. Seed-level intervals are not available (three clusters).
+These results compare policies in one simulated world; they say nothing about a real pharmacy. Results files: `docs/results/reco_longitudinal.json`, `reco_longitudinal_validation.json`, `reco_compare_validation_recommended_vs_naive.json`.
+
