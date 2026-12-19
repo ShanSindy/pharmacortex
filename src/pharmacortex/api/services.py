@@ -165,5 +165,4 @@ def make_recommendations(session: Session, location: str | None = None, only_non
             rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale=r)
             session.add(rec)
             created.append(r)
-    session.commit()
-    return created
+    return created   # the caller commits, together with its audit row

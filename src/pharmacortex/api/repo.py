@@ -2,16 +2,32 @@
 from __future__ import annotations
 
 import datetime as dt
+import zlib
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import insert, select, text
+from sqlalchemy import func, insert, select, text
 from sqlalchemy.orm import Session
 
 from ..synth import Dataset
 from . import models as m
 
 CHUNK = 5000
+REGISTRATION_LOCK_CLASS = 0x4D56   # first key of the advisory lock taken while a model version number is allocated
+
+
+def lock_model_registration(session: Session, name: str) -> None:
+    """Serialize version allocation for one model name until the transaction ends. Row locks cannot do this: a name with no versions
+    yet has no row to lock. The second key is derived from the name with CRC-32 (stable across PostgreSQL versions); a collision between
+    two names only makes them wait for each other. Registration takes no other lock, so no lock ordering issue arises."""
+    key = zlib.crc32(name.encode()) - 2**31   # int4 range
+    session.execute(text("select pg_advisory_xact_lock(:c, :k)"), {"c": REGISTRATION_LOCK_CLASS, "k": key})
+
+
+def next_model_version(session: Session, name: str) -> int:
+    """Next version number for `name`, allocated under the registration lock; the caller must insert and commit in the same transaction."""
+    lock_model_registration(session, name)
+    return (session.scalar(select(func.max(m.ModelVersion.version)).where(m.ModelVersion.name == name)) or 0) + 1
 
 
 def _bulk(session: Session, model: Any, rows: list[dict]) -> None:
