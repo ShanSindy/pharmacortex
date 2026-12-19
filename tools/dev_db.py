@@ -30,8 +30,15 @@ def exe_path(name: str, platform: str = sys.platform) -> Path:
 
 
 def detach_kwargs(platform: str = sys.platform) -> dict:
-    """Keep the server running after this script exits: a detached process group on Windows, a new session elsewhere."""
-    return {"creationflags": 0x200 | 0x8} if platform == "win32" else {"start_new_session": True}
+    """Keep the server running after this script exits: its own process group and a hidden console of its own on Windows, a new session
+    elsewhere. Not DETACHED_PROCESS: a process without a console makes every console program it starts (pg_ctl -> postgres.exe) open a new
+    visible window (measured on Windows 11), and a visible console can be closed by the user, which stops the server."""
+    return {"creationflags": 0x200 | 0x08000000} if platform == "win32" else {"start_new_session": True}   # NEW_PROCESS_GROUP | NO_WINDOW
+
+
+def quiet_kwargs(platform: str = sys.platform) -> dict:
+    """For short-lived console children (initdb, psql, pg_dump...): no console window on Windows, output still captured by the caller."""
+    return {"creationflags": 0x08000000} if platform == "win32" else {}   # CREATE_NO_WINDOW
 
 
 def pg_env(password: str, platform: str = sys.platform) -> dict:
@@ -42,7 +49,7 @@ def pg_env(password: str, platform: str = sys.platform) -> dict:
 
 
 def run(exe: str, *args: str, check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([str(exe_path(exe)), *args], check=check, capture_output=True, text=True, env=env)
+    return subprocess.run([str(exe_path(exe)), *args], check=check, capture_output=True, text=True, env=env, **quiet_kwargs())
 
 
 def secret(name: str) -> str:

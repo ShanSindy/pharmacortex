@@ -43,8 +43,9 @@ def migration_url(api_env):
 
 
 def _migrate_fresh() -> None:
-    subprocess.run([sys.executable, "-m", "alembic", "downgrade", "base"], cwd=ROOT, check=True, capture_output=True)
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, check=True, capture_output=True)
+    quiet = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW: no console window per migration run
+    subprocess.run([sys.executable, "-m", "alembic", "downgrade", "base"], cwd=ROOT, check=True, capture_output=True, creationflags=quiet)
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, check=True, capture_output=True, creationflags=quiet)
 
 
 @pytest.fixture(scope="session")
