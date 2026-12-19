@@ -179,23 +179,31 @@ def test_other_model_server_errors_are_not_retried(snap, monkeypatch):
 # ---- bounded tool work per run ----------------------------------------------------------------------------------------------------------
 
 def test_one_model_message_cannot_run_an_unbounded_number_of_tools(snap, monkeypatch):
-    """The step budget bounds model turns, not the calls inside a turn: a single reply carrying many calls would run them all while the
-    generation gate is held. Execution stops at MAX_TOOL_CALLS; the excess calls get an error result, are recorded as rejected, and the run
-    still finishes normally."""
+    """The step budget bounds model turns, not the calls inside a turn. Attempts are capped at MAX_TOOL_CALLS per run; the rest of an over-budget
+    reply is dropped with a single record (so a huge reply cannot grow the context or the rejected list) and the run still finishes normally."""
     many = [TOOL] * (llm.MAX_TOOL_CALLS + 25)
     seen = script(monkeypatch, [msg(tool_calls=many), msg(""), msg(final_json("cannot_answer"))])
     tb = ToolBox(snap)
     out = llm.run_agent("compare everything", tb, ANSWER_SCHEMA)
     assert len(out["tool_calls"]) == llm.MAX_TOOL_CALLS and len(tb.results) == llm.MAX_TOOL_CALLS
-    assert [r["reason"] for r in out["rejected"]] == ["tool call budget exhausted"] * 25 and out["failure"] is None
+    assert out["rejected"] == [{"tool": None, "reason": "tool call budget exhausted", "dropped": 25}] and out["failure"] is None
     replies = [json.loads(m["content"]) for m in seen[1]["messages"] if m["role"] == "tool"]
-    assert len(replies) == len(many) and sum("error" in r for r in replies) == 25      # every call is answered, none left dangling
+    assert len(replies) == llm.MAX_TOOL_CALLS + 1 and replies[-1] == {"error": "tool call budget exhausted"}
 
 
 def test_the_tool_budget_is_shared_across_steps(snap, monkeypatch):
     script(monkeypatch, [msg(tool_calls=[TOOL] * 5), msg(tool_calls=[TOOL] * 5), msg(""), msg(final_json("cannot_answer"))])
     out = llm.run_agent("loop", ToolBox(snap), ANSWER_SCHEMA)
-    assert len(out["tool_calls"]) == llm.MAX_TOOL_CALLS and sum(r["reason"] == "tool call budget exhausted" for r in out["rejected"]) == 10 - llm.MAX_TOOL_CALLS
+    assert len(out["tool_calls"]) == llm.MAX_TOOL_CALLS and [r["reason"] for r in out["rejected"]] == ["tool call budget exhausted"]
+
+
+@pytest.mark.parametrize("junk", [None, {}, {"function": {"name": "nope", "arguments": {}}}, {"function": {"name": "get_stockout_risk", "arguments": {"location_id": 7}}}])
+def test_rejected_and_malformed_calls_consume_the_budget_too(snap, monkeypatch, junk):
+    """Unknown tools, invalid arguments and malformed calls cost nothing to run but still count, so they cannot be used to flood the context."""
+    script(monkeypatch, [msg(tool_calls=[junk] * (llm.MAX_TOOL_CALLS + 10)), msg(""), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("flood", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["tool_calls"] == [] and len(out["rejected"]) == llm.MAX_TOOL_CALLS + 1
+    assert out["rejected"][-1] == {"tool": None, "reason": "tool call budget exhausted", "dropped": 10} and out["failure"] is None
 
 
 @pytest.mark.parametrize("bad", [{}, {"function": None}, {"function": "get_stockout_risk"}, {"function": {"arguments": {}}},
