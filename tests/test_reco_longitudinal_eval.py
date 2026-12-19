@@ -93,3 +93,66 @@ def test_cases_without_a_full_horizon_are_skipped(ds):
 def test_a_policy_runs_through_functools_partial_and_returns_ints(ds, case):
     out = L.run_case(ds, case, functools.partial(lambda q, snap, loc, med, lead: q, 0))
     assert out["n_orders"] == 0 and out["fill_rate"] <= 1.0
+
+
+# ---- expiry on the dataset ------------------------------------------------------------------------------------------------------------
+LOT_DAY = pd.Timestamp("2025-01-01") + pd.Timedelta(days=419)      # day index % 7 == 6: the dataset records lots
+
+
+@pytest.fixture(scope="module")
+def lot_case(ds):
+    c = L.build_case(ds, "LOC-A", "MED-001", LOT_DAY, HORIZON)
+    assert c is not None
+    return c
+
+
+def test_every_pair_has_consistent_lot_level_starting_stock_on_a_snapshot_day(ds):
+    for loc in ds.locations.location_id:
+        for med in ds.catalog.med_id:
+            c = L.build_case(ds, loc, med, LOT_DAY, HORIZON)
+            assert c is not None and c.lots_known and sum(q for q, _ in c.start_lots) == c.on_hand0 and all(e > 0 for _, e in c.start_lots)
+
+
+def test_off_snapshot_days_are_skipped_rather_than_guessed(ds):
+    c = L.build_case(ds, "LOC-A", "MED-001", LOT_DAY + pd.Timedelta(days=1), HORIZON)
+    assert c is not None and not c.lots_known and c.start_lots == ()
+    with pytest.raises(ValueError):
+        L.run_case(ds, c, POLICIES["no_order"], expiry=True)
+    assert L.evaluate(ds, [LOT_DAY + pd.Timedelta(days=1)], horizon=HORIZON, pairs=[("LOC-A", "MED-001")], expiry=True) == []
+
+
+def test_expiry_accounting_balances_for_every_policy(ds, lot_case):
+    for name, policy in POLICIES.items():
+        o = L.run_case(ds, lot_case, policy, expiry=True)
+        sold = o["demand"] - o["unmet"]
+        assert lot_case.on_hand0 + o["units_received"] == pytest.approx(sold + o["expired_units"] + o["ending_on_hand"]), name
+        assert o["expired_value"] == pytest.approx(o["expired_units"] * lot_case.unit_cost) and o["expired_units"] >= 0
+
+
+def test_expiry_can_only_remove_stock_and_the_no_expiry_run_is_unchanged(ds, lot_case):
+    plain = L.run_case(ds, lot_case, POLICIES["no_order"])
+    expiring = L.run_case(ds, lot_case, POLICIES["no_order"], expiry=True)
+    assert plain["expired_units"] == 0 and expiring["unmet"] >= plain["unmet"] and expiring["units_received"] == plain["units_received"]
+
+
+def test_shelf_life_draws_are_policy_independent_and_within_the_generators_range(lot_case):
+    life = L.lot_lifer(lot_case)
+    draws = [life(d) for d in range(40)]
+    assert draws == [L.lot_lifer(lot_case)(d) for d in range(40)]
+    assert all(max(1, int(lot_case.shelf_life_days * 0.35)) <= x <= int(lot_case.shelf_life_days * 0.9) for x in draws) and len(set(draws)) > 1
+
+
+def test_an_expiry_replay_is_reproducible(ds):
+    a = L.evaluate(ds, [LOT_DAY], horizon=HORIZON, pairs=[("LOC-C", "MED-003")], expiry=True)
+    assert a and a == L.evaluate(ds, [LOT_DAY], horizon=HORIZON, pairs=[("LOC-C", "MED-003")], expiry=True)
+
+
+def test_a_pair_that_starts_with_no_stock_is_a_valid_expiry_case_not_a_missing_snapshot(ds):
+    inv, lots = ds.inventory.copy(), ds.lots
+    inv.loc[(inv.location_id == "LOC-A") & (inv.med_id == "MED-001") & (inv.date == LOT_DAY), "on_hand"] = 0
+    lots = lots[~((lots.location_id == "LOC-A") & (lots.med_id == "MED-001") & (lots.date == LOT_DAY))]
+    world = dataclasses.replace(ds, inventory=inv, lots=lots)
+    c = L.build_case(world, "LOC-A", "MED-001", LOT_DAY, HORIZON)
+    assert c is not None and c.on_hand0 == 0 and c.lots_known and c.start_lots == ()
+    assert L.run_case(world, c, POLICIES["naive_cover"], expiry=True)["units_received"] > 0
+    assert len(L.evaluate(world, [LOT_DAY], horizon=HORIZON, pairs=[("LOC-A", "MED-001")], expiry=True)) == 1
