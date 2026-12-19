@@ -266,7 +266,7 @@ def create_app() -> FastAPI:
             cfg = lifecycle.load_config(json.dumps(body.config))
         except (ValueError, KeyError) as e:
             raise HTTPException(422, f"invalid model config: {e}") from None
-        version = (session.scalar(select(func.max(m.ModelVersion.version)).where(m.ModelVersion.name == "forecast_router")) or 0) + 1
+        version = repo.next_model_version(session, "forecast_router")   # serialized per name until the commit below
         mv = m.ModelVersion(name="forecast_router", version=version, status="candidate", fingerprint=cfg["fingerprint"], config=cfg, metrics=cfg.get("metrics", {}),
                             provenance=cfg.get("provenance", {}), created_by=p.username)
         session.add(mv); session.commit()
