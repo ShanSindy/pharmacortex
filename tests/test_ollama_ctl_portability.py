@@ -46,9 +46,8 @@ def test_posix_stop_ignores_a_stale_pid_file(tmp_path):
     assert not stale.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX process group (killpg, a real `sleep` child); Windows stops the server with PowerShell instead, covered by test_windows_stop_only_targets_processes_under_the_project_folder")
 def test_posix_stop_refuses_a_process_that_is_not_the_project_ollama(tmp_path):
-    if sys.platform == "win32":
-        return
     other = subprocess.Popen(["sleep", "30"], start_new_session=True)
     try:
         pid_file = tmp_path / "ollama.pid"
@@ -60,9 +59,8 @@ def test_posix_stop_refuses_a_process_that_is_not_the_project_ollama(tmp_path):
         other.wait()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX process group (killpg, a real `sleep` child); Windows stops the server with PowerShell instead, covered by test_windows_stop_only_targets_processes_under_the_project_folder")
 def test_posix_stop_terminates_the_project_process_group(tmp_path, monkeypatch):
-    if sys.platform == "win32":
-        return
     proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
     monkeypatch.setattr(ollama_ctl, "owned", lambda pid: pid == proc.pid)
     monkeypatch.setattr(ollama_ctl.time, "sleep", lambda s: None)  # the test's own child stays a zombie until reaped below
