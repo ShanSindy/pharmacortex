@@ -43,7 +43,12 @@ def _recommended(snap: Snapshot, loc: str, med: str, lead_days: int) -> int:
     return int(recommend(snap, loc, med)["advised_qty"])
 
 
+def _recommended_review_aware(snap: Snapshot, loc: str, med: str, lead_days: int) -> int:
+    return int(recommend(snap, loc, med, trigger="review_aware")["advised_qty"])
+
+
 POLICIES: dict[str, Callable[[Snapshot, str, str, int], int]] = {"no_order": _no_order, "naive_cover": _naive_cover, "recommended": _recommended}
+CANDIDATES: dict[str, Callable[[Snapshot, str, str, int], int]] = {"review_aware": _recommended_review_aware}   # opt-in variants, never part of the default comparison
 
 
 def _open_arrivals(ds: Dataset, as_of: pd.Timestamp, loc: str, med: str) -> dict[int, float]:

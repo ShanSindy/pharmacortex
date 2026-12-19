@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from pharmacortex import reco_longitudinal_eval as L
-from pharmacortex.reco_eval import POLICIES
+from pharmacortex.reco_eval import CANDIDATES
 from pharmacortex.synth import generate
 
 ROLES = {"development": (9201, 9202, 9203), "validation": (9301, 9302, 9303), "holdout": (9401, 9402, 9403)}
@@ -24,7 +24,7 @@ KEYS = ("demand", "unmet", "stockout_days", "longest_stockout_days", "mean_on_ha
 
 def pooled(rows: list[dict], horizon: int) -> dict[str, dict[str, float]]:
     out = {}
-    for name in POLICIES:
+    for name in rows[0]["policies"]:
         ps = [r["policies"][name] for r in rows]
         n, demand = len(ps), sum(p["demand"] for p in ps)
         out[name] = {"fill_rate": 1.0 - sum(p["unmet"] for p in ps) / demand if demand else 1.0,
@@ -39,11 +39,13 @@ def pooled(rows: list[dict], horizon: int) -> dict[str, dict[str, float]]:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--role", choices=sorted(ROLES), default="development")
+    ap.add_argument("--candidate", action="append", default=[], choices=sorted(CANDIDATES), help="also evaluate an opt-in candidate policy (not part of the default comparison)")
     ap.add_argument("--final-holdout", action="store_true", help="required for --role holdout: a frozen policy is being evaluated once")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     SEEDS = ROLES[args.role]
-    out = Path(args.out or ("docs/results/reco_longitudinal.json" if args.role == "development" else f"docs/results/reco_longitudinal_{args.role}.json"))
+    tag = "_" + "_".join(args.candidate) if args.candidate else ""
+    out = Path(args.out or ("docs/results/reco_longitudinal" + ("" if args.role == "development" else f"_{args.role}") + tag + ".json"))
     if args.role == "holdout":
         if not args.final_holdout:
             raise SystemExit("the hold-out seeds are sealed: pass --final-holdout only when evaluating a frozen policy, once")
@@ -51,7 +53,7 @@ if __name__ == "__main__":
             raise SystemExit(f"{out} already exists: the hold-out is run once and its result is never overwritten")
     rows: list[dict] = []
     for seed in SEEDS:
-        rows += L.evaluate(generate(seed=seed), [START + pd.Timedelta(days=d) for d in START_DAYS])
+        rows += L.evaluate(generate(seed=seed), [START + pd.Timedelta(days=d) for d in START_DAYS], candidates=args.candidate)
     compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "supplier", "case_start_on_hand")},
                 "policies": {n: {k: round(p[k], 3) for k in KEYS} for n, p in r["policies"].items()}} for r in rows]
     result = {"role": args.role, "seeds": SEEDS, "start_days": START_DAYS, "horizon_days": L.HORIZON_DAYS, "review_days": L.REVIEW_DAYS,

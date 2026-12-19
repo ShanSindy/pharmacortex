@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from .reco_eval import POLICIES
+from .reco_eval import CANDIDATES, POLICIES
 from .reco_longitudinal import Observation, OpenOrder, simulate_closed_loop, summarize
 from .risk import Snapshot
 from .synth import Dataset
@@ -113,7 +113,7 @@ def run_case(ds: Dataset, case: Case, policy: Callable, review_days: int = REVIE
 
 
 def evaluate(ds: Dataset, t0s: Sequence[pd.Timestamp], horizon: int = HORIZON_DAYS, review_days: int = REVIEW_DAYS,
-             pairs: Sequence[tuple[str, str]] | None = None) -> list[dict]:
+             pairs: Sequence[tuple[str, str]] | None = None, candidates: Sequence[str] = ()) -> list[dict]:
     """One row per (t0, location, medication) with a full horizon, holding the outcome of every policy. Deterministic for a dataset."""
     pairs = list(pairs) if pairs is not None else [(loc, med) for loc in ds.locations.location_id for med in ds.catalog.med_id]
     rows = []
@@ -123,5 +123,5 @@ def evaluate(ds: Dataset, t0s: Sequence[pd.Timestamp], horizon: int = HORIZON_DA
             if case is None:
                 continue
             rows.append({"seed": case.seed, "t0": str(case.t0.date()), "loc": loc, "med": med, "supplier": case.supplier, "case_start_on_hand": case.on_hand0,
-                         "policies": {name: run_case(ds, case, fn, review_days) for name, fn in POLICIES.items()}})
+                         "policies": {name: run_case(ds, case, fn, review_days) for name, fn in {**POLICIES, **{c: CANDIDATES[c] for c in candidates}}.items()}})
     return rows
