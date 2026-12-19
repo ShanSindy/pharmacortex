@@ -38,6 +38,10 @@ class Case:
     lead_sd: float
     disrupted_days: frozenset[int]  # replay days (relative to t0) on which the supplier is in a disruption window
     seed: int
+    start_lots: tuple[tuple[int, int], ...] = ()   # (quantity, expiry day relative to t0) from the dataset's lot snapshot at t0
+    lots_known: bool = False                       # True when the snapshot at t0 matches the stock (an empty snapshot with zero stock is consistent)
+    shelf_life_days: int = 0
+    unit_cost: float = 0.0                         # synthetic unit cost from the catalog (used only to value units, never by a policy)
 
 
 def build_case(ds: Dataset, loc: str, med: str, t0: pd.Timestamp, horizon: int = HORIZON_DAYS) -> Case | None:
@@ -60,8 +64,15 @@ def build_case(ds: Dataset, loc: str, med: str, t0: pd.Timestamp, horizon: int =
     windows = ds.truth["disruptions"]
     windows = windows[windows.supplier_id == cat.supplier_id]
     disrupted = frozenset(day for day in range(horizon + 1) if ((windows.start <= t0 + pd.Timedelta(days=day)) & (windows.end >= t0 + pd.Timedelta(days=day))).any())
-    return Case(loc, med, t0, int(inv.on_hand.iloc[0]), opens, tuple(int(x) for x in fut.demanded), max(1, round(float(sup.lead_mean))),
-                int(round(float(sup.lead_mean))), str(cat.supplier_id), float(sup.lead_mean), float(sup.lead_sd), disrupted, int(ds.truth["seed"]))
+    on_hand0 = int(inv.on_hand.iloc[0])
+    lots = ds.lots[(ds.lots.location_id == loc) & (ds.lots.med_id == med) & (ds.lots.date == t0)]
+    start_lots = tuple((int(r.qty), int((r.expiry - t0).days)) for r in lots.itertuples())
+    lots_known = sum(q for q, _ in start_lots) == on_hand0 and all(e > 0 for _, e in start_lots)
+    if not lots_known:
+        start_lots = ()                                   # t0 is not a lot-snapshot day (or the snapshot disagrees with stock): no expiry replay
+    return Case(loc, med, t0, on_hand0, opens, tuple(int(x) for x in fut.demanded), max(1, round(float(sup.lead_mean))),
+                int(round(float(sup.lead_mean))), str(cat.supplier_id), float(sup.lead_mean), float(sup.lead_sd), disrupted, int(ds.truth["seed"]),
+                start_lots, lots_known, int(cat.shelf_life_days), float(cat.unit_cost))
 
 
 def realizer(case: Case) -> Callable[[int], tuple[int, float]]:
@@ -71,6 +82,15 @@ def realizer(case: Case) -> Callable[[int], tuple[int, float]]:
         f = 3.0 if day in case.disrupted_days else 1.0
         return max(1, int(round(rng.normal(case.lead_mean * f, case.lead_sd * f)))), (0.6 if day in case.disrupted_days else 1.0)
     return realize
+
+
+def lot_lifer(case: Case) -> Callable[[int], int]:
+    """Remaining shelf life (days) of the lot delivered by the order placed on replay day `day`: the generator's 35-90 % of the catalog shelf life.
+    A synthetic assumption, drawn independently of the policy (its own random stream)."""
+    def life(day: int) -> int:
+        rng = np.random.default_rng([case.seed, zlib.crc32(case.loc.encode()), zlib.crc32(case.med.encode()), int(case.t0.value // 86_400_000_000_000), day + 100_000, 1])   # orders open at the start have day <= 0
+        return max(1, int(case.shelf_life_days * rng.uniform(0.35, 0.9)))
+    return life
 
 
 class _Bridge:
@@ -105,23 +125,34 @@ class _Bridge:
         return snap
 
 
-def run_case(ds: Dataset, case: Case, policy: Callable, review_days: int = REVIEW_DAYS) -> dict[str, float]:
+def run_case(ds: Dataset, case: Case, policy: Callable, review_days: int = REVIEW_DAYS, expiry: bool = False) -> dict[str, float]:
+    """Outcome of one policy on one case. With `expiry=True` the case needs lot-level starting stock (`case.lots_known`) and the replay writes off
+    expired units; without it nothing expires (the earlier, simpler model)."""
+    if expiry and not case.lots_known:
+        raise ValueError("expiry replay needs lot-level starting stock; start on a lot-snapshot day")
     bridge = _Bridge(ds, case)
     decide = lambda obs: int(policy(bridge.snapshot(obs), case.loc, case.med, case.lead_days))   # noqa: E731
-    tr = simulate_closed_loop(case.on_hand0, case.open_orders, case.demand, decide, realizer(case), review_days=review_days, expected_lead=case.expected_lead)
-    return summarize(tr)
+    tr = simulate_closed_loop(case.on_hand0, case.open_orders, case.demand, decide, realizer(case), review_days=review_days, expected_lead=case.expected_lead,
+                              start_lots=case.start_lots if expiry else None, lot_life=lot_lifer(case) if expiry else None)
+    out = summarize(tr)
+    mean_demand = sum(case.demand) / len(case.demand)
+    out["ending_cover_days"] = out["ending_on_hand"] / mean_demand if mean_demand > 0 else 0.0
+    out["turnover"] = sum(tr.sold) / out["mean_on_hand"] if out["mean_on_hand"] > 0 else 0.0           # units sold per unit of average stock over the horizon
+    out["expired_value"] = out["expired_units"] * case.unit_cost                                         # synthetic catalog cost
+    out["mean_on_hand_value"] = out["mean_on_hand"] * case.unit_cost
+    return out
 
 
 def evaluate(ds: Dataset, t0s: Sequence[pd.Timestamp], horizon: int = HORIZON_DAYS, review_days: int = REVIEW_DAYS,
-             pairs: Sequence[tuple[str, str]] | None = None, candidates: Sequence[str] = ()) -> list[dict]:
+             pairs: Sequence[tuple[str, str]] | None = None, expiry: bool = False, candidates: Sequence[str] = ()) -> list[dict]:
     """One row per (t0, location, medication) with a full horizon, holding the outcome of every policy. Deterministic for a dataset."""
     pairs = list(pairs) if pairs is not None else [(loc, med) for loc in ds.locations.location_id for med in ds.catalog.med_id]
     rows = []
     for t0 in t0s:
         for loc, med in pairs:
             case = build_case(ds, loc, med, t0, horizon)
-            if case is None:
+            if case is None or (expiry and not case.lots_known):
                 continue
             rows.append({"seed": case.seed, "t0": str(case.t0.date()), "loc": loc, "med": med, "supplier": case.supplier, "case_start_on_hand": case.on_hand0,
-                         "policies": {name: run_case(ds, case, fn, review_days) for name, fn in {**POLICIES, **{c: CANDIDATES[c] for c in candidates}}.items()}})
+                         "policies": {name: run_case(ds, case, fn, review_days, expiry) for name, fn in {**POLICIES, **{c: CANDIDATES[c] for c in candidates}}.items()}})
     return rows

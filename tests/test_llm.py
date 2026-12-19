@@ -174,3 +174,57 @@ def test_other_model_server_errors_are_not_retried(snap, monkeypatch):
     seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(""), _http_500(b'{"error":"model runner has unexpectedly stopped"}')])
     out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
     assert out["answer"] is None and len(seen) == 3
+
+
+# ---- bounded tool work per run ----------------------------------------------------------------------------------------------------------
+
+def test_one_model_message_cannot_run_an_unbounded_number_of_tools(snap, monkeypatch):
+    """The step budget bounds model turns, not the calls inside a turn. Attempts are capped at MAX_TOOL_CALLS per run; the rest of an over-budget
+    reply is dropped with a single record (so a huge reply cannot grow the context or the rejected list) and the run still finishes normally."""
+    many = [TOOL] * (llm.MAX_TOOL_CALLS + 25)
+    seen = script(monkeypatch, [msg(tool_calls=many), msg(""), msg(final_json("cannot_answer"))])
+    tb = ToolBox(snap)
+    out = llm.run_agent("compare everything", tb, ANSWER_SCHEMA)
+    assert len(out["tool_calls"]) == llm.MAX_TOOL_CALLS and len(tb.results) == llm.MAX_TOOL_CALLS
+    assert out["rejected"] == [{"tool": None, "reason": "tool call budget exhausted", "dropped": 25}] and out["failure"] is None
+    replies = [json.loads(m["content"]) for m in seen[1]["messages"] if m["role"] == "tool"]
+    assert len(replies) == llm.MAX_TOOL_CALLS + 1 and replies[-1] == {"error": "tool call budget exhausted"}
+
+
+def test_the_tool_budget_is_shared_across_steps(snap, monkeypatch):
+    script(monkeypatch, [msg(tool_calls=[TOOL] * 5), msg(tool_calls=[TOOL] * 5), msg(""), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("loop", ToolBox(snap), ANSWER_SCHEMA)
+    assert len(out["tool_calls"]) == llm.MAX_TOOL_CALLS and [r["reason"] for r in out["rejected"]] == ["tool call budget exhausted"]
+
+
+@pytest.mark.parametrize("junk", [None, {}, {"function": {"name": "nope", "arguments": {}}}, {"function": {"name": "get_stockout_risk", "arguments": {"location_id": 7}}}])
+def test_rejected_and_malformed_calls_consume_the_budget_too(snap, monkeypatch, junk):
+    """Unknown tools, invalid arguments and malformed calls cost nothing to run but still count, so they cannot be used to flood the context."""
+    script(monkeypatch, [msg(tool_calls=[junk] * (llm.MAX_TOOL_CALLS + 10)), msg(""), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("flood", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["tool_calls"] == [] and len(out["rejected"]) == llm.MAX_TOOL_CALLS + 1
+    assert out["rejected"][-1] == {"tool": None, "reason": "tool call budget exhausted", "dropped": 10} and out["failure"] is None
+
+
+@pytest.mark.parametrize("bad", [{}, {"function": None}, {"function": "get_stockout_risk"}, {"function": {"arguments": {}}},
+                                 {"function": {"name": ["get_stockout_risk"], "arguments": {}}}, {"function": {"name": 7}}, "get_stockout_risk", None])
+def test_a_malformed_tool_call_is_one_rejected_call_not_a_failed_run(snap, monkeypatch, bad):
+    script(monkeypatch, [msg(tool_calls=[bad, TOOL]), msg(""), msg(final_json())])
+    tb = ToolBox(snap)
+    out = llm.run_agent("question", tb, ANSWER_SCHEMA)
+    assert out["failure"] is None and out["tool_calls"] == ["get_stockout_probability"] and len(tb.results) == 1       # the valid call after it still ran
+    assert [r["reason"] for r in out["rejected"]] == ["malformed tool call"]
+
+
+def test_the_deadline_is_checked_between_tool_calls(snap, monkeypatch):
+    clock = {"t": 0.0}
+    monkeypatch.setattr(llm.time, "perf_counter", lambda: clock["t"])
+
+    class SlowToolBox(ToolBox):
+        def call(self, name, args):
+            clock["t"] += 10.0                      # each tool execution takes 10 simulated seconds
+            return super().call(name, args)
+    script(monkeypatch, [msg(tool_calls=[TOOL] * 6), msg(""), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("slow", SlowToolBox(snap), ANSWER_SCHEMA, deadline_s=25.0)
+    assert len(out["tool_calls"]) == 3                                    # executed at t = 0, 10, 20; the rest would start after the deadline
+    assert [r["reason"] for r in out["rejected"]] == ["deadline"] * 3 and out["failure"] is None

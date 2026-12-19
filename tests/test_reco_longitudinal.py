@@ -118,3 +118,56 @@ def test_non_positive_decisions_place_no_order_and_bad_realizations_are_rejected
         run(0, [1], decide=lambda o: 1, realize=lambda d: (2, 1.5))
     with pytest.raises(ValueError):
         run(0, [1], review=0)
+
+
+# ---- expiry and waste (lots, first-expiring-first-out) --------------------------------------------------------------------------------
+
+def run_lots(lots, demand, decide=NEVER, realize=DEFAULT_REALIZE, life=None, open_orders=(), review=7):
+    return simulate_closed_loop(sum(q for q, _ in lots), open_orders, demand, decide, realize, review_days=review, start_lots=lots, lot_life=life)
+
+
+def test_a_lot_that_expires_before_the_demand_is_written_off_and_the_demand_goes_unmet():
+    tr = run_lots([(5, 2)], [0, 3, 3])            # expires on day 2: written off at the start of day 2, before that day's demand
+    assert tr.expired == [0, 5, 0] and tr.sold == [0, 0, 0] and tr.unmet == [0, 3, 3]
+
+
+def test_demand_served_before_expiry_is_not_wasted():
+    tr = run_lots([(5, 3)], [4, 0, 0])
+    assert tr.sold == [4, 0, 0] and tr.expired == [0, 0, 1] and tr.on_hand == [1, 1, 0]
+
+
+def test_first_expiring_lot_is_used_first_across_multiple_lots():
+    tr = run_lots([(4, 10), (3, 2)], [3, 2, 0])   # the 3 units expiring on day 2 are sold first; the later lot serves day 2
+    assert tr.sold == [3, 2, 0] and tr.expired == [0, 0, 0] and tr.on_hand == [4, 2, 2]
+
+
+def test_stock_is_conserved_with_expiry_partial_fills_and_replenishment():
+    lots, demand = [(6, 3), (4, 9)], [2, 3, 1, 4, 0, 2, 5, 3, 1, 2, 4, 0]
+    tr = run_lots(lots, demand, decide=lambda o: 7 if o.day in (0, 6) else 0, realize=LEAD(2, 0.7), life=lambda d: 4, review=3)
+    assert 10 + sum(tr.received) == sum(tr.sold) + sum(tr.expired) + tr.on_hand[-1]
+    assert sum(tr.expired) > 0 and all(s + u == d for s, u, d in zip(tr.sold, tr.unmet, tr.demand, strict=True))
+
+
+def test_received_lots_expire_after_their_realized_shelf_life():
+    tr = run_lots([(1, 50)], [0] * 8, decide=lambda o: 6 if o.day == 0 else 0, realize=LEAD(2), life=lambda placed: 3)    # arrives day 2, expires day 5
+    assert tr.received[1] == 6 and tr.expired[4] == 6 and sum(tr.expired) == 6 and tr.on_hand[-1] == 1
+
+
+def test_zero_demand_lets_everything_expire_and_waste_is_reported():
+    tr = run_lots([(4, 2), (3, 4)], [0] * 5)
+    s = summarize(tr)
+    assert tr.expired == [0, 4, 0, 3, 0] and s["expired_units"] == 7 and s["ending_on_hand"] == 0 and s["fill_rate"] == 1.0
+
+
+def test_expiry_runs_are_reproducible_and_validate_their_input():
+    args = dict(lots=[(5, 4), (5, 9)], demand=[1, 2, 0, 3, 1, 0, 2, 1], decide=_policy_that_orders_when_low([]), realize=lambda d: (1 + d % 2, 0.9), life=lambda d: 3 + d % 2)
+    assert run_lots(**args) == run_lots(**args)
+    with pytest.raises(ValueError):
+        simulate_closed_loop(5, (), [1], NEVER, DEFAULT_REALIZE, start_lots=[(3, 4)])                     # lots do not sum to on_hand0
+    with pytest.raises(ValueError):
+        simulate_closed_loop(3, (), [1], NEVER, DEFAULT_REALIZE, start_lots=[(3, 0)])                     # already expired at day 0
+
+
+def test_without_lot_settings_nothing_expires():
+    tr = run(5, [0] * 40)
+    assert sum(tr.expired) == 0 and tr.on_hand[-1] == 5

@@ -54,7 +54,7 @@ class ToolBox:
         return [{"type": "function", "function": {"name": n, **s}} for n, s in TOOL_SPECS.items()]
 
     def call(self, name: str, args: dict) -> dict:
-        if name not in TOOL_SPECS:
+        if not isinstance(name, str) or name not in TOOL_SPECS:
             self.rejected.append({"tool": name, "reason": "not whitelisted"}); raise ToolError(f"unknown tool {name!r}")
         try:
             jsonschema.validate(args, TOOL_SPECS[name]["parameters"])
