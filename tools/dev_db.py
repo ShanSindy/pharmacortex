@@ -6,7 +6,9 @@ Roles: `pharmacortex_owner` owns the schema and runs migrations; `pharmacortex_a
        python tools/dev_db.py restore <dump> <new_db>      -> restores into a NEW database only (refuses existing names)
 Secrets live in .local/secrets (git-ignored)."""
 import datetime as dt
+import hashlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -87,6 +89,32 @@ def ensure_database(db: str) -> None:
 
 
 PROTECTED = {DB, "postgres", "template0", "template1"}
+TEST_DB_PATTERN = re.compile(r"^pharmacortex_test(_[a-z0-9]{1,24})?$")   # the only names tests may use or this tool may drop
+
+
+def is_test_database(name: str) -> bool:
+    return bool(TEST_DB_PATTERN.fullmatch(name))
+
+
+def test_database_name(root: Path = ROOT, env: "os._Environ[str] | dict" = os.environ) -> str:
+    """Disposable database for the backend tests of one checkout. The primary checkout keeps `pharmacortex_test` (what CI uses); a linked
+    git worktree (its `.git` is a file) gets `pharmacortex_test_<8 hex of its path>`, so checkouts on different migration revisions never
+    share a schema. PHARMACORTEX_TEST_DB_NAME overrides it, e.g. for two sessions in one checkout; it must match TEST_DB_PATTERN."""
+    if explicit := env.get("PHARMACORTEX_TEST_DB_NAME"):
+        if not is_test_database(explicit):
+            raise SystemExit(f"PHARMACORTEX_TEST_DB_NAME={explicit!r} is not a test database name (pharmacortex_test or pharmacortex_test_<a-z0-9>)")
+        return explicit
+    if (root / ".git").is_dir():
+        return "pharmacortex_test"
+    return f"pharmacortex_test_{hashlib.sha1(str(root.resolve()).lower().encode()).hexdigest()[:8]}"
+
+
+def assert_test_database_url(url: str) -> None:
+    """Refuse to run the (destructive) test migrations against anything that is not named like a test database."""
+    from sqlalchemy.engine import make_url
+    name = make_url(url).database or ""
+    if not is_test_database(name):
+        raise SystemExit(f"refusing to use database {name!r} for tests: test databases are named pharmacortex_test[_suffix]")
 
 
 def _admin(db: str = "postgres") -> tuple[list[str], dict]:
@@ -126,6 +154,13 @@ def restore(dump: Path, target: str) -> None:
     run("pg_restore", *tb, "--no-owner", f"--role={OWNER}", "--exit-on-error", str(dump), env=env)
 
 
+def drop_test_database(target: str) -> None:
+    """Drop a test database by name; anything that is not a pharmacortex_test[_suffix] database is refused before connecting."""
+    if not is_test_database(target):
+        raise SystemExit(f"refusing to drop {target!r}: not a test database")
+    drop_database(target)
+
+
 def drop_database(target: str) -> None:
     """Drop a scratch database (used after restore checks). The live database and system databases are refused."""
     target = _name(target)
@@ -145,6 +180,10 @@ if __name__ == "__main__":
         print("backup written:", backup(sys.argv[2] if len(sys.argv) > 2 else DB))
     elif cmd == "restore":
         restore(Path(sys.argv[2]), sys.argv[3]); print("restored into", sys.argv[3])
+    elif cmd == "test-db-name":
+        print(test_database_name())
+    elif cmd == "drop-test-db":
+        drop_test_database(sys.argv[2]); print("dropped", sys.argv[2])
     elif cmd == "uri":
         print(uri())
     else:

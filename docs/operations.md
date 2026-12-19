@@ -34,12 +34,15 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 ## Tests and checks
 | What | Command |
 |---|---|
-| Backend tests (real PostgreSQL, database `pharmacortex_test`) | `PY -m pytest -q` (with coverage: `--cov=pharmacortex`) |
+| Backend tests (real PostgreSQL, one disposable test database per checkout) | `PY -m pytest -q` (with coverage: `--cov=pharmacortex`) |
 | Lint / types | `PY -m ruff check src tests tools evals experiments`, `PY -m mypy src` |
 | Frontend unit tests / types / build | `cd frontend && npm test`, `npx tsc --noEmit -p .`, `npm run build` (coverage: `npm run coverage`) |
 | Browser + accessibility (axe) | start the app on 127.0.0.1:8000, then `cd frontend && npx playwright test`. Global setup **re-seeds the synthetic data in the dev database** (recommendations are cleared; users, audit log and model versions are kept); set `PHARMACORTEX_E2E_NO_RESEED=1` to skip. Uses the system Microsoft Edge channel. Screenshots: `PHARMACORTEX_SHOTS=../docs/screenshots`. |
 | Dependency audit | `npm audit` (frontend), `PY -m pip_audit -r requirements-lock.txt` |
 | AI evaluation | development: `evals/ai_eval.py`; frozen hold-out v1 has been run and refuses to run again (evals/holdout/SPEC.md) |
+
+### Test databases
+The tests migrate their database from scratch every session, so two checkouts on different migration revisions must not share one. `PY tools/dev_db.py test-db-name` prints this checkout's database: `pharmacortex_test` in the primary checkout (and in CI), `pharmacortex_test_<8 hex of the path>` in a linked `git worktree`. Set `PHARMACORTEX_TEST_DB_NAME=pharmacortex_test_<a-z0-9>` to give a second session in the same checkout its own. Only names matching `pharmacortex_test[_suffix]` are accepted, for both the local database and `PHARMACORTEX_TEST_DATABASE_URL` / `..._MIGRATION_DATABASE_URL`; until the database fixture runs, the runtime URL points at an unreachable sentinel, so a test cannot reach the operational `pharmacortex` database by mistake. `PY tools/dev_db.py drop-test-db <name>` drops a test database and refuses any other name. Nothing is dropped automatically; a leftover test database is only disk space, and it is re-migrated from scratch on its next use.
 
 ## Troubleshooting
 - `data_loaded: false` in `/api/health` is normal until the first data request; a 503 "no data loaded" means the seed step was not run.

@@ -90,7 +90,8 @@ def create_app() -> FastAPI:
 
     @app.post("/auth/login")
     def login(body: Login, session: SessionDep) -> dict:
-        user = session.scalar(select(m.User).where(m.User.username == body.username))
+        # Row lock: attempts on one account are counted one at a time, so parallel guesses cannot hide behind lost counter updates.
+        user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())
         now = dt.datetime.now(dt.UTC)
         if user is None:
             security.verify_password(body.password, security.DUMMY_HASH)
@@ -107,9 +108,10 @@ def create_app() -> FastAPI:
             audit.record(user.username, "login", outcome="failed", reason="bad_password")
             raise HTTPException(401, "invalid credentials")
         user.failed_logins = 0; user.locked_until = None
+        audit.add(session, user.username, "login")
+        token = security.create_token(user.username, user.role)   # issued only if the reset and its audit row commit
         session.commit()
-        audit.record(user.username, "login")
-        return {"access_token": security.create_token(user.username, user.role), "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": user.role}
+        return {"access_token": token, "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": user.role}
 
     @app.get("/auth/me")
     def me(p: Annotated[Principal, Depends(viewer)]) -> Principal:
