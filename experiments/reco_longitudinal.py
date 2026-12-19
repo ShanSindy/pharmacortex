@@ -2,7 +2,7 @@
 
     python experiments/reco_longitudinal.py [--out docs/results/reco_longitudinal.json]
 
-DEVELOPMENT scenarios only: seeds 9201-9203, replay starts at days 420 and 540, 84-day horizon, review every 7 days. No policy was tuned on
+DEVELOPMENT scenarios only: seeds 9201-9203, replay starts at days 419 and 538, 84-day horizon, review every 7 days. No policy was tuned on
 these results. Per-case rows are written so that a paired, cluster-aware comparison can be computed from them. Synthetic data only."""
 import argparse
 import json
@@ -15,7 +15,7 @@ from pharmacortex.reco_eval import POLICIES
 from pharmacortex.synth import generate
 
 SEEDS = (9201, 9202, 9203)
-START_DAYS = (420, 540)
+START_DAYS = (419, 538)   # lot snapshots exist on days with index % 7 == 6 (needed by the expiry extension)
 START = pd.Timestamp("2025-01-01")
 KEYS = ("demand", "unmet", "stockout_days", "longest_stockout_days", "mean_on_hand", "ending_on_hand", "units_ordered", "n_orders", "units_received")
 

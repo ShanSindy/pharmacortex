@@ -42,16 +42,16 @@ A policy sees history up to the decision day plus its own orders and receipts so
 still in transit. Lead time and fill for an order placed on day d come from randomness keyed to (seed, location, medication, start, d), so all policies face
 the same supply behaviour. The Snapshot also filters demand by date itself, so the bridge's own truncation is a second guard that the tests cannot isolate.
 
-### Result: development scenarios (seeds 9201-9203, starts at day 420 and 540, 540 cases, one run, no tuning)
+### Result: development scenarios (seeds 9201-9203, starts at day 419 and 538, 540 cases, one run, no tuning)
 | Policy | Fill rate | Cases with a stockout day | Stockout days per 100 | Mean longest stockout (days) | Mean units on hand | Orders per case | Units ordered per case |
 |---|---|---|---|---|---|---|---|
-| no_order | 0.226 | 0.950 | 72.5 | 50.5 | 30.4 | 0.00 | 0.0 |
-| naive_cover | 0.927 | 0.889 | 8.1 | 3.6 | 65.3 | 9.75 | 648.1 |
-| recommended | 0.902 | 0.913 | 10.4 | 4.5 | 82.2 | 5.16 | 651.5 |
+| no_order | 0.224 | 0.948 | 73.0 | 50.5 | 29.4 | 0.00 | 0.0 |
+| naive_cover | 0.928 | 0.900 | 8.1 | 3.6 | 64.1 | 9.79 | 649.5 |
+| recommended | 0.899 | 0.909 | 10.5 | 4.4 | 81.0 | 5.13 | 647.3 |
 
-Reading it, honestly: with repeated decisions the current recommendation does **not** beat the naive cover rule here. It has 2.5 points lower fill, more stockout
+Reading it, honestly: with repeated decisions the current recommendation does **not** beat the naive cover rule here. It has about 3 points lower fill, more stockout
 days and a longer longest stockout, while holding about 17 more units on hand and ordering about half as often for the same total units. The direction is the same on
-each of the three seeds (fill 0.871/0.904/0.929 vs 0.901/0.929/0.948) and naive cover has less unmet demand in 330 cases against 168 (42 ties). This contrasts with the one-shot result
+each of the three seeds (fill 0.871/0.900/0.924 vs 0.904/0.930/0.948) and naive cover has less unmet demand in 352 cases against 146 (42 ties). This contrasts with the one-shot result
 above, where the recommendation was slightly ahead; the one-shot design could not show the effect of triggering late and then ordering in larger batches, which is the likely mechanism (not yet tested).
 No policy change is made in this PR.
 
