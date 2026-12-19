@@ -20,6 +20,7 @@ from pharmacortex.synth import generate
 ROLES = {"development": (9201, 9202, 9203), "validation": (9301, 9302, 9303), "holdout": (9401, 9402, 9403)}
 SCENARIOS = {   # lot snapshots exist on days with index % 7 == 6 (needed by the expiry extension); the dataset has 730 days
     "standard": {"start_days": (419, 538), "horizon": 84},
+    "sweep": {"start_days": (419,), "horizon": 84},            # one start per pair: half the cost of "standard", used for configuration sweeps
     "extended": {"start_days": (307,), "horizon": 365},   # about 52 weekly decisions per case; months of history before the start act as warm-up
 }
 START = pd.Timestamp("2025-01-01")
@@ -57,6 +58,7 @@ def pooled(rows: list[dict], horizon: int, expiry: bool = False) -> dict[str, di
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
+    ap.add_argument("--slow-movers", type=int, default=0, help="append N intermittent/lumpy 'specialty' items to the catalog (synth.generate slow_movers)")
     ap.add_argument("--expiry", action="store_true", help="replay with lot expiry (synthetic shelf-life assumption) and report waste measures")
     ap.add_argument("--role", choices=sorted(ROLES), default="development")
     ap.add_argument("--scenario", choices=sorted(SCENARIOS), default="standard", help="standard: 84-day replay; extended: 365-day replay with many replenishment cycles")
@@ -67,7 +69,7 @@ if __name__ == "__main__":
     SEEDS = ROLES[args.role]
     START_DAYS, HORIZON = SCENARIOS[args.scenario]["start_days"], SCENARIOS[args.scenario]["horizon"]
     tag = "_" + "_".join(args.candidate) if args.candidate else ""
-    out = Path(args.out or ("docs/results/reco_longitudinal" + ("_expiry" if args.expiry else "") + ("" if args.scenario == "standard" else f"_{args.scenario}") + ("" if args.role == "development" else f"_{args.role}") + tag + ".json"))
+    out = Path(args.out or ("docs/results/reco_longitudinal" + ("_expiry" if args.expiry else "") + ("" if args.scenario == "standard" else f"_{args.scenario}") + (f"_slow{args.slow_movers}" if args.slow_movers else "") + ("" if args.role == "development" else f"_{args.role}") + tag + ".json"))
     if args.role == "holdout":
         if not args.final_holdout:
             raise SystemExit("the hold-out seeds are sealed: pass --final-holdout only when evaluating a frozen policy, once")
@@ -75,10 +77,10 @@ if __name__ == "__main__":
             raise SystemExit(f"{out} already exists: the hold-out is run once and its result is never overwritten")
     rows: list[dict] = []
     for seed in SEEDS:
-        rows += L.evaluate(generate(seed=seed), [START + pd.Timedelta(days=d) for d in START_DAYS], horizon=HORIZON, expiry=args.expiry, candidates=args.candidate)
+        rows += L.evaluate(generate(seed=seed, slow_movers=args.slow_movers), [START + pd.Timedelta(days=d) for d in START_DAYS], horizon=HORIZON, expiry=args.expiry, candidates=args.candidate)
     compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "supplier", "med_class", "lead_mean", "start_cover_days", "case_start_on_hand")},
                 "policies": {n: {k: round(p[k], 3) for k in KEYS + (EXPIRY_KEYS if args.expiry else ())} for n, p in r["policies"].items()}} for r in rows]
-    result = {"role": args.role, "expiry": args.expiry, "seeds": SEEDS, "start_days": START_DAYS, "scenario": args.scenario, "horizon_days": HORIZON, "review_days": L.REVIEW_DAYS,
+    result = {"role": args.role, "expiry": args.expiry, "seeds": SEEDS, "start_days": START_DAYS, "scenario": args.scenario, "slow_movers": args.slow_movers, "horizon_days": HORIZON, "review_days": L.REVIEW_DAYS,
               "n_cases": len(rows), "pooled": pooled(rows, HORIZON, args.expiry),
               "per_seed": {str(s): pooled([r for r in rows if r["seed"] == s], HORIZON, args.expiry) for s in SEEDS}, "cases": compact}
     out.parent.mkdir(parents=True, exist_ok=True)

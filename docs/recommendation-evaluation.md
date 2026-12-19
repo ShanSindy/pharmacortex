@@ -163,3 +163,18 @@ so run `experiments/reco_longitudinal.py --expiry --candidate review_aware` afte
 **Adoption is not done and not requested by this change.** If adopted, the default switch needs: an explicit owner decision on the stock-versus-service trade-off, the expiry check above, a final hold-out run of the frozen candidate, and new assistant hold-out versions
 for advice questions (the existing ones stay as they are).
 
+
+## Service versus inventory: safety-factor sweep and non-dominated configurations (exploratory)
+
+`recommend(..., service_z=...)` (opt-in, default `SERVICE_Z`, bounds 0 to 4; default output byte-identical) lets the safety factor vary. `reco_eval.CANDIDATES` gains `lead_only_z{0.0,0.84,1.28,2.05}` and `review_aware_z{...}` (z of roughly 50%, 80%, 90%, 98% one-sided normal service). Run on development seeds, sweep scenario (one start, 84 days, expiry on, 270 cases): `python experiments/reco_longitudinal.py --expiry --scenario sweep --role development --candidate ...`; slices by `python experiments/reco_slices.py <results> --out <report>`. `reco_stats.non_dominated` returns the configurations not beaten on fill (higher), mean units on hand (lower) and expired units (lower) by any other; point estimates only, no financial weighting, no acceptable level assumed.
+
+| Configuration | Fill | Stockout days/100 | Mean on hand | Expired units/case |
+|---|---|---|---|---|
+| naive_cover | 0.935 | 8.2 | 58.7 | 0.107 |
+| current (lead_only, default z) | 0.899 | 11.6 | 76.5 | 0.163 |
+| lead_only z=0 / 0.84 / 1.28 / 2.05 | 0.869 / 0.885 / 0.893 / 0.906 | 14.7 / 13.3 / 12.3 / 10.7 | 64.7 / 70.4 / 73.8 / 79.9 | 0.107 / 0.107 / 0.130 / 0.193 |
+| review_aware z=0 / 0.84 / 1.28 / 2.05 | 0.970 / 0.979 / 0.983 / 0.987 | 4.3 / 2.7 / 2.2 / 1.6 | 77.8 / 88.7 / 94.5 / 104.1 | 0.107 / 0.170 / 0.211 / 0.356 |
+
+Findings (development, pooled): every `lead_only` variant, including the default, is beaten by `review_aware` with z=0 (higher fill with comparable stock), apart from the lowest-stock `lead_only_z0.0` point on short-lead cases. Raising z buys little service for the stock it adds: the trigger, not the safety factor, is what limits fill. The frontier is naive_cover (least stock) then `review_aware` at rising z. The pattern holds in every slice (demand stable classes, supplier lead short or long, start cover low or high; `docs/results/reco_slices_zsweep_development.json`).
+
+Limits: development seeds only and selected after seeing them, so this is exploratory and promotes nothing; with expiry the 84-day horizon barely resolves waste (see the extended-replay section); there is no bursty slice because the standard catalogue has no specialty items (`--slow-movers N` creates them but was not run here); supplier reliability (disruption windows) is not recorded per case so it is not sliced; the split of the four suppliers at 3 days and the median start cover are analysis choices, not thresholds from any pharmacy; slices are post hoc and overlap. Result files: `docs/results/reco_longitudinal_expiry_sweep_zsweep.json` (renamed from the long generated name), `reco_slices_zsweep_development.json`.
