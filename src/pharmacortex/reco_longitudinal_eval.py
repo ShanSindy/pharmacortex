@@ -153,6 +153,6 @@ def evaluate(ds: Dataset, t0s: Sequence[pd.Timestamp], horizon: int = HORIZON_DA
             case = build_case(ds, loc, med, t0, horizon)
             if case is None or (expiry and not case.lots_known):
                 continue
-            rows.append({"seed": case.seed, "t0": str(case.t0.date()), "loc": loc, "med": med, "case_start_on_hand": case.on_hand0,
+            rows.append({"seed": case.seed, "t0": str(case.t0.date()), "loc": loc, "med": med, "supplier": case.supplier, "case_start_on_hand": case.on_hand0,
                          "policies": {name: run_case(ds, case, fn, review_days, expiry) for name, fn in POLICIES.items()}})
     return rows
