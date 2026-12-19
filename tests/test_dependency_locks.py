@@ -39,5 +39,5 @@ def test_runtime_pins_are_a_hashed_subset_of_the_development_lock():
 
 def test_installs_use_the_hashed_files():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    assert ci.count("pip install --require-hashes -r requirements-lock.txt") == 3
+    assert ci.count("pip install --require-hashes -r requirements-lock.txt") == 4
     assert "pip install --require-hashes --no-deps -r requirements-runtime.txt" in (ROOT / "deploy" / "Dockerfile").read_text()
