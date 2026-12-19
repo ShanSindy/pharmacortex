@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -154,7 +155,8 @@ class ModelVersion(Base):
     promoted_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     promotion_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     __table_args__ = (UniqueConstraint("name", "version", name="uq_model_name_version"),
-                      CheckConstraint("status in ('candidate','active','retired','rejected')", name="ck_model_status"))
+                      CheckConstraint("status in ('candidate','active','retired','rejected')", name="ck_model_status"),
+                      Index("uq_model_one_active", "name", unique=True, postgresql_where=text("status = 'active'")))
 
 
 class Recommendation(Base):

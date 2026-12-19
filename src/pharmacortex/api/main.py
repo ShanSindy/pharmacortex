@@ -231,7 +231,8 @@ def create_app() -> FastAPI:
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
         created = services.make_recommendations(session, location)
-        audit.record(p.username, "recommendations.generate", entity="recommendation", created=len(created))
+        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created))
+        session.commit()
         return {"created": len(created)}
 
     class Review(BaseModel):
@@ -246,8 +247,8 @@ def create_app() -> FastAPI:
         if rec.status != "pending":
             raise HTTPException(409, "already reviewed")
         rec.status, rec.reviewed_by, rec.review_note = body.decision, p.username, body.note
+        audit.add(session, p.username, "recommendation.review", entity="recommendation", entity_id=str(rec_id), decision=body.decision)
         session.commit()
-        audit.record(p.username, "recommendation.review", entity="recommendation", entity_id=str(rec_id), decision=body.decision)
         return {"id": rec.id, "status": rec.status, "note": "Recorded as a human decision only; no order is placed by this system."}
 
     # ---- model lifecycle -----------------------------------------------------------------------
@@ -269,8 +270,9 @@ def create_app() -> FastAPI:
         version = repo.next_model_version(session, "forecast_router")   # serialized per name until the commit below
         mv = m.ModelVersion(name="forecast_router", version=version, status="candidate", fingerprint=cfg["fingerprint"], config=cfg, metrics=cfg.get("metrics", {}),
                             provenance=cfg.get("provenance", {}), created_by=p.username)
-        session.add(mv); session.commit()
-        audit.record(p.username, "model.register", entity="model", entity_id=str(mv.id), version=version)
+        session.add(mv); session.flush()
+        audit.add(session, p.username, "model.register", entity="model", entity_id=str(mv.id), version=version)
+        session.commit()
         return {"id": mv.id, "version": version, "status": mv.status}
 
     class Promote(BaseModel):
@@ -283,6 +285,13 @@ def create_app() -> FastAPI:
         session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == name).order_by(m.ModelVersion.id).with_for_update()
                         .execution_options(populate_existing=True)).all()
 
+    def retire_active(session: Session, name: str) -> None:
+        """Retire the current active version(s) of `name` and flush, so the UPDATE reaches PostgreSQL before the replacement is activated.
+        The partial unique index uq_model_one_active is checked per row; the ORM would otherwise order the two UPDATEs by primary key."""
+        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == name, m.ModelVersion.status == "active")):
+            other.status = "retired"
+        session.flush()
+
     @app.post("/models/{model_id}/promote")
     def promote(model_id: int, body: Promote, p: Annotated[Principal, Depends(admin)], session: SessionDep) -> dict:
         mv = session.get(m.ModelVersion, model_id)
@@ -293,11 +302,10 @@ def create_app() -> FastAPI:
         if not gate["passed"] and not body.override_gate:
             audit.record(p.username, "model.promote", entity="model", entity_id=str(model_id), outcome="denied", gate=gate)
             raise HTTPException(422, {"message": "promotion gate failed", "gate": gate})
-        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active")):
-            other.status = "retired"
+        retire_active(session, mv.name)
         mv.status, mv.promoted_by, mv.promotion_note = "active", p.username, body.note
+        audit.add(session, p.username, "model.promote", entity="model", entity_id=str(model_id), gate=gate, override=body.override_gate)
         session.commit()
-        audit.record(p.username, "model.promote", entity="model", entity_id=str(model_id), gate=gate, override=body.override_gate)
         return {"id": mv.id, "status": mv.status, "gate": gate}
 
     @app.post("/models/{model_id}/rollback")
@@ -307,11 +315,10 @@ def create_app() -> FastAPI:
             lock_family(session, mv.name)
         if mv is None or mv.status != "retired":
             raise HTTPException(409, "only a retired version can be restored")
-        for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active")):
-            other.status = "retired"
+        retire_active(session, mv.name)
         mv.status = "active"
+        audit.add(session, p.username, "model.rollback", entity="model", entity_id=str(model_id))
         session.commit()
-        audit.record(p.username, "model.rollback", entity="model", entity_id=str(model_id))
         return {"id": mv.id, "status": mv.status}
 
     def promotion_gate(session: Session, mv: m.ModelVersion) -> dict:
