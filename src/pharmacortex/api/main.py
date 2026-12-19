@@ -277,11 +277,18 @@ def create_app() -> FastAPI:
         note: Annotated[str, Field(min_length=10, max_length=500)]
         override_gate: bool = False
 
+    def lock_family(session: Session, name: str) -> None:
+        """Serialize lifecycle changes within one model name: lock every version of it, always in id order (no lock-order deadlocks), and
+        refresh the loaded rows. Other names are not blocked. Released at commit or rollback, so state read after this call is current."""
+        session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == name).order_by(m.ModelVersion.id).with_for_update()
+                        .execution_options(populate_existing=True)).all()
+
     @app.post("/models/{model_id}/promote")
     def promote(model_id: int, body: Promote, p: Annotated[Principal, Depends(admin)], session: SessionDep) -> dict:
         mv = session.get(m.ModelVersion, model_id)
         if mv is None:
             raise HTTPException(404, "not found")
+        lock_family(session, mv.name)
         gate = promotion_gate(session, mv)
         if not gate["passed"] and not body.override_gate:
             audit.record(p.username, "model.promote", entity="model", entity_id=str(model_id), outcome="denied", gate=gate)
@@ -296,6 +303,8 @@ def create_app() -> FastAPI:
     @app.post("/models/{model_id}/rollback")
     def rollback(model_id: int, p: Annotated[Principal, Depends(admin)], session: SessionDep) -> dict:
         mv = session.get(m.ModelVersion, model_id)
+        if mv is not None:
+            lock_family(session, mv.name)
         if mv is None or mv.status != "retired":
             raise HTTPException(409, "only a retired version can be restored")
         for other in session.scalars(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active")):
