@@ -174,3 +174,49 @@ def test_other_model_server_errors_are_not_retried(snap, monkeypatch):
     seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(""), _http_500(b'{"error":"model runner has unexpectedly stopped"}')])
     out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
     assert out["answer"] is None and len(seen) == 3
+
+
+# ---- bounded tool work per run ----------------------------------------------------------------------------------------------------------
+
+def test_one_model_message_cannot_run_an_unbounded_number_of_tools(snap, monkeypatch):
+    """The step budget bounds model turns, not the calls inside a turn: a single reply carrying many calls would run them all while the
+    generation gate is held. Execution stops at MAX_TOOL_CALLS; the excess calls get an error result, are recorded as rejected, and the run
+    still finishes normally."""
+    many = [TOOL] * (llm.MAX_TOOL_CALLS + 25)
+    seen = script(monkeypatch, [msg(tool_calls=many), msg(""), msg(final_json("cannot_answer"))])
+    tb = ToolBox(snap)
+    out = llm.run_agent("compare everything", tb, ANSWER_SCHEMA)
+    assert len(out["tool_calls"]) == llm.MAX_TOOL_CALLS and len(tb.results) == llm.MAX_TOOL_CALLS
+    assert [r["reason"] for r in out["rejected"]] == ["tool call budget exhausted"] * 25 and out["failure"] is None
+    replies = [json.loads(m["content"]) for m in seen[1]["messages"] if m["role"] == "tool"]
+    assert len(replies) == len(many) and sum("error" in r for r in replies) == 25      # every call is answered, none left dangling
+
+
+def test_the_tool_budget_is_shared_across_steps(snap, monkeypatch):
+    script(monkeypatch, [msg(tool_calls=[TOOL] * 5), msg(tool_calls=[TOOL] * 5), msg(""), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("loop", ToolBox(snap), ANSWER_SCHEMA)
+    assert len(out["tool_calls"]) == llm.MAX_TOOL_CALLS and sum(r["reason"] == "tool call budget exhausted" for r in out["rejected"]) == 10 - llm.MAX_TOOL_CALLS
+
+
+@pytest.mark.parametrize("bad", [{}, {"function": None}, {"function": "get_stockout_risk"}, {"function": {"arguments": {}}},
+                                 {"function": {"name": ["get_stockout_risk"], "arguments": {}}}, {"function": {"name": 7}}, "get_stockout_risk", None])
+def test_a_malformed_tool_call_is_one_rejected_call_not_a_failed_run(snap, monkeypatch, bad):
+    script(monkeypatch, [msg(tool_calls=[bad, TOOL]), msg(""), msg(final_json())])
+    tb = ToolBox(snap)
+    out = llm.run_agent("question", tb, ANSWER_SCHEMA)
+    assert out["failure"] is None and out["tool_calls"] == ["get_stockout_probability"] and len(tb.results) == 1       # the valid call after it still ran
+    assert [r["reason"] for r in out["rejected"]] == ["malformed tool call"]
+
+
+def test_the_deadline_is_checked_between_tool_calls(snap, monkeypatch):
+    clock = {"t": 0.0}
+    monkeypatch.setattr(llm.time, "perf_counter", lambda: clock["t"])
+
+    class SlowToolBox(ToolBox):
+        def call(self, name, args):
+            clock["t"] += 10.0                      # each tool execution takes 10 simulated seconds
+            return super().call(name, args)
+    script(monkeypatch, [msg(tool_calls=[TOOL] * 6), msg(""), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("slow", SlowToolBox(snap), ANSWER_SCHEMA, deadline_s=25.0)
+    assert len(out["tool_calls"]) == 3                                    # executed at t = 0, 10, 20; the rest would start after the deadline
+    assert [r["reason"] for r in out["rejected"]] == ["deadline"] * 3 and out["failure"] is None
