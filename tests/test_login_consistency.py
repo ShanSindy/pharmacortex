@@ -67,10 +67,10 @@ def test_parallel_wrong_passwords_are_all_counted(client):
 def test_parallel_guessing_cannot_get_past_the_lockout(client):
     name = _user()
     codes = _concurrent_logins(client, name, [BAD] * 5)
-    assert set(codes) <= {401, 429}
+    assert set(codes) == {401}
     u = _row(name)
     assert u.locked_until is not None, "five parallel failures must lock the account"
-    assert client.post("/auth/login", json={"username": name, "password": GOOD}).status_code == 429
+    assert client.post("/auth/login", json={"username": name, "password": GOOD}).status_code == 401      # locked, indistinguishable from a wrong password
 
 
 @pytest.fixture
@@ -112,6 +112,6 @@ def test_failed_and_locked_logins_keep_their_independent_audit_rows(client):
     assert _row(name).failed_logins == 1 and _audit(name, "failed") == 1
     for _ in range(4):
         client.post("/auth/login", json={"username": name, "password": BAD})
-    assert client.post("/auth/login", json={"username": name, "password": GOOD}).status_code == 429
+    assert client.post("/auth/login", json={"username": name, "password": GOOD}).status_code == 401   # locked: audited as denied, answered like a wrong password
     assert _audit(name, "denied") == 1
     assert client.post("/auth/login", json={"username": "no_such_user_" + uuid.uuid4().hex[:6], "password": BAD}).status_code == 401
