@@ -1,0 +1,122 @@
+{
+  "seeds": [
+    9101,
+    9102,
+    9103
+  ],
+  "as_of_days": [
+    400,
+    460,
+    520,
+    580,
+    640
+  ],
+  "horizon_days": 21,
+  "n_cases": 1350,
+  "pooled_policies": {
+    "no_order": {
+      "fill_rate": 0.7372162744637545,
+      "stockout_case_rate": 0.6955555555555556,
+      "order_case_rate": 0.0,
+      "mean_units_ordered": 0.0,
+      "mean_ending_cover_days": 5.898960040815481
+    },
+    "naive_cover": {
+      "fill_rate": 0.7566923866799116,
+      "stockout_case_rate": 0.6955555555555556,
+      "order_case_rate": 0.16,
+      "mean_units_ordered": 4.292592592592593,
+      "mean_ending_cover_days": 5.898960040815481
+    },
+    "recommended": {
+      "fill_rate": 0.7673836647612132,
+      "stockout_case_rate": 0.6874074074074074,
+      "order_case_rate": 0.09777777777777778,
+      "mean_units_ordered": 6.862962962962963,
+      "mean_ending_cover_days": 5.935350090961586
+    }
+  },
+  "per_seed": {
+    "9101": {
+      "n_cases": 450,
+      "horizon_days": 21,
+      "policies": {
+        "no_order": {
+          "fill_rate": 0.7093471452662009,
+          "stockout_case_rate": 0.7177777777777777,
+          "order_case_rate": 0.0,
+          "mean_units_ordered": 0.0,
+          "mean_ending_cover_days": 4.541005873921384
+        },
+        "naive_cover": {
+          "fill_rate": 0.7329358387537139,
+          "stockout_case_rate": 0.7177777777777777,
+          "order_case_rate": 0.1622222222222222,
+          "mean_units_ordered": 5.222222222222222,
+          "mean_ending_cover_days": 4.541005873921384
+        },
+        "recommended": {
+          "fill_rate": 0.7406347867983618,
+          "stockout_case_rate": 0.7155555555555555,
+          "order_case_rate": 0.08888888888888889,
+          "mean_units_ordered": 6.96,
+          "mean_ending_cover_days": 4.544116985032495
+        }
+      }
+    },
+    "9102": {
+      "n_cases": 450,
+      "horizon_days": 21,
+      "policies": {
+        "no_order": {
+          "fill_rate": 0.7729910052859478,
+          "stockout_case_rate": 0.6977777777777778,
+          "order_case_rate": 0.0,
+          "mean_units_ordered": 0.0,
+          "mean_ending_cover_days": 6.2462368938957225
+        },
+        "naive_cover": {
+          "fill_rate": 0.7878547463605341,
+          "stockout_case_rate": 0.6977777777777778,
+          "order_case_rate": 0.14888888888888888,
+          "mean_units_ordered": 3.4555555555555557,
+          "mean_ending_cover_days": 6.2462368938957225
+        },
+        "recommended": {
+          "fill_rate": 0.7983310551822361,
+          "stockout_case_rate": 0.6844444444444444,
+          "order_case_rate": 0.09777777777777778,
+          "mean_units_ordered": 6.402222222222222,
+          "mean_ending_cover_days": 6.321513570108126
+        }
+      }
+    },
+    "9103": {
+      "n_cases": 450,
+      "horizon_days": 21,
+      "policies": {
+        "no_order": {
+          "fill_rate": 0.7293106728391148,
+          "stockout_case_rate": 0.6711111111111111,
+          "order_case_rate": 0.0,
+          "mean_units_ordered": 0.0,
+          "mean_ending_cover_days": 6.909637354629336
+        },
+        "naive_cover": {
+          "fill_rate": 0.7492865749254867,
+          "stockout_case_rate": 0.6711111111111111,
+          "order_case_rate": 0.1688888888888889,
+          "mean_units_ordered": 4.2,
+          "mean_ending_cover_days": 6.909637354629336
+        },
+        "recommended": {
+          "fill_rate": 0.7631851523030418,
+          "stockout_case_rate": 0.6622222222222223,
+          "order_case_rate": 0.10666666666666667,
+          "mean_units_ordered": 7.226666666666667,
+          "mean_ending_cover_days": 6.940419717744137
+        }
+      }
+    }
+  }
+}
