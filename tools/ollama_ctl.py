@@ -21,7 +21,7 @@ def exe_path(platform: str = sys.platform) -> Path:
 
 def detach_kwargs(platform: str = sys.platform) -> dict:
     """Keep the server running after this script exits: detached, windowless process group on Windows, a new session elsewhere."""
-    return {"creationflags": 0x200 | 0x8 | 0x08000000} if platform == "win32" else {"start_new_session": True}
+    return {"creationflags": 0x200 | 0x08000000} if platform == "win32" else {"start_new_session": True}   # NEW_PROCESS_GROUP | NO_WINDOW (not DETACHED_PROCESS)
 
 
 def alive() -> bool:
@@ -91,7 +91,7 @@ def stop() -> None:
     if sys.platform != "win32":
         print(stop_posix()); return
     ps = ("Get-Process ollama* -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '" + str(OLLAMA_DIR) + "*' } | Stop-Process -Force")
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=False)
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=False, creationflags=0x08000000)   # CREATE_NO_WINDOW: no PowerShell window
     print("stopped (only processes under .local\\ollama)")
 
 
