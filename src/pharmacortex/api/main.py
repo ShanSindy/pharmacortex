@@ -97,10 +97,13 @@ def create_app() -> FastAPI:
             security.verify_password(body.password, security.DUMMY_HASH)
             audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
             raise HTTPException(401, "invalid credentials")
+        # One password verification whatever the account's state (locked, inactive, wrong or right password), so the response and the work done
+        # do not reveal which of them applies. A locked account answers exactly like a wrong password: the same status and body as an unknown user.
+        password_ok = security.verify_password(body.password, user.password_hash)
         if user.locked_until and user.locked_until > now:
-            audit.record(user.username, "login", outcome="denied", reason="locked")
-            raise HTTPException(429, "account temporarily locked")
-        if not user.is_active or not security.verify_password(body.password, user.password_hash):
+            audit.record(user.username, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
+            raise HTTPException(401, "invalid credentials")
+        if not user.is_active or not password_ok:
             user.failed_logins += 1
             if user.failed_logins >= LOCKOUT_AFTER:
                 user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
