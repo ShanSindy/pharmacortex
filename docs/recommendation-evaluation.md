@@ -163,3 +163,24 @@ so run `experiments/reco_longitudinal.py --expiry --candidate review_aware` afte
 **Adoption is not done and not requested by this change.** If adopted, the default switch needs: an explicit owner decision on the stock-versus-service trade-off, the expiry check above, a final hold-out run of the frozen candidate, and new assistant hold-out versions
 for advice questions (the existing ones stay as they are).
 
+
+## Extended 365-day replay (opt-in scenario `--scenario extended`)
+
+The standard scenario (84 days from two start days) cannot separate the policies on waste: starting stock dominates expiry, so all four policies expire the same units. The extended scenario replays one start day (day-index 307) for 365 days, so the stock the policies themselves ordered ages and expires. It uses the same cases, engine, lots and expiry model; only start days and horizon differ. Case rows now also carry `med_class`, `lead_mean` and `start_cover_days` (analysis labels, never visible to a policy). The standard scenario and its result files are unchanged.
+
+Command: `python experiments/reco_longitudinal.py --expiry --scenario extended --candidate review_aware [--role validation]`. 270 pair cases per role (3 seeds x 90 pairs), so the unit of replication is the pair, not the day. The sealed hold-out was not run.
+
+| Policy (validation, seeds 9301-9303) | Fill | Stockout days/100 | Mean on hand | Expired units/case |
+|---|---|---|---|---|
+| no_order | 0.049 | 93.2 | 4.2 | 1.4 |
+| naive_cover | 0.906 | 11.3 | 63.4 | 23.1 |
+| recommended (default, `lead_only`) | 0.881 | 12.4 | 82.7 | 44.5 |
+| review_aware (candidate) | 0.966 | 4.2 | 110.8 | 44.9 |
+
+Development seeds (9201-9203) agree in direction and size (fill 0.882 / 0.965 for recommended / review_aware; expired 24.4 / 26.4 per case).
+
+Paired, validation, pair-cluster bootstrap (95% intervals): review_aware minus recommended: fill +0.0844 [+0.0789, +0.0904], stockout days -29.9 [-31.7, -28.3], mean on hand +28.1 [+25.6, +30.7], expired units +0.4 [-5.8, +6.0] (inconclusive). review_aware minus naive_cover: fill +0.0602 [+0.0549, +0.0656], mean on hand +47.4 [+43.3, +51.8], expired units +21.8 [+12.2, +33.0] (naive better).
+
+Reading: over a year the candidate improves service over the current policy at no clearly different waste but with about 28 more units on hand; the current policy and the candidate both waste about twice what the naive cover policy wastes. The candidate's service gain therefore costs inventory; whether that is acceptable is an owner decision (see the trade-off analysis and the gate). Waste is units written off at expiry in a model where shelf life is drawn at 35-90% of the catalogue value; the share of units available that expire is 0.4-0.7%, so absolute loss is small in this world.
+
+Limits: one start day per pair, so within a pair the 365 days are autocorrelated and the effective sample is the 270 pairs; supplier and seed clusters (12, 3) are below the minimum for an interval, so only pair and medication clusters are reported; the replay uses a synthetic generator whose demand does not drift or respond to stockouts (lost sales, no substitution); the candidate was designed after seeing development results and is evaluated on validation here, neither is the sealed hold-out. No claim about a real pharmacy follows. Result files: `docs/results/reco_longitudinal_expiry_extended_review_aware.json` (development), `reco_longitudinal_expiry_extended_validation_review_aware.json` (validation); the 84-day validation run with expiry for the candidate is `reco_longitudinal_expiry_validation_review_aware.json` (fill 0.980 vs 0.898 current, 0.928 naive; all four policies expire the same 18.3 units per case there, because that horizon is dominated by starting stock).
