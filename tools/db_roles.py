@@ -37,7 +37,7 @@ def provision(host: str, port: int, admin_user: str, db: str, owner_pw: str, app
         raise SystemExit("role passwords must not be empty")
     cmd = [str(psql_path()), "-h", host, "-p", str(port), "-U", admin_user, "-d", valid_name(db), "-q", "-X",
            "-v", "ON_ERROR_STOP=1", "-v", f"db={db}", "-f", str(SQL)]
-    r = subprocess.run(cmd, capture_output=True, text=True,
+    r = subprocess.run(cmd, capture_output=True, text=True, creationflags=0x08000000 if sys.platform == "win32" else 0,   # CREATE_NO_WINDOW
                        env={**env, "PHARMACORTEX_OWNER_PASSWORD": owner_pw, "PHARMACORTEX_APP_PASSWORD": app_pw})
     if r.returncode:
         # psql may echo the failing statement ("LINE 1: alter role ... password '...'"); never pass that on to logs.

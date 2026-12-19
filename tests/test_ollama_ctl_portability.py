@@ -19,8 +19,9 @@ def test_executable_has_the_exe_suffix_only_on_windows():
 
 
 def test_server_is_detached_with_windows_flags_or_a_new_posix_session():
-    # CREATE_NEW_PROCESS_GROUP (0x200) | DETACHED_PROCESS (0x8) | CREATE_NO_WINDOW (0x08000000)
-    assert ollama_ctl.detach_kwargs("win32") == {"creationflags": 0x200 | 0x8 | 0x08000000}
+    # CREATE_NEW_PROCESS_GROUP (0x200) | CREATE_NO_WINDOW (0x08000000). DETACHED_PROCESS must not be added: Windows ignores CREATE_NO_WINDOW
+    # in that combination and the server's console children then open visible windows.
+    assert ollama_ctl.detach_kwargs("win32") == {"creationflags": 0x200 | 0x08000000}
     assert ollama_ctl.detach_kwargs("darwin") == {"start_new_session": True}
 
 
@@ -31,9 +32,11 @@ def test_posix_stop_ignores_a_missing_pid_file(tmp_path):
 def test_windows_stop_only_targets_processes_under_the_project_folder(monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(ollama_ctl.sys, "platform", "win32")
-    monkeypatch.setattr(ollama_ctl.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    kwargs = []
+    monkeypatch.setattr(ollama_ctl.subprocess, "run", lambda cmd, **kw: (calls.append(cmd), kwargs.append(kw)))
     ollama_ctl.stop()
     (cmd,) = calls
+    assert kwargs[0].get("creationflags") == 0x08000000      # the PowerShell helper must not open a window of its own
     assert cmd[0] == "powershell" and f"$_.Path -like '{ollama_ctl.OLLAMA_DIR}*'" in cmd[-1]
     assert "Stop-Process" in cmd[-1] and "only processes under" in capsys.readouterr().out
 
