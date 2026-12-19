@@ -8,22 +8,29 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+# A test that forgets the database fixtures must fail to connect, not reach the operational database: until `api_env` replaces it,
+# the runtime URL points at an unreachable sentinel.
+os.environ["PHARMACORTEX_DATABASE_URL"] = "postgresql://pharmacortex_app:unset@127.0.0.1:9/pharmacortex_test_unconfigured"
 
 
 @pytest.fixture(scope="session")
 def api_env():
     """Uses PHARMACORTEX_TEST_DATABASE_URL (runtime role) and PHARMACORTEX_TEST_MIGRATION_DATABASE_URL (schema owner) when
     set (CI: a disposable PostgreSQL service container provisioned by tools/db_roles.py); otherwise starts the project-local
-    dev PostgreSQL and creates and provisions the `pharmacortex_test` database. Returns the runtime URL."""
+    dev PostgreSQL and creates and provisions this checkout's test database (`dev_db.test_database_name()`: `pharmacortex_test`,
+    or a per-worktree name). Both URLs must name a test database. Returns the runtime URL."""
+    import dev_db
     if url := os.environ.get("PHARMACORTEX_TEST_DATABASE_URL"):
         mig = os.environ.get("PHARMACORTEX_TEST_MIGRATION_DATABASE_URL")
         if not mig:
             pytest.fail("set PHARMACORTEX_TEST_MIGRATION_DATABASE_URL (schema owner role) with PHARMACORTEX_TEST_DATABASE_URL")
+        dev_db.assert_test_database_url(url)
+        dev_db.assert_test_database_url(mig)
     else:
-        import dev_db
+        name = dev_db.test_database_name()
         dev_db.start()
-        dev_db.ensure_database("pharmacortex_test")
-        url, mig = dev_db.uri("pharmacortex_test"), dev_db.uri("pharmacortex_test", owner=True)
+        dev_db.ensure_database(name)
+        url, mig = dev_db.uri(name), dev_db.uri(name, owner=True)
     os.environ["PHARMACORTEX_DATABASE_URL"] = url
     os.environ["PHARMACORTEX_MIGRATION_DATABASE_URL"] = mig
     _migrate_fresh()
