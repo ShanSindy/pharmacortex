@@ -123,3 +123,6 @@ measure of this experiment's own definition); both ordering policies spread stoc
 Limitations: development scenarios, three seeds, no confidence intervals; waste differences of 0.05 units per case are noise at this sample size and are not interpreted. Order quantities, review cadence and service
 are one design (7-day review, lost sales). The excess-stock figures say nothing about real holding costs, which this repository has no data for.
 
+### Correction to the expiry section above
+That section calls a waste difference of about 0.05 units per case "noise". The paired cluster bootstrap now available says otherwise: recommended minus naive cover, expired units per case, +0.052 [+0.009, +0.111] (270 pair clusters, development scenarios). The interval excludes zero, so the difference is small but not noise: the current recommendation expires slightly more, consistent with its higher stock. It is tiny against about 7.4 units per case that expire for every policy, including no ordering. The earlier text is left as written; this corrects its reading.
+
