@@ -64,25 +64,36 @@ class Trace:
     on_hand: list[int] = field(default_factory=list)       # end of day
     received: list[int] = field(default_factory=list)      # arrivals at the start of the day
     ordered: list[int] = field(default_factory=list)
+    expired: list[int] = field(default_factory=list)       # units written off at the start of the day because the lot expired
 
 
 def simulate_closed_loop(on_hand0: int, open_orders: Sequence[OpenOrder], demand: Sequence[float], decide: Callable[[Observation], int],
-                         realize: Callable[[int], tuple[int, float]], review_days: int = 7, expected_lead: int = 3) -> Trace:
+                         realize: Callable[[int], tuple[int, float]], review_days: int = 7, expected_lead: int = 3,
+                         start_lots: Sequence[tuple[int, int]] | None = None, lot_life: Callable[[int], int] | None = None) -> Trace:
     """Run the replay for len(demand) days. Day order: arrivals are added, demand is served from stock (lost sales), end-of-day stock is
     recorded, then, on a review day, the policy decides. `decide` returns a quantity (<= 0: no order). `realize(day)` returns
     (lead_days >= 1, fill fraction in [0, 1]) for an order placed on that day; the order arrives `lead_days` later with int(qty * fill) units.
-    `expected_lead` is the nominal lead time recorded as the order's expected date. Demand is truncated to whole units."""
+    `expected_lead` is the nominal lead time recorded as the order's expected date. Demand is truncated to whole units.
+
+    Expiry (optional, synthetic assumption): `start_lots` is a list of (quantity, expiry_day) summing to `on_hand0`, and `lot_life(placed_day)` is the
+    remaining shelf life in days of the lot delivered by the order placed that day. Each day: arrivals form new lots, lots with expiry_day <= day are
+    written off (`Trace.expired`), then demand is served first-expiring-first-out. Without them nothing expires."""
     if review_days < 1:
         raise ValueError("review_days must be >= 1")
     horizon = len(demand)
     orders = [_Order(o.placed_day, o.qty_ordered, o.expected_day, o.arrive_day, o.qty_received) for o in open_orders]
-    stock = int(on_hand0)
+    never = 10 ** 9
+    lots: list[list[int]] = [[int(q), int(e)] for q, e in start_lots] if start_lots is not None else [[int(on_hand0), never]]
+    if start_lots is not None and sum(q for q, _ in start_lots) != on_hand0:
+        raise ValueError("start_lots must sum to on_hand0")
+    if any(e <= 0 for _, e in lots):
+        raise ValueError("start lots must expire after day 0")
     tr = Trace()
 
     def decide_and_place(day: int) -> None:
         views = tuple(OrderView(o.placed_day, o.qty_ordered, o.expected_day, o.arrive_day if o.received else None, o.qty_received if o.received else None)
                       for o in orders)
-        qty = max(int(decide(Observation(day, stock, tuple(tr.on_hand), views))), 0)
+        qty = max(int(decide(Observation(day, sum(q for q, _ in lots), tuple(tr.on_hand), views))), 0)
         if qty > 0:
             lead, fill = realize(day)
             if lead < 1 or not 0.0 <= fill <= 1.0:
@@ -95,11 +106,21 @@ def simulate_closed_loop(on_hand0: int, open_orders: Sequence[OpenOrder], demand
         arrived = 0
         for o in orders:
             if not o.received and o.arrive_day <= day:
-                o.received = True; stock += o.qty_received; arrived += o.qty_received
+                o.received = True; arrived += o.qty_received
+                if o.qty_received > 0:
+                    lots.append([o.qty_received, never if lot_life is None else o.arrive_day + max(1, int(lot_life(o.placed_day)))])
+        expired = sum(q for q, e in lots if e <= day)
+        lots[:] = [[q, e] for q, e in lots if e > day]
+        lots.sort(key=lambda lot: lot[1])
         d = int(demand[day - 1])
-        sold = min(stock, d)
-        stock -= sold
-        tr.demand.append(d); tr.sold.append(sold); tr.unmet.append(d - sold); tr.on_hand.append(stock); tr.received.append(arrived)
+        sold = 0
+        for lot in lots:
+            take = min(lot[0], d - sold); lot[0] -= take; sold += take
+            if sold >= d:
+                break
+        lots[:] = [lot for lot in lots if lot[0] > 0]
+        tr.demand.append(d); tr.sold.append(sold); tr.unmet.append(d - sold); tr.on_hand.append(sum(q for q, _ in lots)); tr.received.append(arrived)
+        tr.expired.append(expired)
         if day < horizon and day % review_days == 0:
             decide_and_place(day)
         else:
@@ -119,4 +140,4 @@ def summarize(tr: Trace) -> dict[str, float]:
             "stockout_days": float(sum(1 for u in tr.unmet if u > 0)), "longest_stockout_days": float(longest),
             "mean_on_hand": sum(tr.on_hand) / n if n else 0.0, "ending_on_hand": float(tr.on_hand[-1]) if n else 0.0,
             "units_ordered": float(sum(tr.ordered)), "n_orders": float(sum(1 for q in tr.ordered if q > 0)),
-            "units_received": float(sum(tr.received))}
+            "units_received": float(sum(tr.received)), "expired_units": float(sum(tr.expired))}

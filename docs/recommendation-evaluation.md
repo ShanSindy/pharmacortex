@@ -62,3 +62,26 @@ No policy change is made in this PR.
 - The world's own (s, S) reordering is replaced by the evaluated policy, so the levels are not a service level of any real pharmacy. No expiry or waste yet (stacked follow-up); lost sales rather than backorders; one order per decision.
 - Lead-time noise is the generator's own normal model with its disruption windows; the policies estimate lead time from history that includes those windows.
 
+## Expiry, waste and inventory efficiency - development scenarios (stacked on the closed-loop replay)
+Fill rate alone hides what a policy costs. `experiments/reco_longitudinal.py --expiry` (about 4 minutes; `docs/results/reco_longitudinal_expiry.json`) replays the **same 540 cases** with lots:
+the dataset's real lot snapshot at the start day gives the starting lots and their expiry; each delivered order forms a new lot whose remaining life is 35-90% of the catalog shelf life
+(the generator's own assumption, drawn per order independently of the policy); each day arrivals are added, expired lots are written off, and demand is served first-expiring-first-out.
+Starts are on lot-snapshot days (day index mod 7 = 6) because that is the only time the dataset records lots; a pair with zero stock and no lots is a valid start. Expiry periods and
+costs are **synthetic**: no real medication, storage or expiry requirement is modelled, nothing here is a saving in money, and `unit_cost` (synthetic catalog value) is used only to put
+units on one scale, never by a policy and never with a holding-cost rate.
+
+| Policy | Fill rate | Expired units per case | Expired, % of units available | Average stock value per case | Ending cover (days) | Turnover (sold / average stock) | Share of stock value in top 10% of cases |
+|---|---|---|---|---|---|---|---|
+| no_order | 0.217 | 7.42 | 3.87 | 343.7 | 0.4 | 15.8 | 0.534 |
+| naive_cover | 0.926 | 7.42 | 0.90 | 749.0 | 3.9 | 14.5 | 0.383 |
+| recommended | 0.897 | 7.47 | 0.91 | 949.0 | 6.1 | 10.5 | 0.379 |
+
+Reading it: over this 84-day horizon expiry does not separate the policies. Waste is about 7.4 units per case for every policy, including ordering nothing, so it comes almost entirely from stock
+that was already on the shelf at the start; the units a policy orders rarely expire inside the horizon (shelf lives are 60-365 days). Fill rates barely move compared with the no-expiry replay
+(0.928 / 0.899 for naive / recommended without expiry). What does separate them is excess stock: the recommendation holds about 27% more stock value than naive cover, ends with 6.1 instead of
+3.9 days of cover and turns its stock over less (10.5 vs 14.5), while filling less demand. "Top 10% share" is the share of average stock value held by the largest tenth of cases (a concentration
+measure of this experiment's own definition); both ordering policies spread stock similarly. A longer horizon (so ordered lots can age) is the obvious next question and has not been run.
+
+Limitations: development scenarios, three seeds, no confidence intervals; waste differences of 0.05 units per case are noise at this sample size and are not interpreted. Order quantities, review cadence and service
+are one design (7-day review, lost sales). The excess-stock figures say nothing about real holding costs, which this repository has no data for.
+
