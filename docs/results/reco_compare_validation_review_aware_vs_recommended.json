@@ -1,0 +1,354 @@
+{
+ "results_file": "docs/results/reco_longitudinal_validation_review_aware.json",
+ "role": "validation",
+ "comparisons": [
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "fill_rate",
+   "cluster": "pair",
+   "n_cases": 540,
+   "n_clusters": 270,
+   "estimate_a_minus_b": 0.08026866232738686,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    0.07429735173386744,
+    0.08648436670634634
+   ],
+   "verdict": "a_better"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "fill_rate",
+   "cluster": "medication",
+   "n_cases": 540,
+   "n_clusters": 90,
+   "estimate_a_minus_b": 0.08026866232738686,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    0.07163097683376188,
+    0.08893577480673984
+   ],
+   "verdict": "a_better"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "fill_rate",
+   "cluster": "supplier",
+   "n_cases": 540,
+   "n_clusters": 12,
+   "estimate_a_minus_b": 0.08026866232738686,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "fill_rate",
+   "cluster": "seed",
+   "n_cases": 540,
+   "n_clusters": 3,
+   "estimate_a_minus_b": 0.08026866232738686,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "cases_with_stockout",
+   "cluster": "pair",
+   "n_cases": 540,
+   "n_clusters": 270,
+   "estimate_a_minus_b": -0.5537037037037037,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    -0.5981481481481481,
+    -0.5092592592592593
+   ],
+   "verdict": "a_better"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "cases_with_stockout",
+   "cluster": "medication",
+   "n_cases": 540,
+   "n_clusters": 90,
+   "estimate_a_minus_b": -0.5537037037037037,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    -0.6148148148148148,
+    -0.4888888888888889
+   ],
+   "verdict": "a_better"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "cases_with_stockout",
+   "cluster": "supplier",
+   "n_cases": 540,
+   "n_clusters": 12,
+   "estimate_a_minus_b": -0.5537037037037037,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "cases_with_stockout",
+   "cluster": "seed",
+   "n_cases": 540,
+   "n_clusters": 3,
+   "estimate_a_minus_b": -0.5537037037037037,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "stockout_days",
+   "cluster": "pair",
+   "n_cases": 540,
+   "n_clusters": 270,
+   "estimate_a_minus_b": -6.675925925925926,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    -7.122222222222222,
+    -6.227731481481482
+   ],
+   "verdict": "a_better"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "stockout_days",
+   "cluster": "medication",
+   "n_cases": 540,
+   "n_clusters": 90,
+   "estimate_a_minus_b": -6.675925925925926,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    -7.366712962962962,
+    -6.014722222222222
+   ],
+   "verdict": "a_better"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "stockout_days",
+   "cluster": "supplier",
+   "n_cases": 540,
+   "n_clusters": 12,
+   "estimate_a_minus_b": -6.675925925925926,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "stockout_days",
+   "cluster": "seed",
+   "n_cases": 540,
+   "n_clusters": 3,
+   "estimate_a_minus_b": -6.675925925925926,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "mean_on_hand",
+   "cluster": "pair",
+   "n_cases": 540,
+   "n_clusters": 270,
+   "estimate_a_minus_b": 19.60439814814815,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    18.13088763888889,
+    21.23399476851851
+   ],
+   "verdict": "a_higher"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "mean_on_hand",
+   "cluster": "medication",
+   "n_cases": 540,
+   "n_clusters": 90,
+   "estimate_a_minus_b": 19.60439814814816,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    17.491396250000015,
+    21.711610231481462
+   ],
+   "verdict": "a_higher"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "mean_on_hand",
+   "cluster": "supplier",
+   "n_cases": 540,
+   "n_clusters": 12,
+   "estimate_a_minus_b": 19.604398148148135,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "mean_on_hand",
+   "cluster": "seed",
+   "n_cases": 540,
+   "n_clusters": 3,
+   "estimate_a_minus_b": 19.604398148148174,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "n_orders",
+   "cluster": "pair",
+   "n_cases": 540,
+   "n_clusters": 270,
+   "estimate_a_minus_b": 4.614814814814815,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    4.470370370370371,
+    4.753703703703704
+   ],
+   "verdict": "a_higher"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "n_orders",
+   "cluster": "medication",
+   "n_cases": 540,
+   "n_clusters": 90,
+   "estimate_a_minus_b": 4.614814814814815,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    4.3906481481481485,
+    4.831527777777778
+   ],
+   "verdict": "a_higher"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "n_orders",
+   "cluster": "supplier",
+   "n_cases": 540,
+   "n_clusters": 12,
+   "estimate_a_minus_b": 4.614814814814815,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "n_orders",
+   "cluster": "seed",
+   "n_cases": 540,
+   "n_clusters": 3,
+   "estimate_a_minus_b": 4.614814814814815,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "units_ordered",
+   "cluster": "pair",
+   "n_cases": 540,
+   "n_clusters": 270,
+   "estimate_a_minus_b": 91.41666666666667,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    82.46819444444445,
+    100.86162037037037
+   ],
+   "verdict": "a_higher"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "units_ordered",
+   "cluster": "medication",
+   "n_cases": 540,
+   "n_clusters": 90,
+   "estimate_a_minus_b": 91.41666666666667,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": [
+    79.66949074074074,
+    104.19861111111112
+   ],
+   "verdict": "a_higher"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "units_ordered",
+   "cluster": "supplier",
+   "n_cases": 540,
+   "n_clusters": 12,
+   "estimate_a_minus_b": 91.41666666666667,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  },
+  {
+   "a": "review_aware",
+   "b": "recommended",
+   "metric": "units_ordered",
+   "cluster": "seed",
+   "n_cases": 540,
+   "n_clusters": 3,
+   "estimate_a_minus_b": 91.41666666666667,
+   "level": 0.95,
+   "n_boot": 4000,
+   "ci": null,
+   "verdict": "insufficient_evidence"
+  }
+ ]
+}

@@ -126,3 +126,40 @@ are one design (7-day review, lost sales). The excess-stock figures say nothing 
 ### Correction to the expiry section above
 That section calls a waste difference of about 0.05 units per case "noise". The paired cluster bootstrap now available says otherwise: recommended minus naive cover, expired units per case, +0.052 [+0.009, +0.111] (270 pair clusters, development scenarios). The interval excludes zero, so the difference is small but not noise: the current recommendation expires slightly more, consistent with its higher stock. It is tiny against about 7.4 units per case that expire for every policy, including no ordering. The earlier text is left as written; this corrects its reading.
 
+## Candidate: review-aware reorder trigger (opt-in; not adopted)
+**Diagnosis.** `recommend()` sizes an order to cover the supplier's p90 lead time **plus** the 7-day review period plus safety stock, but its default trigger ("lead_only") orders only when the inventory position no
+longer covers the lead time (or the 7-day stockout probability is >= 15%). With a weekly review the position can therefore sit below the order-up-to level for a whole cycle and then order late. That is the likely mechanism
+behind the closed-loop result above (3 points less fill than naive cover with half the orders); the candidate tests it directly.
+
+**Candidate.** `recommend(..., trigger="review_aware")` uses the reorder point `forecast x (lead p90 + review days)` instead of `forecast x lead p90`. Everything else is identical: the probability trigger, the order-up-to quantity, the shelf-life cap, the
+advisory and human-review flags. Its inputs record `trigger` and `reorder_point` and its reason names the reorder point. The default (`lead_only`) output is byte-identical to before (tested), because the frozen assistant hold-outs (`evals/holdout*/cases.json`,
+about 40 "advice" cases) hold `advised_qty` values computed with it; changing the default would silently make those expected values stale, and frozen files are not rewritten. **Nothing in the API or the assistant uses the candidate.**
+
+**How it was chosen.** Two variants were tried on the development seeds only (the other, ordering whenever the position is below the order-up-to level with no probability trigger, gave the same fill, 0.982, with 0.6 more orders per case and is not
+included). The smaller change was kept. It was then run **once** on the validation seeds (9301-9303); the hold-out was not used.
+
+| Validation (seeds 9301-9303, 540 cases) | Fill rate | Cases with a stockout day | Stockout days per 100 | Mean units on hand | Orders per case | Units ordered per case |
+|---|---|---|---|---|---|---|
+| no_order | 0.226 | 0.943 | 73.2 | 36.4 | 0.0 | 0.0 |
+| naive_cover | 0.932 | 0.889 | 8.0 | 71.7 | 9.73 | 653.7 |
+| recommended (current, `lead_only`) | 0.902 | 0.919 | 9.7 | 88.5 | 5.13 | 648.5 |
+| **review_aware** | **0.982** | **0.365** | **1.7** | 108.1 | 9.75 | 739.9 |
+
+Paired differences (candidate minus other, 270 pair clusters, 95% cluster-bootstrap interval; the medication clusters agree):
+| | vs current recommendation | vs naive cover |
+|---|---|---|
+| Fill rate | +0.080 [+0.074, +0.087] | +0.050 [+0.046, +0.055] |
+| Share of cases with a stockout day | -0.554 [-0.598, -0.509] | -0.524 [-0.570, -0.478] |
+| Stockout days per case | -6.68 [-7.12, -6.23] | -5.24 [-5.63, -4.84] |
+| Mean units on hand | +19.6 [+18.1, +21.2] (higher) | +36.4 [+33.6, +39.4] (higher) |
+| Orders per case | +4.61 [+4.47, +4.75] (higher) | +0.02 [-0.06, +0.10] (inconclusive) |
+| Units ordered per case | +91.4 [+82.5, +100.9] (higher) | +86.2 [+78.7, +94.8] (higher) |
+
+**Trade-off, stated plainly.** The candidate buys its service with stock: about 20 more units on hand than the current policy and 36 more than naive cover (about +22% and +51%), and about 14% more units ordered over 84 days. Whether that is
+the right trade is a decision for the owner of the policy; this repository has no holding or stockout cost to weigh it. It restores what the policy's own design implies (a ~95% cycle service level target) instead of adding a new objective.
+
+**Not evaluated, so not claimed:** expiry and waste for the candidate (the expiry replay is in the stacked expiry PR; with 60-365 day shelf lives and an 84-day horizon waste did not separate the existing policies, but extra stock is exactly what could change that,
+so run `experiments/reco_longitudinal.py --expiry --candidate review_aware` after both are merged); demand shapes outside the generator (intermittent, slow movers beyond the catalog's specialty class); a different review period; real lead-time data; and the sealed hold-out.
+**Adoption is not done and not requested by this change.** If adopted, the default switch needs: an explicit owner decision on the stock-versus-service trade-off, the expiry check above, a final hold-out run of the frozen candidate, and new assistant hold-out versions
+for advice questions (the existing ones stay as they are).
+
