@@ -21,7 +21,7 @@ def test_login_failures_are_generic_and_lock_the_account(client):
         s.add(m.User(username="locky", password_hash=security.hash_password("locky-test-password-1"), role="viewer")); s.commit()
     for _ in range(5):
         client.post("/auth/login", json={"username": "locky", "password": "bad-password-123"})
-    assert client.post("/auth/login", json={"username": "locky", "password": "locky-test-password-1"}).status_code == 429
+    assert client.post("/auth/login", json={"username": "locky", "password": "locky-test-password-1"}).status_code == 401   # a locked account answers like a wrong password
 
 
 def test_tampered_expired_and_wrong_issuer_tokens_are_rejected(client):

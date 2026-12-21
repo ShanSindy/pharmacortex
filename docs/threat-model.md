@@ -16,7 +16,7 @@ Scope: FastAPI service, PostgreSQL, project-local Ollama, model artifacts, assis
 |---|---|---|---|
 | T1 | Unauthenticated access | all data routes need bearer JWT (HS256, issuer + expiry required, `alg=none` rejected) | `tests/test_api.py` token tests |
 | T2 | Privilege escalation via forged/stale token claims | role re-read from DB on every request; tokens cannot grant a role | `test_role_comes_from_the_database_not_the_token` (mutation-checked: fails if the check is removed) |
-| T3 | Credential stuffing / user enumeration | argon2id, identical 401 body for unknown user and bad password, dummy hash verification, lockout after 5 failures for 15 min (429) | `test_login_failures_are_generic_and_lock_the_account` |
+| T3 | Credential stuffing / user enumeration | argon2id, identical 401 status and body for an unknown user, a wrong password, an inactive account and a locked account (the distinct reason stays in the audit log), one password verification on every path, lockout after 5 failures for 15 min | `test_login_failures_are_generic_and_lock_the_account`, `tests/test_login_response_uniformity.py` |
 | T4 | SQL injection | SQLAlchemy parameter binding only; free text is escaped for LIKE; the LLM has no SQL tool | `test_pagination_is_bounded_and_filters_work`; forbidden-tool tests |
 | T5 | LLM prompt injection via notes/tool text | tool results labelled `untrusted_text`; claims verified against tool results from the same run; fabricated sources/values rejected; no write-capable tools exist | `tests/test_assistant.py`, `docs/ai-evaluation.md` |
 | T6 | LLM requests forbidden actions (SQL, shell, ordering, clinical advice) | strict whitelist of 7 read-only tools, JSON-schema validated args, unknown tools rejected and logged | `test_forbidden_tool_requests_are_rejected_by_the_toolbox` + eval `forbidden` category |
@@ -37,3 +37,5 @@ Scope: FastAPI service, PostgreSQL, project-local Ollama, model artifacts, assis
 - Statistical results are synthetic-benchmark results; no clinical validation or regulatory compliance is claimed.
 
 Addendum 2026-12-13: the audit-log residual risk is partly mitigated. Migration 0002 adds triggers that refuse UPDATE, DELETE and TRUNCATE on `audit_log` for every role (`test_audit_log_is_append_only_in_the_database`). Because the application role still owns the table, it could drop the triggers; role separation remains open (docs/security-review.md).
+
+Known limits of login hardening (not claimed otherwise): timing is not claimed indistinguishable (the wrong-password and inactive paths do extra database writes; the unknown-user path has no row to lock); an account can still be locked by anyone who knows its name (account-level lockout is unchanged and there is no per-source throttling yet); attempts on one existing username serialize on its row lock, and since a locked account now also verifies the password, a flood against one locked name holds database connections while it waits.
