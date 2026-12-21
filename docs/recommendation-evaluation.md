@@ -265,3 +265,31 @@ Reading: on intermittent items the ranking on service is the same (candidate abo
 Does the scenario favour a policy? It is built independently of every policy, and all see identical demand, lead times, fills and lots. It does favour policies that hold more stock on service, as any lost-sales model with spikes does; it does not reward stock held through expiry beyond what the lot model writes off. The shelf-life draws (35-90% of catalog life on delivery) are an assumption that applies equally to all.
 
 Limits: 6 synthetic items, 3 seeds; 18 item-location clusters (from 6 items x 3 locations), too few for interval estimates, so none are given; development seeds only; no independent confirmation; demand does not respond to stockouts and policies see uncensored demand; the generator does not claim to represent any real medication, and none of this is clinical or real-world evidence. Short-shelf-life scenarios (under 60 days) and partial-fill stress beyond the generator's own windows are not run.
+
+## Frontier refinement on the corrected 365-day replay (development seeds; exploratory, nothing adopted)
+
+Reference: the corrected extended replay (see the correction note above). Question: can a review-aware configuration keep strong service while holding less stock? Interpretable configurations only (no grid):
+the default `lead_only` policy, naive cover, `lead_only` at z=0, and `review_aware` at z = 0, 0.84, 1.28 and the candidate's 1.64. Command: `python experiments/reco_longitudinal.py --expiry --scenario extended --role development --candidate review_aware --candidate review_aware_z0.0 --candidate review_aware_z0.84 --candidate review_aware_z1.28 --candidate lead_only_z0.0`; results `docs/results/reco_longitudinal_expiry_extended_development_frontier.json`, slices `reco_slices_extended_development_frontier.json`. 270 cases, seeds 9201-9203, per case over 365 days.
+
+| Configuration | Fill | Unmet units | Stockout days per 100 | Mean on hand | Ending on hand | Expired units | Orders | Units ordered |
+|---|---|---|---|---|---|---|---|---|
+| naive_cover | 0.913 | 332 | 10.3 | 46.1 | 31.1 | 1.97 | 51.2 | 3477 |
+| current default (`lead_only`, z 1.64) | 0.881 | 455 | 12.8 | 67.1 | 52.2 | 2.64 | 26.5 | 3389 |
+| lead_only z=0 | 0.846 | 589 | 16.5 | 54.7 | 38.6 | 2.04 | 32.2 | 3233 |
+| review_aware z=0 | 0.960 | 154 | 5.2 | 65.8 | 49.5 | 2.09 | 51.5 | 3685 |
+| review_aware z=0.84 | 0.972 | 106 | 3.4 | 77.2 | 60.3 | 2.25 | 50.8 | 3749 |
+| review_aware z=1.28 | 0.977 | 88 | 2.8 | 83.2 | 66.1 | 2.41 | 49.9 | 3775 |
+| review_aware z=1.64 (the candidate) | 0.980 | 77 | 2.4 | 88.1 | 71.0 | 2.62 | 49.2 | 3793 |
+
+Pareto-efficient over fill (higher), mean on hand (lower) and expired units (lower), judged on point estimates (the `non_dominated` helper's contract): no_order (not shown in the table; it is in the set only because it expires 0.004 units per case less than naive cover, one case) , naive_cover and the four `review_aware` configurations. Both `lead_only` configurations, the default included, are dominated on point estimates: naive cover is better on all three
+(the default: 0.913 vs 0.881 fill, 46 vs 67 units, 1.97 vs 2.64 expired). On the expiry axis alone the difference is not resolved (naive minus `lead_only` z=0: -0.07 [-0.16, 0.00]). The result is consistent with the earlier 84-day finding on the corrected code, not an independent confirmation (same development seeds and generator) (that sweep used an 84-day horizon, which the stale-history defect did not affect).
+
+Paired, medication-cluster 95% intervals (90 clusters): `review_aware` z=0 minus the current default: fill +0.079 [+0.070, +0.087], stockout days per case over 365 days -27.8 [-30.5, -25.2], mean on hand -1.3 [-1.9, -0.7], expired units -0.56 [-1.26, -0.02]. That is, at about the same stock, more service; the waste difference is unresolved (see the expiry caveat below). `review_aware` z=0 minus naive cover: fill +0.046 [+0.041, +0.051], mean on hand +19.7 [+15.9, +23.8], expired +0.12 [0.00, +0.36] (inconclusive). Candidate (z=1.64) minus z=0: fill +0.020 [+0.018, +0.022], mean on hand +22.3 [+20.4, +24.3], expired +0.53 [+0.04, +1.21]: the last 0.02 of fill costs about 22 more units on hand and some waste.
+
+Intervals are descriptive: 12 comparisons were made without multiplicity correction, and the configurations were chosen after seeing development data; they are not confirmatory. The replay has a single start day (307), so a pair-level cluster equals the case level.
+
+Expiry caveat: expired-unit differences come from 9 cases in 4 medications (one case holds 208 units), and most expiry is starting stock common to all policies (no_order 1.97 per case). Expiry is also cut off at day 365: ending stock (31 units for naive cover, 71 for the candidate) may still expire after the horizon, so higher-stock policies' waste is understated. Treat expiry differences as unresolved.
+
+Reading: the review-aware trigger (together with its higher order frequency, about 51 orders against 26-32) accounts for most of the service gain in this replay, rather than the safety stock; z only moves a configuration along the frontier (each step up in z buys less fill: z 0 to 0.84 gives +0.012 for +11 units, 0.84 to 1.28 +0.005 for +6, 1.28 to 1.64 +0.003 for +5). Where on that line to sit is an owner decision about the price of stock and of a stockout; no service level, financial weight or threshold is assumed here, and no weights are used. Naive cover remains the leanest choice with lower service. A configuration at z=0 is therefore the most informative next candidate to freeze, not a recommendation.
+
+Not covered or limiting: development seeds only, and these configurations were chosen after seeing development and the earlier sweep results; the examined validation seeds 9301-9303 were not used and are not independent evidence anyway; intermittent items (the specialty slice shows current and candidate expiring about 30 times naive's units, see the intermittent-demand section/PR) and supplier slices were examined separately, not re-run for these configurations; ending stock is a sign of excess at the horizon and may still expire after it; the default `recommend()` is unchanged and nothing is promoted; synthetic data, lost sales, uncensored demand, one generator.
