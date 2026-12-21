@@ -1,10 +1,11 @@
 """Password verification runs outside the account row lock and outside any database connection, and its result is revalidated under the lock.
 Real PostgreSQL, synthetic users. Interleavings are forced with events inside the verifier (no sleeps decide an outcome): a test holds one login
 inside the verification step, changes the account through another session, then lets the verification finish."""
+import datetime as dt
 import threading
-import time
 import uuid
 
+import pytest
 from argon2 import PasswordHasher
 from sqlalchemy import func, select
 
@@ -153,7 +154,7 @@ def test_weak_hash_is_upgraded_on_success_and_never_downgraded(client):
     assert _row(name).password_hash == h                              # a current-strength hash is left alone
 
 
-def test_a_rehash_never_overwrites_a_concurrently_changed_password(client, monkeypatch):
+def test_a_stale_rehash_never_overwrites_a_concurrently_changed_password(client, monkeypatch):
     weak = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
     name = _user()
     _update(name, password_hash=weak.hash(GOOD))
@@ -220,16 +221,52 @@ def test_many_waiting_logins_do_not_exhaust_database_connections(client, monkeyp
     assert sorted(o.status_code for o in out) == [200] * 14
 
 
-def test_the_row_lock_is_held_for_a_short_decision_not_the_verification(client, monkeypatch):
-    """Measured, not asserted against a clock: while a login is inside a 1.0 s verification the row can be locked and released by someone else immediately."""
-    monkeypatch.setattr(security, "verify_password", lambda pw, h, real=security.verify_password: (time.sleep(1.0), real(pw, h))[1])
-    name, out = _user(), [None]
-    t = _login_async(client, name, GOOD, out)
-    time.sleep(0.2)
-    t0 = time.monotonic()
+def test_stronger_hashes_are_never_downgraded(client):
+    strong = PasswordHasher(time_cost=security._ph.time_cost + 1, memory_cost=security._ph.memory_cost, parallelism=security._ph.parallelism)
+    name = _user()
+    _update(name, password_hash=strong.hash(GOOD))
+    before = _row(name).password_hash
+    assert client.post("/auth/login", json={"username": name, "password": GOOD}).status_code == 200
+    assert _row(name).password_hash == before
+    assert not security.needs_upgrade(before) and security.needs_upgrade(PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash(GOOD))
+
+
+@pytest.mark.parametrize("state", ["locked", "inactive"])
+def test_a_correct_password_costs_one_hash_even_when_the_account_is_refused(client, monkeypatch, state):
+    """A rehash on a correct password would double the work only for correct guesses and leak them through timing: it must never happen on a refused login."""
+    weak = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    name = _user()
+    kw = {"locked_until": dt.datetime.now(dt.UTC) + dt.timedelta(minutes=10)} if state == "locked" else {"is_active": False}
+    _update(name, password_hash=weak.hash(GOOD), **kw)
+    calls = []
+    real_upgraded = security.upgraded_hash
+    monkeypatch.setattr(security, "upgraded_hash", lambda pw: (calls.append(1), real_upgraded(pw))[1])
+    r = client.post("/auth/login", json={"username": name, "password": GOOD})
+    assert r.status_code == 401 and not calls and _row(name).password_hash.startswith("$argon2id$v=19$m=8,")
+
+
+def test_a_guess_that_goes_stale_twice_is_refused_and_counted_for_the_source(client, monkeypatch):
+    name = _user()
+    real = security.verify_password
+    n = {"i": 0}
+
+    def changing(pw, hashed):
+        n["i"] += 1
+        _update(name, password_hash=security.hash_password(f"changed-password-{n['i']}-xx"))      # the credentials change during every verification
+        return real(pw, hashed)
+    monkeypatch.setattr(security, "verify_password", changing)
+    r = client.post("/auth/login", json={"username": name, "password": GOOD})
+    assert r.status_code == 401 and "access_token" not in r.text and n["i"] == 2
     with db.session() as s:
-        s.execute(select(m.User).where(m.User.username == name).with_for_update(nowait=True)).all()
-        s.rollback()
-    assert time.monotonic() - t0 < 0.5
-    t.join(30)
-    assert out[0].status_code == 200
+        assert s.scalar(select(func.count()).select_from(m.AuditLog).where(m.AuditLog.username == name, m.AuditLog.detail["reason"].as_string() == "credentials_changed")) == 1
+
+
+def test_one_source_cannot_hold_every_slot_and_a_refusal_changes_no_counter(client, monkeypatch):
+    monkeypatch.setattr(security, "SOURCE_INFLIGHT_MAX", 1)
+    name, hold, out = _user(), Hold(monkeypatch), [None]
+    t = _login_async(client, name, GOOD, out)
+    hold.wait_entered()
+    r = client.post("/auth/login", json={"username": name, "password": BAD})      # same source (the test client), already at its cap
+    assert r.status_code == 503 and _row(name).failed_logins == 0               # refused at once, not counted against the account
+    hold.release.set(); t.join(60)
+    assert out[0].status_code == 200 and not security._inflight                 # the counter is released

@@ -8,16 +8,16 @@ limits how many failures one source can make, but not how long a flood of attemp
 ## Design: read, verify, lock, revalidate
 1. Source pre-check (unchanged): a blocked source gets 429 before anything else.
 2. Read the stored hash (no lock) and **end the transaction**, returning the connection to the pool.
-3. Verify with Argon2 inside a bounded slot (`PHARMACORTEX_AUTH_VERIFY_CONCURRENCY`, default `min(4, CPUs)`, 1-64; wait 10 s). No connection and no row lock is held. An unknown account verifies against a dummy hash, so every path does exactly one verification. Overload answers `503` with `Retry-After`, identical for known and unknown accounts. If the stored hash was weaker than the current parameters and the password was right, the new hash is computed here, also outside the lock.
+3. Verify with Argon2 inside a bounded slot (`PHARMACORTEX_AUTH_VERIFY_CONCURRENCY`, default `min(4, CPUs)`, 1-64; wait 2 s) and a per-source in-flight cap (`PHARMACORTEX_AUTH_SOURCE_INFLIGHT`, default 2): a request over its source's cap is refused at once, so one address cannot hold every slot or park the framework's worker threads. No connection and no row lock is held. An unknown account verifies against a dummy hash, so every path does exactly one verification. Overload answers `503` with `Retry-After`, identical for known and unknown accounts. The verifier reports only whether the password was right and whether the stored hash is weaker than the current parameters; it never computes a new hash, so a correct guess on a locked or inactive account costs exactly what a wrong one does.
 4. Take the row lock (short critical section) and **re-read the account**. Decisions use the locked row, not the snapshot:
    - hash differs from the snapshot (password changed, account created or removed): the result is discarded and the attempt is verified once more against the new state; a second mismatch answers 401 (`credentials_changed` audited, counted for the source);
    - account removed: answered and audited like an unknown account;
    - locked: 401, audited `locked` (a stale success cannot override a lockout that landed while verifying);
    - inactive or wrong password: failure counted on the locked row (`LOCKOUT_AFTER`/`LOCKOUT_MINUTES` unchanged);
-   - success: counter reset, hash upgrade applied (compare-and-set: the hash equals the snapshot because it was checked under this lock), audit row staged, **commit**, and only then is the token signed and returned.
+   - success: counter reset, audit row staged, **commit**; then, best effort, a weaker stored hash is replaced by a current-parameter hash with `UPDATE ... WHERE id = :id AND password_hash = :old` (compare-and-set), and only then the token is signed and returned.
 5. Failure paths release the request's session before the independent audit and source-throttle writes (unchanged from #51).
 
-Argon2 parameters are untouched (`PasswordHasher()` defaults); the only new behaviour is that a hash with *different* parameters is upgraded to the current ones after a successful login.
+Argon2 parameters are untouched (`PasswordHasher()` defaults); a stored hash is upgraded only when it is weaker than the current parameters on some dimension and stronger on none (argon2-cffi's own `check_needs_rehash` also fires for stronger hashes and is deliberately not used); stronger or mixed hashes are left alone.
 
 ## Measured (this machine, real PostgreSQL and Argon2, 8 concurrent correct logins on one account)
 | | single login | 8 concurrent, wall time |
@@ -29,7 +29,11 @@ The row lock is now held only for the decision and commit (milliseconds). `tests
 ## Tests (deterministic, events inside the verifier decide interleaving)
 No lock/connection held while verifying; password change discards a stale success; stale failure re-verified against the new hash; deactivation; deletion (answer equals unknown user); lockout landing mid-verification; success racing failures; weak-hash upgrade and no downgrade; rehash never overwrites a concurrent password change; token signed only after commit; failing audit/commit leaves state unchanged and issues no token; bounded concurrency and uniform 503; 14 waiting logins do not exhaust the pool. Three of these fail on the previous implementation.
 
+## Opus 5.5 security review (read-only) and what changed
+High: the first version used `check_needs_rehash`, which would have replaced a *stronger* stored hash with the default one, and computed the new hash before the locked/inactive decision, doubling the time of correct guesses on refused accounts (a timing oracle around the lockout). Both fixed (see above) and covered by tests. Medium: one source could park all worker threads in the slot wait; fixed with the per-source cap and a 2 s wait. Low: an expired ORM object read after rollback on the locked path (fixed), the retry path (documented below; double-stale case tested), tests relying on a sleep (replaced). Accepted: unknown accounts verify against a current-parameter dummy hash, so an account whose stored hash has other parameters differs slightly in time (pre-existing; shrinks as hashes are upgraded); a 503 is not counted against the source.
+
 ## Security implications and limits
+- A guess that goes stale (hash changed while verifying) is verified a second time, so a concurrent credential change is visible in timing to that one request; a second staleness answers 401, audited `credentials_changed`, counted for the source but not the account.
 - Uniform 401 for unknown, locked, inactive, wrong password and credentials-changed paths; one verification on every path.
 - A new, bounded 503 path exists under overload; it does not depend on the account. Waiting requests still occupy server threads (the framework's thread pool), not database connections.
 - Lockout counting stays exact because it is done on the locked row at decision time.

@@ -12,7 +12,7 @@ import jwt
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import assistant, lifecycle
@@ -116,7 +116,7 @@ def create_app() -> FastAPI:
             snap = session.execute(select(m.User.password_hash).where(m.User.username == body.username)).first()
             session.rollback()          # end the read transaction: the pooled connection goes back before the slow work starts
             try:    # one verification whatever the account's state (unknown, locked, inactive, wrong or right password), so work and answer reveal none of them
-                password_ok, upgraded = security.verify_bounded(body.password, snap[0] if snap else security.DUMMY_HASH)
+                password_ok, upgrade = security.verify_bounded(body.password, snap[0] if snap else security.DUMMY_HASH, source)
             except security.VerifierBusy:
                 raise HTTPException(503, "authentication is busy; try again", headers={"Retry-After": "5"}) from None
             user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())     # short critical section starts here
@@ -130,24 +130,32 @@ def create_app() -> FastAPI:
                 failed()
                 raise HTTPException(401, "invalid credentials")
             if user.locked_until and user.locked_until > now:       # the lockout is judged on the row as locked, not as first read
+                uname = user.username       # read before the rollback expires the object (a later read would check out a second connection)
                 session.rollback()
-                audit.record(user.username, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
+                audit.record(uname, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
                 failed()
                 raise HTTPException(401, "invalid credentials")
             if not user.is_active or not password_ok:
                 user.failed_logins += 1         # counted on the locked row: parallel guesses cannot hide behind lost counter updates
                 if user.failed_logins >= LOCKOUT_AFTER:
                     user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+                uname = user.username
                 session.commit()
-                audit.record(user.username, "login", outcome="failed", reason="bad_password")
+                audit.record(uname, "login", outcome="failed", reason="bad_password")
                 failed()
                 raise HTTPException(401, "invalid credentials")
             user.failed_logins = 0; user.locked_until = None
-            if upgraded:
-                user.password_hash = upgraded       # compare-and-set: the hash is unchanged since the snapshot (checked under this lock)
             audit.add(session, user.username, "login")
-            username, role = user.username, user.role
+            username, role, uid, old_hash = user.username, user.role, user.id, user.password_hash
             session.commit()
+            if upgrade:     # after the decision and the commit, so a rehash is never part of what a wrong or locked attempt costs; best effort
+                try:
+                    new_hash = security.upgraded_hash(body.password)
+                    session.execute(update(m.User).where(m.User.id == uid, m.User.password_hash == old_hash).values(password_hash=new_hash))     # compare-and-set
+                    session.commit()
+                except Exception:    # noqa: BLE001  (busy slot, database error: the login already succeeded; the upgrade is retried on the next login)
+                    session.rollback()
+                    logging.getLogger("pharmacortex.auth").warning("password hash upgrade skipped", exc_info=True)
             return {"access_token": security.create_token(username, role), "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": role}    # signed only after the commit
         audit.record(body.username[:64], "login", outcome="failed", reason="credentials_changed")
         failed()
