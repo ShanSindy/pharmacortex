@@ -173,3 +173,13 @@ class Recommendation(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (CheckConstraint("status in ('pending','accepted','rejected')", name="ck_rec_status"),
                       UniqueConstraint("as_of", "location_id", "med_id", name="uq_rec_series_day"))
+
+
+class AuthThrottle(Base):
+    """Recent login failures per source (normalized address or a shared bucket); transient, holds no usernames. See api/throttle.py."""
+    __tablename__ = "auth_throttle"
+    source: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer)
+    window_start: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    blocked_until: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (CheckConstraint("failures >= 0", name="ck_auth_throttle_failures"),)

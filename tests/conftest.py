@@ -72,3 +72,17 @@ def tokens(client):
         assert r.status_code == 200, r.text
         out[name] = {"Authorization": f"Bearer {r.json()['access_token']}"}
     return out
+
+
+@pytest.fixture(autouse=True)
+def _fresh_login_throttle(request):
+    """Every test starts with an empty per-source failure table: the test client is one source, so counters from earlier tests would otherwise block it."""
+    if "client" in request.fixturenames:
+        from sqlalchemy import text
+
+        from pharmacortex.api import db
+        request.getfixturevalue("client")
+        with db.session() as s:
+            s.execute(text("delete from auth_throttle"))
+            s.commit()
+    yield
