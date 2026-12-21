@@ -77,3 +77,13 @@ def compare(rows: Sequence[dict], a: str, b: str, metric: str = "fill_rate", clu
     else:
         out["verdict"] = "inconclusive"
     return out
+
+
+def non_dominated(points: dict[str, dict[str, float]], higher_is_better: dict[str, bool]) -> list[str]:
+    """Names of the configurations that no other configuration beats: B dominates A when B is at least as good on every listed metric and strictly better
+    on at least one. Point estimates only (no uncertainty): use it to see the shape of a trade-off, not to claim that one configuration is better."""
+    def beats(b: dict[str, float], a: dict[str, float]) -> bool:
+        better_or_equal = all((b[m] >= a[m]) if hi else (b[m] <= a[m]) for m, hi in higher_is_better.items())
+        strictly = any((b[m] > a[m]) if hi else (b[m] < a[m]) for m, hi in higher_is_better.items())
+        return better_or_equal and strictly
+    return [a for a, pa in points.items() if not any(beats(pb, pa) for b, pb in points.items() if b != a)]
