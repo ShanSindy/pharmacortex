@@ -26,10 +26,14 @@ THRESHOLD_P = 0.15        # stockout probability that triggers advice (validatio
 TRIGGERS = ("lead_only", "review_aware")
 
 
-def compute(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = None, trigger: str = "lead_only") -> dict[str, Any]:
+def compute(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = None, trigger: str = "lead_only",
+            service_z: float | None = None) -> dict[str, Any]:
     """Every intermediate quantity of the recommendation, in one place. `recommend` formats it; `reco_explain.explain` describes it. Neither recalculates."""
     if trigger not in TRIGGERS:
         raise ValueError(f"unknown trigger {trigger!r}; expected one of {TRIGGERS}")
+    z = SERVICE_Z if service_z is None else float(service_z)     # evaluation sweeps only; the default is the documented ~95% cycle service level
+    if not 0.0 <= z <= 4.0:
+        raise ValueError("service_z must be between 0 and 4")
     s = snap._series[(loc, med)]
     window = s.iloc[-28:]
     clip_cap = float(window.median()) * 2.5 + 8
@@ -43,7 +47,7 @@ def compute(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = N
     on_hand = snap.on_hand(loc, med)
     pipeline = sum(p["qty_ordered"] for p in snap.pipeline(loc, med))
     position = on_hand + pipeline
-    target = f * horizon + SERVICE_Z * math.sqrt(var * horizon)
+    target = f * horizon + z * math.sqrt(var * horizon)
     shelf_life = int(snap._catalog.loc[med, "shelf_life_days"])
     shelf_cap = f * float(snap._catalog.loc[med, "shelf_life_days"]) * 0.5
     risk = stockout_probability(snap, loc, med)
@@ -56,14 +60,15 @@ def compute(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = N
             "history_days": int(len(window)), "history_first": window.index[0] if len(window) else None, "history_last": window.index[-1] if len(window) else None,
             "history_clipped_days": int((window > clip_cap).sum()), "clip_cap": clip_cap, "variance": var, "supplier": sup, "lead_p90": lead_p90,
             "lead_receipts": int(lead["n"]), "lead_p90_from_history": lead["p90"] is not None, "horizon_days": horizon, "on_hand": on_hand, "pipeline": pipeline,
-            "position": position, "z": SERVICE_Z, "expected_demand": f * horizon, "safety_stock": SERVICE_Z * math.sqrt(var * horizon), "target": target,
+            "position": position, "z": z, "expected_demand": f * horizon, "safety_stock": z * math.sqrt(var * horizon), "target": target,
             "shelf_life_days": shelf_life, "shelf_cap": shelf_cap, "p_stockout": risk["p_stockout"], "p_threshold": THRESHOLD_P, "raw": raw,
             "reorder_point": reorder_point, "triggered_by_risk": by_risk, "triggered_by_reorder_point": by_point, "qty": qty,
             "capped": bool(raw > shelf_cap and qty), "review_days": REVIEW_DAYS}
 
 
-def recommend(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = None, trigger: str = "lead_only") -> dict[str, Any]:
-    return format_recommendation(compute(snap, loc, med, forecast_daily, trigger))
+def recommend(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = None, trigger: str = "lead_only",
+              service_z: float | None = None) -> dict[str, Any]:
+    return format_recommendation(compute(snap, loc, med, forecast_daily, trigger, service_z))
 
 
 def format_recommendation(c: dict[str, Any]) -> dict[str, Any]:
@@ -82,7 +87,7 @@ def format_recommendation(c: dict[str, Any]) -> dict[str, Any]:
     extra = {"trigger": trigger, "reorder_point": round(reorder_point, 1)} if trigger != "lead_only" else {}
     return {"loc": loc, "med": med, "advised_qty": qty, "advisory_only": True, "requires_human_review": True,
             "inputs": {"on_hand": on_hand, "open_orders_qty": pipeline, "position": position, "forecast_daily": round(f, 2), "demand_variance": round(var, 2),
-                       "supplier_lead_p90_days": lead_p90, "review_days": REVIEW_DAYS, "service_z": SERVICE_Z, "shelf_life_days": c["shelf_life_days"],
+                       "supplier_lead_p90_days": lead_p90, "review_days": REVIEW_DAYS, "service_z": c["z"], "shelf_life_days": c["shelf_life_days"],
                        "p_stockout_7d": round(risk["p_stockout"], 3), **extra},
             "order_up_to": round(target, 1), "reasons": reasons,
             "assumptions": ["Demand over the lead time is approximately the trailing 28-day level (spikes clipped).", "Supplier lead time follows its history; the p90 is used.",

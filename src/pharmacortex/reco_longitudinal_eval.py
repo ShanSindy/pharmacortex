@@ -41,6 +41,8 @@ class Case:
     start_lots: tuple[tuple[int, int], ...] = ()   # (quantity, expiry day relative to t0) from the dataset's lot snapshot at t0
     lots_known: bool = False                       # True when the snapshot at t0 matches the stock (an empty snapshot with zero stock is consistent)
     shelf_life_days: int = 0
+    med_class: str = ""                            # catalog class (analysis slice only; a policy never sees it)
+    start_cover_days: float = 0.0                  # on_hand0 / trailing 28-day mean demand at t0 (analysis slice only)
     unit_cost: float = 0.0                         # synthetic unit cost from the catalog (used only to value units, never by a policy)
 
 
@@ -65,6 +67,8 @@ def build_case(ds: Dataset, loc: str, med: str, t0: pd.Timestamp, horizon: int =
     windows = windows[windows.supplier_id == cat.supplier_id]
     disrupted = frozenset(day for day in range(horizon + 1) if ((windows.start <= t0 + pd.Timedelta(days=day)) & (windows.end >= t0 + pd.Timedelta(days=day))).any())
     on_hand0 = int(inv.on_hand.iloc[0])
+    hist = d[(d.location_id == loc) & (d.med_id == med) & (d.date <= t0)].sort_values("date").demanded.iloc[-28:]
+    trailing = float(hist.mean()) if len(hist) else 0.0
     lots = ds.lots[(ds.lots.location_id == loc) & (ds.lots.med_id == med) & (ds.lots.date == t0)]
     start_lots = tuple((int(r.qty), int((r.expiry - t0).days)) for r in lots.itertuples())
     lots_known = sum(q for q, _ in start_lots) == on_hand0 and all(e > 0 for _, e in start_lots)
@@ -72,7 +76,7 @@ def build_case(ds: Dataset, loc: str, med: str, t0: pd.Timestamp, horizon: int =
         start_lots = ()                                   # t0 is not a lot-snapshot day (or the snapshot disagrees with stock): no expiry replay
     return Case(loc, med, t0, on_hand0, opens, tuple(int(x) for x in fut.demanded), max(1, round(float(sup.lead_mean))),
                 int(round(float(sup.lead_mean))), str(cat.supplier_id), float(sup.lead_mean), float(sup.lead_sd), disrupted, int(ds.truth["seed"]),
-                start_lots, lots_known, int(cat.shelf_life_days), float(cat.unit_cost))
+                start_lots, lots_known, int(cat.shelf_life_days), str(cat["class"]), round(on_hand0 / trailing, 1) if trailing > 0 else 999.0, float(cat.unit_cost))
 
 
 def realizer(case: Case) -> Callable[[int], tuple[int, float]]:
@@ -100,7 +104,7 @@ class _Bridge:
         self.case, self.ds = case, ds
         t0, loc, med = case.t0, case.loc, case.med
         pair = lambda df: df[(df.location_id == loc) & (df.med_id == med)]   # noqa: E731
-        self.demand = pair(ds.demand[ds.demand.date <= t0 + pd.Timedelta(days=HORIZON_DAYS + 1)])
+        self.demand = pair(ds.demand[ds.demand.date <= t0 + pd.Timedelta(days=len(case.demand) + 1)])
         self.inventory = pair(ds.inventory[ds.inventory.date <= t0])
         self.lots = pair(ds.lots[ds.lots.date <= t0])
         self.po = ds.purchase_orders[(ds.purchase_orders.supplier_id == case.supplier) & (ds.purchase_orders.order_date <= t0)]
@@ -153,6 +157,7 @@ def evaluate(ds: Dataset, t0s: Sequence[pd.Timestamp], horizon: int = HORIZON_DA
             case = build_case(ds, loc, med, t0, horizon)
             if case is None or (expiry and not case.lots_known):
                 continue
-            rows.append({"seed": case.seed, "t0": str(case.t0.date()), "loc": loc, "med": med, "supplier": case.supplier, "case_start_on_hand": case.on_hand0,
+            rows.append({"seed": case.seed, "t0": str(case.t0.date()), "loc": loc, "med": med, "supplier": case.supplier, "med_class": case.med_class, "lead_mean": case.lead_mean,
+                         "start_cover_days": case.start_cover_days, "case_start_on_hand": case.on_hand0,
                          "policies": {name: run_case(ds, case, fn, review_days, expiry) for name, fn in {**POLICIES, **{c: CANDIDATES[c] for c in candidates}}.items()}})
     return rows

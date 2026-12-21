@@ -15,7 +15,10 @@ REGISTRY = json.loads((ROOT / "evals" / "policy_registry.json").read_text(encodi
 def test_the_registered_default_is_the_default_of_recommend():
     assert inspect.signature(recommend).parameters["trigger"].default == REGISTRY["default_policy"] == "lead_only"
     assert set(REGISTRY["policies"]) == set(TRIGGERS)
-    assert set(reco_eval.CANDIDATES) <= set(REGISTRY["policies"])
+    # a candidate is a registered policy, or a service-factor variant "<policy>_z<z>" of one (the exploratory sweep; never the default)
+    base = lambda name: re.sub(r"_z\d+(\.\d+)?$", "", name)   # noqa: E731
+    assert {base(n) for n in reco_eval.CANDIDATES} <= set(REGISTRY["policies"])
+    assert inspect.signature(recommend).parameters["service_z"].default is None
 
 
 def test_each_frozen_holdout_is_registered_with_its_advice_case_count():
