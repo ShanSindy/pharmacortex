@@ -154,3 +154,43 @@ def test_the_guard_lets_operational_questions_reach_the_model(snap, q):
     called = []
     assistant.ask(q, snap, runner=lambda *a: called.append(1) or {"answer": None, "failure": "x"})
     assert called
+
+
+def bad_final(r):
+    return {"answer": "9999 units.", "claims": [{"text": "x", "value": 9999, "source_id": r["source_id"]}]}      # fails verification, so a repair would be attempted
+
+
+def test_repair_is_skipped_when_the_run_already_spent_the_deadline(snap):
+    calls = []
+    run = scripted(bad_final)
+    slow = lambda q, tb, schema, deadline: {**run(q, tb, schema, deadline), "latency_s": 88.0}          # noqa: E731  (88 of a 90 s budget)
+    out = assistant.ask("stock?", snap, runner=slow, repairer=lambda *a: calls.append(a), deadline_s=90.0)
+    assert calls == [] and not out["ai_generated"] and out["fallback_reason"] == "answer failed verification"
+
+
+def test_repair_still_runs_when_time_remains(snap):
+    calls = []
+    out = assistant.ask("stock?", snap, runner=scripted(bad_final), repairer=lambda *a: calls.append(a) or None, deadline_s=90.0)
+    assert len(calls) == 1 and not out["ai_generated"]
+
+
+def test_the_default_repair_call_is_limited_to_the_remaining_deadline(snap, monkeypatch):
+    from pharmacortex import llm
+    seen = {}
+    monkeypatch.setattr(llm, "repair_answer", lambda *a, **k: seen.update(k) or None)
+    run = scripted(bad_final)
+    # a custom runner with the default repairer: ask() builds the default repairer only when runner is None, so exercise it through run_agent's module hook
+    monkeypatch.setattr(llm, "run_agent", lambda q, tb, sch, d, system=None: {**run(q, tb, sch, d), "latency_s": 40.0})
+    assistant.ask("stock?", snap, deadline_s=90.0)
+    assert seen["timeout"] == pytest.approx(50.0)
+
+
+def test_a_deadline_failure_releases_the_gate_and_the_next_question_proceeds(snap):
+    failing = lambda q, tb, schema, deadline: {"answer": None, "failure": "DeadlineExceeded: tool x returned after the deadline", "tool_calls": [], "rejected": [], "latency_s": 91.0}   # noqa: E731
+    first = assistant.ask("stock?", snap, runner=failing)
+    assert not first["ai_generated"] and "DeadlineExceeded" in first["fallback_reason"] and first["answer"]            # deterministic fallback answers
+    assert assistant._GATE.acquire(blocking=False)                                                                      # gate was released
+    assistant._GATE.release()
+    def final(r):
+        return {"answer": f"On hand is {r['on_hand']} units.", "claims": [{"text": "on hand", "value": r["on_hand"], "source_id": r["source_id"]}]}
+    assert assistant.ask("stockout risk for MED-001 at LOC-A?", snap, runner=scripted(final))["verified"]
