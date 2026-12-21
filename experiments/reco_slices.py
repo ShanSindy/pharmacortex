@@ -44,6 +44,8 @@ def summarize(rows: list[dict], horizon: int, expiry: bool) -> dict[str, dict[st
         out[name] = {"fill_rate": 1.0 - sum(p["unmet"] for p in ps) / demand if demand else 1.0,
                      "stockout_days_per_100": 100.0 * sum(p["stockout_days"] for p in ps) / (n * horizon),
                      "mean_units_on_hand": sum(p["mean_on_hand"] for p in ps) / n,
+                     "unmet_units_per_case": sum(p["unmet"] for p in ps) / n, "ending_units_on_hand": sum(p.get("ending_on_hand", 0.0) for p in ps) / n,
+                     "orders_per_case": sum(p.get("n_orders", 0.0) for p in ps) / n, "units_ordered_per_case": sum(p.get("units_ordered", 0.0) for p in ps) / n,
                      "units_received_per_unit_ordered": (sum(p.get("units_received", 0.0) for p in ps) / sum(p.get("units_ordered", 0.0) for p in ps)) if sum(p.get("units_ordered", 0.0) for p in ps) else 1.0}
         if expiry:
             out[name]["expired_units_per_case"] = sum(p["expired_units"] for p in ps) / n
