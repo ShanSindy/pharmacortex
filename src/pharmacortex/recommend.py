@@ -26,9 +26,13 @@ THRESHOLD_P = 0.15        # stockout probability that triggers advice (validatio
 TRIGGERS = ("lead_only", "review_aware")
 
 
-def recommend(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = None, trigger: str = "lead_only") -> dict[str, Any]:
+def recommend(snap: Snapshot, loc: str, med: str, forecast_daily: float | None = None, trigger: str = "lead_only",
+              service_z: float | None = None) -> dict[str, Any]:
     if trigger not in TRIGGERS:
         raise ValueError(f"unknown trigger {trigger!r}; expected one of {TRIGGERS}")
+    z = SERVICE_Z if service_z is None else float(service_z)     # evaluation sweeps only; the default is the documented ~95% cycle service level
+    if not 0.0 <= z <= 4.0:
+        raise ValueError("service_z must be between 0 and 4")
     s = snap._series[(loc, med)]
     recent = s.iloc[-28:].clip(upper=float(s.iloc[-28:].median()) * 2.5 + 8)
     f = float(forecast_daily) if forecast_daily is not None else float(recent.mean())
@@ -40,7 +44,7 @@ def recommend(snap: Snapshot, loc: str, med: str, forecast_daily: float | None =
     on_hand = snap.on_hand(loc, med)
     pipeline = sum(p["qty_ordered"] for p in snap.pipeline(loc, med))
     position = on_hand + pipeline
-    target = f * horizon + SERVICE_Z * math.sqrt(var * horizon)
+    target = f * horizon + z * math.sqrt(var * horizon)
     shelf_cap = f * float(snap._catalog.loc[med, "shelf_life_days"]) * 0.5
     risk = stockout_probability(snap, loc, med)
     raw = max(0.0, target - position)
@@ -58,7 +62,7 @@ def recommend(snap: Snapshot, loc: str, med: str, forecast_daily: float | None =
     extra = {"trigger": trigger, "reorder_point": round(reorder_point, 1)} if trigger != "lead_only" else {}
     return {"loc": loc, "med": med, "advised_qty": qty, "advisory_only": True, "requires_human_review": True,
             "inputs": {"on_hand": on_hand, "open_orders_qty": pipeline, "position": position, "forecast_daily": round(f, 2), "demand_variance": round(var, 2),
-                       "supplier_lead_p90_days": lead_p90, "review_days": REVIEW_DAYS, "service_z": SERVICE_Z, "shelf_life_days": int(snap._catalog.loc[med, "shelf_life_days"]),
+                       "supplier_lead_p90_days": lead_p90, "review_days": REVIEW_DAYS, "service_z": z, "shelf_life_days": int(snap._catalog.loc[med, "shelf_life_days"]),
                        "p_stockout_7d": round(risk["p_stockout"], 3), **extra},
             "order_up_to": round(target, 1), "reasons": reasons,
             "assumptions": ["Demand over the lead time is approximately the trailing 28-day level (spikes clipped).", "Supplier lead time follows its history; the p90 is used.",
