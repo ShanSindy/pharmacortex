@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from .assistant_metrics import METRICS
 from .risk import Snapshot
 from .tools import ToolBox
 
@@ -139,6 +140,19 @@ def guard(question: str) -> str | None:
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
         repairer: Repairer | None = None) -> dict[str, Any]:
+    """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
+    t0 = time.perf_counter()
+    seen: dict[str, float] = {}
+    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen)
+    try:
+        METRICS.record(result, time.perf_counter() - t0, seen.get("queue_wait_s"), float(seen.get("tools_s", 0.0)))
+    except Exception:    # noqa: BLE001  observability must never change an answer
+        pass
+    return result
+
+
+def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
+         seen: dict[str, float]) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
@@ -148,7 +162,10 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
     repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time
-    if not _GATE.acquire(timeout=GATE_WAIT_S):
+    t_gate = time.perf_counter()
+    got = _GATE.acquire(timeout=GATE_WAIT_S)
+    seen["queue_wait_s"] = time.perf_counter() - t_gate
+    if not got:
         return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
     try:
         if runner is None:
@@ -158,6 +175,7 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
                 from .llm import repair_answer
                 repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM, timeout=repair_budget[0])  # noqa: E731
         out = runner(question, tb, ANSWER_SCHEMA, deadline_s)
+        seen["tools_s"] = float(out.get("tools_s", 0.0))
         ans = out.get("answer")
         if ans is None:
             reason = f"model unavailable or failed: {out.get('failure')}"

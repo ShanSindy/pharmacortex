@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import assistant, lifecycle
+from ..assistant_metrics import METRICS
 from . import audit, db, evaluation, repo, security, services, settings, throttle
 from . import models as m
 
@@ -373,6 +374,11 @@ def create_app() -> FastAPI:
         audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"], repaired=out.get("repaired", False),
                      reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200])
         return {**out, "disclaimer": "Operational decision support on synthetic data. Not clinical advice. AI text is checked against deterministic results; figures come from the cited sources."}
+
+    @app.get("/assistant/metrics")
+    def assistant_metrics(p: Annotated[Principal, Depends(admin)]) -> dict:
+        """Local, text-free counters and duration histograms of this process (see assistant_metrics.py). Admin only; nothing is transmitted."""
+        return METRICS.snapshot()
 
     # ---- audit ---------------------------------------------------------------------------------
     @app.get("/audit")
