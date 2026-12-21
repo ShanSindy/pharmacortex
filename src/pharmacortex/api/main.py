@@ -107,36 +107,51 @@ def create_app() -> FastAPI:
                     audit.record(None, "login", outcome="denied", reason="source_blocked", source=source)
             except Exception:    # noqa: BLE001
                 logging.getLogger("pharmacortex.auth").exception("could not record a login failure for source throttling")
-        # Row lock: attempts on one account are counted one at a time, so parallel guesses cannot hide behind lost counter updates.
-        user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())
-        now = dt.datetime.now(dt.UTC)
-        if user is None:
-            security.verify_password(body.password, security.DUMMY_HASH)
-            session.rollback()      # release the pooled connection and the row lock before the independent audit write
-            audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        # One password verification whatever the account's state (locked, inactive, wrong or right password), so the response and the work done
-        # do not reveal which of them applies. A locked account answers exactly like a wrong password: the same status and body as an unknown user.
-        password_ok = security.verify_password(body.password, user.password_hash)
-        if user.locked_until and user.locked_until > now:
-            session.rollback()      # release the pooled connection and the row lock before the independent audit write
-            audit.record(user.username, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        if not user.is_active or not password_ok:
-            user.failed_logins += 1
-            if user.failed_logins >= LOCKOUT_AFTER:
-                user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+        settings.jwt_secret()           # fail before any state changes if tokens cannot be signed
+        # Read, verify, lock, revalidate. The expensive Argon2 verification runs with NO database connection and NO row lock held; only the short
+        # decision step takes the account's row lock, and it re-reads the account under that lock, so a verification result never outlives a change
+        # to the credentials, the account's state or its lockout counter. If the stored hash changed while verifying, the result is discarded and
+        # the attempt is verified once more against the new hash.
+        for _ in range(2):
+            snap = session.execute(select(m.User.password_hash).where(m.User.username == body.username)).first()
+            session.rollback()          # end the read transaction: the pooled connection goes back before the slow work starts
+            try:    # one verification whatever the account's state (unknown, locked, inactive, wrong or right password), so work and answer reveal none of them
+                password_ok, upgraded = security.verify_bounded(body.password, snap[0] if snap else security.DUMMY_HASH)
+            except security.VerifierBusy:
+                raise HTTPException(503, "authentication is busy; try again", headers={"Retry-After": "5"}) from None
+            user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())     # short critical section starts here
+            now = dt.datetime.now(dt.UTC)
+            if (user.password_hash if user else None) != (snap[0] if snap else None):
+                session.rollback()      # stale: the account appeared, vanished or changed credentials since the snapshot
+                continue
+            if user is None:
+                session.rollback()      # release the pooled connection and the row lock before the independent audit write
+                audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            if user.locked_until and user.locked_until > now:       # the lockout is judged on the row as locked, not as first read
+                session.rollback()
+                audit.record(user.username, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            if not user.is_active or not password_ok:
+                user.failed_logins += 1         # counted on the locked row: parallel guesses cannot hide behind lost counter updates
+                if user.failed_logins >= LOCKOUT_AFTER:
+                    user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+                session.commit()
+                audit.record(user.username, "login", outcome="failed", reason="bad_password")
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            user.failed_logins = 0; user.locked_until = None
+            if upgraded:
+                user.password_hash = upgraded       # compare-and-set: the hash is unchanged since the snapshot (checked under this lock)
+            audit.add(session, user.username, "login")
+            username, role = user.username, user.role
             session.commit()
-            audit.record(user.username, "login", outcome="failed", reason="bad_password")
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        user.failed_logins = 0; user.locked_until = None
-        audit.add(session, user.username, "login")
-        token = security.create_token(user.username, user.role)   # issued only if the reset and its audit row commit
-        session.commit()
-        return {"access_token": token, "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": user.role}
+            return {"access_token": security.create_token(username, role), "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": role}    # signed only after the commit
+        audit.record(body.username[:64], "login", outcome="failed", reason="credentials_changed")
+        failed()
+        raise HTTPException(401, "invalid credentials")
 
     @app.get("/auth/me")
     def me(p: Annotated[Principal, Depends(viewer)]) -> Principal:
