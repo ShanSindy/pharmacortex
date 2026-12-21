@@ -239,3 +239,29 @@ Result (365-day extended replay, development seeds, 270 cases, expiry on; `docs/
 What it shows: the candidate keeps fill above 0.97 in every slice; the current policy loses most fill where the supplier is disrupted for more of the year (0.909 to 0.837) and where lead variability is lower, and on the most variable supplier it holds 104 units to reach 0.932. Naive cover is steadier across supplier slices but sits below the candidate everywhere. Receipts per unit ordered are 0.96-0.99 in all slices, so most of the difference in fill comes from timing, not from permanent shortfall.
 
 Limits (read before quoting): **supplier reliability is a property of four synthetic suppliers**, and each slice is made of whole suppliers, so exposure, lead time and lead variability are confounded with one another and with the medications each supplier serves (the "higher variability" slice is one supplier, 63 cases). Cluster-level intervals by supplier are not computable (4 clusters) and none are given; the figures are descriptive point estimates on development seeds, tuned against nothing here but not independent confirmation. Every supplier has a disruption window somewhere in a 365-day replay starting at day 307, so a "no disruption" slice is empty for this scenario (it is non-empty for the 84-day scenarios). Nothing here describes real pharmacy suppliers.
+
+## Intermittent and bursty (specialty) items in the 365-day replay (development scenarios; exploratory)
+
+The generator's `--slow-movers N` appends N synthetic "specialty" items per catalog: base demand 0.15-1.2 units/day, lumpy, shelf life 90/120/240 days, own random stream (the core demand series are
+identical with or without them; `tests/test_intermittent_demand_replay.py`). Tests check that these items are intermittent (more than 30% zero-demand days, a zero stretch of at least 5 days, spikes
+at least 3 times the mean) and the core items are not, that stock conservation and expiry accounting hold for every policy over a year, that late decisions see demand up to the decision day (no
+recurrence of the day-84 frozen-history defect), and that the scenario is reproducible. Supplier lead times, disruption windows and partial fills (fill 0.6, lead x3 inside a window) apply exactly as for the core items.
+
+Command: `python experiments/reco_longitudinal.py --expiry --scenario extended --slow-movers 6 --candidate review_aware --role development`, then `python experiments/reco_slices.py <results>`.
+Result file: `docs/results/reco_longitudinal_expiry_extended_slow6_development.json` (324 cases = 270 core + 54 specialty; seeds 9201-9203; `reco_slices_extended_slow6_development.json`).
+
+Specialty slice (n = 54; 18 item-location pairs x 3 seeds), per case over 365 days:
+
+| Policy | Fill | Stockout days | Unmet units | Mean on hand | Ending on hand | Orders | Units ordered | Expired units |
+|---|---|---|---|---|---|---|---|---|
+| naive_cover | 0.729 | 6.7 per 100 days | 59.8 | 4.3 | 3.6 | 33.9 | 163 | 0.09 |
+| current default | 0.846 | 3.7 | 34.1 | 9.5 | 9.7 | 13.2 | 197 | 2.83 |
+| review_aware candidate | 0.894 | 2.5 | 23.4 | 10.6 | 10.4 | 16.0 | 209 | 2.91 |
+
+Core items in the same run behave as before (candidate fill 0.980, current 0.880, naive 0.913).
+
+Reading: on intermittent items the ranking on service is the same (candidate above current above naive cover), but naive cover wastes almost nothing (0.09 units per case) while the current policy and the candidate expire about 2.8-2.9 units each, about 30 times more, and end the year holding two to three times naive's stock. The current policy and the candidate order every week or two in larger lots against a demand level estimated from a 28-day window that is mostly zeros plus a few spikes, so their cover target is large relative to what sells before expiry; the cause was not isolated (that would need a policy-level ablation such as a spike-robust demand level). It is a **candidate-selection concern**: a policy that looks best on core items is not clearly better on intermittent ones once expiry counts. The absolute amounts are a few units per item, and shelf life is 90-240 days in this generator.
+
+Does the scenario favour a policy? It is built independently of every policy, and all see identical demand, lead times, fills and lots. It does favour policies that hold more stock on service, as any lost-sales model with spikes does; it does not reward stock held through expiry beyond what the lot model writes off. The shelf-life draws (35-90% of catalog life on delivery) are an assumption that applies equally to all.
+
+Limits: 6 synthetic items, 3 seeds; 18 item-location clusters (from 6 items x 3 locations), too few for interval estimates, so none are given; development seeds only; no independent confirmation; demand does not respond to stockouts and policies see uncensored demand; the generator does not claim to represent any real medication, and none of this is clinical or real-world evidence. Short-shelf-life scenarios (under 60 days) and partial-fill stress beyond the generator's own windows are not run.
