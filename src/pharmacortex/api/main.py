@@ -3,6 +3,7 @@ pagination, uniform error bodies, security headers, audit of mutating and failed
 
 import datetime as dt
 import json
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import assistant, lifecycle
 from ..assistant_metrics import METRICS
-from . import audit, db, evaluation, repo, security, services, settings
+from . import audit, db, evaluation, repo, security, services, settings, throttle
 from . import models as m
 
 LOCKOUT_AFTER = 5
@@ -30,6 +31,7 @@ class Principal(BaseModel):
 
 
 def create_app() -> FastAPI:
+    throttle.config()      # a bad throttle setting stops startup instead of failing every login later
     app = FastAPI(title="PharmaCortex API", version="0.1.0", docs_url="/docs", redoc_url=None,
                   description="Synthetic-data pharmacy operations intelligence. Advisory only; not clinical software.")
 
@@ -90,19 +92,38 @@ def create_app() -> FastAPI:
         password: str = Field(max_length=256)
 
     @app.post("/auth/login")
-    def login(body: Login, session: SessionDep) -> dict:
+    def login(body: Login, request: Request, session: SessionDep) -> dict:
+        # Source throttle first: a blocked source is refused before any account lookup or password hashing, with an answer that does not depend on the username.
+        source = throttle.source_of(request.client.host if request.client else None, ",".join(request.headers.getlist("x-forwarded-for")))
+        if (wait := throttle.retry_after(source)) is not None:
+            raise HTTPException(429, "too many failed attempts from this source; try again later", headers={"Retry-After": str(wait)})
+
+        def failed() -> None:
+            """Count the failure in its own transaction (the request's rollback cannot lose it); audit once per block. The request's own session is released first, so a
+            failing login never holds two pooled connections (and the account row lock) while it waits for a third. A problem recording the count must not turn the
+            401 into a 500 (that would be an oracle), so it is logged and the attempt still answers 401: counting fails open, the pre-check does not."""
+            session.rollback()
+            try:
+                if throttle.record_failure(source):
+                    audit.record(None, "login", outcome="denied", reason="source_blocked", source=source)
+            except Exception:    # noqa: BLE001
+                logging.getLogger("pharmacortex.auth").exception("could not record a login failure for source throttling")
         # Row lock: attempts on one account are counted one at a time, so parallel guesses cannot hide behind lost counter updates.
         user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())
         now = dt.datetime.now(dt.UTC)
         if user is None:
             security.verify_password(body.password, security.DUMMY_HASH)
+            session.rollback()      # release the pooled connection and the row lock before the independent audit write
             audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
+            failed()
             raise HTTPException(401, "invalid credentials")
         # One password verification whatever the account's state (locked, inactive, wrong or right password), so the response and the work done
         # do not reveal which of them applies. A locked account answers exactly like a wrong password: the same status and body as an unknown user.
         password_ok = security.verify_password(body.password, user.password_hash)
         if user.locked_until and user.locked_until > now:
+            session.rollback()      # release the pooled connection and the row lock before the independent audit write
             audit.record(user.username, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
+            failed()
             raise HTTPException(401, "invalid credentials")
         if not user.is_active or not password_ok:
             user.failed_logins += 1
@@ -110,6 +131,7 @@ def create_app() -> FastAPI:
                 user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
             session.commit()
             audit.record(user.username, "login", outcome="failed", reason="bad_password")
+            failed()
             raise HTTPException(401, "invalid credentials")
         user.failed_logins = 0; user.locked_until = None
         audit.add(session, user.username, "login")
