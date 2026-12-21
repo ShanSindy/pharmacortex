@@ -5,7 +5,8 @@
 
 Scenario roles (see docs/recommendation-evaluation.md): `development` seeds 9201-9203 (already examined; used to find problems), `validation` seeds
 9301-9303 (used to choose between candidate policies), `holdout` seeds 9401-9403 (sealed: run once, only for a frozen policy, never to tune; needs
---final-holdout and refuses to overwrite an earlier hold-out file). Replay starts at days 419 and 538, 84-day horizon, review every 7 days.
+--final-holdout and refuses to overwrite an earlier hold-out file). `--scenario standard` (default) starts at days 419 and 538 with an 84-day horizon; `extended`
+starts at day 307 for 365 days; `sweep` starts at day 419 for 84 days (configuration sweeps). Review every 7 days.
 Per-case rows are written so that a paired, cluster-aware comparison can be computed from them. Synthetic data only."""
 import argparse
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from pharmacortex import reco_gate
 from pharmacortex import reco_longitudinal_eval as L
 from pharmacortex.reco_eval import CANDIDATES
 from pharmacortex.synth import generate
@@ -80,7 +82,7 @@ if __name__ == "__main__":
         rows += L.evaluate(generate(seed=seed, slow_movers=args.slow_movers), [START + pd.Timedelta(days=d) for d in START_DAYS], horizon=HORIZON, expiry=args.expiry, candidates=args.candidate)
     compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "supplier", "med_class", "lead_mean", "start_cover_days", "case_start_on_hand")},
                 "policies": {n: {k: round(p[k], 3) for k in KEYS + (EXPIRY_KEYS if args.expiry else ())} for n, p in r["policies"].items()}} for r in rows]
-    result = {"role": args.role, "expiry": args.expiry, "seeds": SEEDS, "start_days": START_DAYS, "scenario": args.scenario, "slow_movers": args.slow_movers, "horizon_days": HORIZON, "review_days": L.REVIEW_DAYS,
+    result = {"eval_version": reco_gate.EVAL_VERSION, "role": args.role, "expiry": args.expiry, "seeds": SEEDS, "start_days": START_DAYS, "scenario": args.scenario, "slow_movers": args.slow_movers, "horizon_days": HORIZON, "review_days": L.REVIEW_DAYS,
               "n_cases": len(rows), "pooled": pooled(rows, HORIZON, args.expiry),
               "per_seed": {str(s): pooled([r for r in rows if r["seed"] == s], HORIZON, args.expiry) for s in SEEDS}, "cases": compact}
     out.parent.mkdir(parents=True, exist_ok=True)

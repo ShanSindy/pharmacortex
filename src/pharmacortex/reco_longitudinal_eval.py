@@ -104,7 +104,7 @@ class _Bridge:
         self.case, self.ds = case, ds
         t0, loc, med = case.t0, case.loc, case.med
         pair = lambda df: df[(df.location_id == loc) & (df.med_id == med)]   # noqa: E731
-        self.demand = pair(ds.demand[ds.demand.date <= t0 + pd.Timedelta(days=HORIZON_DAYS + 1)])
+        self.demand = pair(ds.demand[ds.demand.date <= t0 + pd.Timedelta(days=len(case.demand) + 1)])
         self.inventory = pair(ds.inventory[ds.inventory.date <= t0])
         self.lots = pair(ds.lots[ds.lots.date <= t0])
         self.po = ds.purchase_orders[(ds.purchase_orders.supplier_id == case.supplier) & (ds.purchase_orders.order_date <= t0)]

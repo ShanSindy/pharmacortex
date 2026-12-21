@@ -66,3 +66,17 @@ def test_an_ordering_policy_can_expire_stock_over_a_year_when_nothing_is_orderin
     none = L.run_case(ds, case, POLICIES["no_order"], expiry=True)
     # with no ordering, every unit that expires was on the shelf (or already in transit) at the start
     assert none["expired_units"] <= case.on_hand0 + sum(o.qty_received for o in case.open_orders)
+
+
+def test_a_late_decision_sees_demand_up_to_the_decision_day_not_a_frozen_early_cut():
+    """Regression: the history a policy sees was cut at 84 days whatever the horizon, so decisions after day ~85 of a longer replay forecast from stale demand."""
+    ds = generate(seed=3, n_meds=2, days=DAYS)
+    t0 = START + pd.Timedelta(days=307)
+    case = L.build_case(ds, "LOC-A", "MED-001", t0, 365)
+    bridge = L._Bridge(ds, case)
+    day = 200
+    obs = Observation(day=day, on_hand=10, on_hand_history=tuple([10] * day), orders=())
+    snap = bridge.snapshot(obs)
+    assert snap._demand.date.max() == t0 + pd.Timedelta(days=day)       # up to the decision day, nothing later
+    early = bridge.snapshot(Observation(day=30, on_hand=10, on_hand_history=tuple([10] * 30), orders=()))
+    assert early._demand.date.max() == t0 + pd.Timedelta(days=30)
