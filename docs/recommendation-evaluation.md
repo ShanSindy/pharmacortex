@@ -163,3 +163,19 @@ so run `experiments/reco_longitudinal.py --expiry --candidate review_aware` afte
 **Adoption is not done and not requested by this change.** If adopted, the default switch needs: an explicit owner decision on the stock-versus-service trade-off, the expiry check above, a final hold-out run of the frozen candidate, and new assistant hold-out versions
 for advice questions (the existing ones stay as they are).
 
+## Recommendation evaluation gate (report only; nothing consumes it)
+`src/pharmacortex/reco_gate.py` and `experiments/reco_gate.py` judge a candidate policy against a baseline from a per-case results file. It is separate from the model registry's forecast gate, which
+checks forecast quality and says nothing about what a recommendation does to stock and service. **It never promotes, activates or changes a policy**: the report says so, no application code reads it, and adoption stays a human decision.
+
+**Hard invariants** (a violation is `fail`; missing information is `insufficient_evidence`; neither can pass): compatible evaluation version (`eval_version`, written by `experiments/reco_longitudinal.py`; older files only with an explicit `allow_legacy_version`);
+dataset role equals the required role (default `validation`; the sealed hold-out is never gated); for every case and policy, finite non-negative quantities, unmet demand not above demand, identical demand across the two policies, and (with expiry) stock conservation
+`start + received = sold + expired + ending`; enough scenarios (at least 20 clusters, plus any `min_cases` / `min_seeds` the owner sets). `check_advisory_contract` checks one recommendation: advisory only, human review required, a whole non-negative quantity, assumptions and reasons recorded.
+`check_reproduced` compares two runs case by case. Correct treatment of outstanding orders and the absence of future data are enforced by the replay engine's own tests, not re-derived from results.
+
+**Performance criteria are the owner's.** There are no built-in standards: no service level, inventory cap or waste limit is universal, and a synthetic world cannot supply one. The config sets any of `min_fill_gain` (lower bound of the paired fill difference must reach it; `0.0` means "not worse than the baseline"),
+`max_inventory_increase_fraction` (upper bound of the extra mean units on hand, as a share of the baseline's), `max_expired_units_increase` (upper bound of extra expired units per case; needs expiry results), `max_ci_halfwidth_fill` (acceptable uncertainty). Criteria are judged on the bounds of the paired cluster bootstrap, not on
+point estimates. An invalid config fails before any data is read; a config with no performance criterion cannot pass (no requirements is not evidence); a criterion that cannot be evaluated is `insufficient_evidence`.
+
+Example on the real validation results, with **placeholder** thresholds that are not recommendations (`{"min_fill_gain": 0.0, "max_inventory_increase_fraction": 0.3, "allow_legacy_version": true}`, review_aware vs the current policy): the gate reports PASS: fill gain lower bound +0.074, and the upper bound of the inventory increase is +24% of the baseline's 88.5 units.
+That shows the machinery, not that 30% is an acceptable increase; with a limit of 20% the same results fail. Waste was not part of that run. Statistical limits are those of the comparison report (no multiplicity correction; one synthetic generator).
+
