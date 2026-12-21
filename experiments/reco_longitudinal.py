@@ -5,7 +5,8 @@
 
 Scenario roles (see docs/recommendation-evaluation.md): `development` seeds 9201-9203 (already examined; used to find problems), `validation` seeds
 9301-9303 (used to choose between candidate policies), `holdout` seeds 9401-9403 (sealed: run once, only for a frozen policy, never to tune; needs
---final-holdout and refuses to overwrite an earlier hold-out file). Replay starts at days 419 and 538, 84-day horizon, review every 7 days.
+--final-holdout and refuses to overwrite an earlier hold-out file). `--scenario standard` (default) starts at days 419 and 538 with an 84-day horizon; `extended`
+starts at day 307 for 365 days; `sweep` starts at day 419 for 84 days (configuration sweeps). Review every 7 days.
 Per-case rows are written so that a paired, cluster-aware comparison can be computed from them. Synthetic data only."""
 import argparse
 import json
