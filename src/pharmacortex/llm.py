@@ -61,7 +61,7 @@ def _valid_json(text, schema):
 def run_agent(question: str, toolbox: ToolBox, answer_schema: dict, deadline_s: float = 120.0, system: str | None = None) -> dict:
     """Single-agent variant: model chooses tools from the whitelist; harness validates and executes; final answer is schema-constrained."""
     msgs = [{"role": "system", "content": system or SYSTEM}, {"role": "user", "content": question}]
-    t0 = time.perf_counter(); tok_in = tok_out = 0; steps = 0; failure = None; attempted = 0
+    t0 = time.perf_counter(); tok_in = tok_out = 0; steps = 0; failure = None; attempted = 0; tools_s = 0.0
     answer = None
     reserve = min(FINAL_RESERVE_S, deadline_s * 0.25)
     left = lambda: deadline_s - (time.perf_counter() - t0)   # noqa: E731
@@ -98,8 +98,10 @@ def run_agent(question: str, toolbox: ToolBox, answer_schema: dict, deadline_s: 
                     toolbox.rejected.append({"tool": name, "reason": "deadline"})
                     msgs.append({"role": "tool", "tool_name": name, "content": json.dumps({"error": "deadline"})})
                     continue
+                t_tool = time.perf_counter()
                 try: res = toolbox.call(name, f.get("arguments") or {})
                 except ToolError as e: res = {"error": str(e)}
+                tools_s += time.perf_counter() - t_tool
                 if left() < 0:     # tools run inline (a running tool cannot be interrupted safely); one that returns late is an explicit failure, never a silent overrun
                     raise DeadlineExceeded(f"tool {name} returned after the deadline")
                 msgs.append({"role": "tool", "tool_name": name, "content": json.dumps(res, default=str)})
@@ -115,7 +117,7 @@ def run_agent(question: str, toolbox: ToolBox, answer_schema: dict, deadline_s: 
         if isinstance(e, TimeoutError) or "timed out" in str(e):     # urllib reports a socket timeout as URLError("timed out")
             failure = f"DeadlineExceeded: model call timed out ({e})"
     return {"answer": answer, "failure": failure, "tool_calls": list(toolbox.calls), "rejected": list(toolbox.rejected),
-            "latency_s": time.perf_counter() - t0, "tokens_in": tok_in, "tokens_out": tok_out, "steps": steps}
+            "latency_s": time.perf_counter() - t0, "tools_s": tools_s, "tokens_in": tok_in, "tokens_out": tok_out, "steps": steps}
 
 
 def repair_answer(question: str, toolbox: ToolBox, previous: dict, problems: list, answer_schema: dict, system: str | None = None,
