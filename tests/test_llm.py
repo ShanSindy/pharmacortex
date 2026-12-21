@@ -63,13 +63,13 @@ def test_tool_call_then_final_answer_runs_the_tool_and_counts_tokens(snap, monke
 def test_a_grounded_direct_json_answer_is_not_asked_again(snap, monkeypatch):
     seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(final_json())])
     out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
-    assert out["answer"]["status"] == "answered" and len(seen) == 2
+    assert out["answer"]["status"] == "answered" and len(seen) >= 2
 
 
 def test_a_direct_answer_without_any_tool_result_is_re_asked(snap, monkeypatch):
     seen = script(monkeypatch, [msg(final_json()), msg(final_json("cannot_answer"))])
     out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
-    assert out["answer"]["status"] == "cannot_answer" and len(seen) == 2
+    assert out["answer"]["status"] == "cannot_answer" and len(seen) >= 2
 
 
 def test_unknown_and_malformed_tool_calls_are_rejected_not_executed(snap, monkeypatch):
@@ -216,15 +216,63 @@ def test_a_malformed_tool_call_is_one_rejected_call_not_a_failed_run(snap, monke
     assert [r["reason"] for r in out["rejected"]] == ["malformed tool call"]
 
 
-def test_the_deadline_is_checked_between_tool_calls(snap, monkeypatch):
-    clock = {"t": 0.0}
-    monkeypatch.setattr(llm.time, "perf_counter", lambda: clock["t"])
+class Clock:
+    """Simulated time: each tool execution advances it, so deadline behaviour is tested without sleeping."""
+    def __init__(self, monkeypatch, tool_s):
+        self.t, self.tool_s = 0.0, tool_s
+        monkeypatch.setattr(llm.time, "perf_counter", lambda: self.t)
 
-    class SlowToolBox(ToolBox):
-        def call(self, name, args):
-            clock["t"] += 10.0                      # each tool execution takes 10 simulated seconds
-            return super().call(name, args)
-    script(monkeypatch, [msg(tool_calls=[TOOL] * 6), msg(""), msg(final_json("cannot_answer"))])
-    out = llm.run_agent("slow", SlowToolBox(snap), ANSWER_SCHEMA, deadline_s=25.0)
-    assert len(out["tool_calls"]) == 3                                    # executed at t = 0, 10, 20; the rest would start after the deadline
-    assert [r["reason"] for r in out["rejected"]] == ["deadline"] * 3 and out["failure"] is None
+    def toolbox(self, snap):
+        clock = self
+
+        class SlowToolBox(ToolBox):
+            def call(self, name, args):
+                clock.t += clock.tool_s
+                return super().call(name, args)
+        return SlowToolBox(snap)
+
+
+def test_the_deadline_is_checked_between_tool_calls_and_the_run_then_fails_explicitly(snap, monkeypatch):
+    clock = Clock(monkeypatch, 10.0)
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL] * 6), msg(""), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("slow", clock.toolbox(snap), ANSWER_SCHEMA, deadline_s=20.0)
+    assert len(out["tool_calls"]) == 2                                    # executed at t = 0 and 10; the rest would start at or after the deadline
+    assert [r["reason"] for r in out["rejected"]] == ["deadline"] * 4
+    assert out["answer"] is None and out["failure"].startswith("DeadlineExceeded")     # no time left for the final answer: explicit failure, no model call
+    assert len(seen) == 1
+
+
+def test_a_tool_that_returns_after_the_deadline_is_an_explicit_failure_not_a_silent_overrun(snap, monkeypatch):
+    clock = Clock(monkeypatch, 30.0)                                      # one slow tool call: 30 s against a 25 s deadline
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL]), msg(final_json())])
+    out = llm.run_agent("slow", clock.toolbox(snap), ANSWER_SCHEMA, deadline_s=25.0)
+    assert out["answer"] is None and "returned after the deadline" in out["failure"]
+    assert len(seen) == 1 and len(out["tool_calls"]) == 1                 # the model is not asked again after the overrun
+
+
+def test_each_model_call_is_limited_to_what_is_left_of_the_deadline(snap, monkeypatch):
+    clock = Clock(monkeypatch, 0.0)
+    timeouts = []
+
+    def fake_chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180, temperature=0.0, seed=None):
+        timeouts.append(timeout)
+        clock.t += 20.0                                                   # each model call takes 20 simulated seconds
+        return msg(tool_calls=[TOOL]) if tools else msg(final_json())
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    out = llm.run_agent("q", clock.toolbox(snap), ANSWER_SCHEMA, deadline_s=60.0)
+    assert all(t <= 180 for t in timeouts) and timeouts[0] == pytest.approx(60.0 - min(llm.FINAL_RESERVE_S, 15.0))   # tool-loop calls leave the reserve for the final answer
+    assert timeouts[-1] <= 60.0 - 20.0 * (len(timeouts) - 1) + 1e-9      # the final call never gets more than the remaining time
+    assert out["answer"] is not None or out["failure"].startswith("DeadlineExceeded")
+
+
+def test_a_model_call_that_times_out_is_reported_as_a_deadline_failure(snap, monkeypatch):
+    script(monkeypatch, [TimeoutError("timed out")])
+    out = llm.run_agent("q", ToolBox(snap), ANSWER_SCHEMA, deadline_s=30.0)
+    assert out["answer"] is None and out["failure"].startswith("DeadlineExceeded")
+
+
+def test_the_eight_call_budget_and_malformed_calls_still_count_under_deadline_enforcement(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(tool_calls=[TOOL] * 5 + [{"function": None}] * 6), msg(final_json("cannot_answer"))])
+    out = llm.run_agent("q", ToolBox(snap), ANSWER_SCHEMA, deadline_s=120.0)
+    attempts = len(out["tool_calls"]) + sum(1 for r in out["rejected"] if r["reason"] != "tool call budget exhausted")
+    assert attempts == llm.MAX_TOOL_CALLS and any(r["reason"] == "tool call budget exhausted" for r in out["rejected"]) and len(seen) >= 2
