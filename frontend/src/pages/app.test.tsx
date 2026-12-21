@@ -56,6 +56,73 @@ describe("replenishment review", () => {
   });
 });
 
+describe("recommendation review experience", () => {
+  const fact = (name: string, value: number, unit = "units", source = "test") => ({ name, value, unit, source });
+  const explanation = (over: Record<string, unknown> = {}) => ({
+    version: 1, policy: { name: "default (lead-time trigger)", experimental: false, note: "Active default policy." },
+    observed_facts: [fact("inventory_on_hand", 12)], derived_calculations: [fact("target_inventory", 80)], assumptions: ["Open orders arrive in full."],
+    recommendation: { advised_quantity: 40, unit: "units", action: "order", why: "Order advised: inventory position 12 is below the reorder point 30.", quantity_steps: [{ step: "shortfall", value: 68, rule: "not below zero" }, { step: "shelf_life_cap", value: 90, applied: false }], requires_human_review: true },
+    missing_information: [], uncertainty: { note: "Safety stock covers demand variability only." }, limitations: ["Advisory only."], ...over,
+  });
+  const withRec = (rationale: unknown, extra: (url: string) => { status?: number; body: unknown } | undefined = () => undefined) => (url: string) => {
+    if (url.replace(/^\/api/, "").split("?")[0] === "/recommendations") return { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale }] } };
+    return extra(url);
+  };
+
+  it("separates facts, calculations, quantity steps, assumptions and limitations and says a person must review", async () => {
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ explanation: explanation() }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    const panel = await screen.findByRole("region", { name: "Recommendation explanation" });
+    for (const name of ["Observed facts", "Derived calculations", "Quantity steps", "Assumptions", "Uncertainty", "Limitations"]) expect(within(panel).getByRole("region", { name })).toBeInTheDocument();
+    expect(within(panel).getByText(/Active policy/)).toBeInTheDocument();
+    expect(panel).toHaveTextContent(/shelf life cap: 90 - not applied/i);
+    expect(within(panel).getByText(/a person must review/i)).toBeInTheDocument();
+  });
+
+  it("labels an experimental policy as experimental, never as active", async () => {
+    const e = explanation({ policy: { name: "review-aware trigger", experimental: true, note: "Experimental policy, evaluated only on synthetic data; it is not the active policy." } });
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ explanation: e }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    const panel = await screen.findByRole("region", { name: "Recommendation explanation" });
+    expect(within(panel).getByText("Experimental policy")).toBeInTheDocument();
+    expect(within(panel).queryByText("Active policy")).not.toBeInTheDocument();
+  });
+
+  it("shows missing information prominently and does not present no recommendation as zero", async () => {
+    const e = explanation({ policy: null, observed_facts: [], derived_calculations: [], assumptions: [], uncertainty: {},
+      recommendation: { advised_quantity: null, unit: "units", action: "no_recommendation", why: "no demand history", quantity_steps: [], requires_human_review: true },
+      missing_information: [{ input: "demand history", detail: "no demand history", effect: "no quantity is advised" }] });
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ explanation: e }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    expect(await screen.findByRole("note", { name: "Missing information" })).toHaveTextContent(/demand history/);
+    expect(screen.getByText(/not the same as advising zero/i)).toBeInTheDocument();
+  });
+
+  it("falls back to the plain rationale for a recommendation without a structured explanation", async () => {
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ reorder_point: 120 }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    expect(await screen.findByText("Deterministic rationale")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recommendation explanation" })).not.toBeInTheDocument();
+  });
+
+  it("explains a concurrent-review conflict, closes the form and refreshes the list", async () => {
+    let lists = 0;
+    const h = (url: string, init: RequestInit) => {
+      const path = url.replace(/^\/api/, "").split("?")[0];
+      if (path === "/recommendations") { lists++; return withRec({ explanation: explanation() })(url); }
+      if (path === "/recommendations/7/review" && init.method === "POST") return { status: 409, body: { detail: "already reviewed" } };
+      return undefined;
+    };
+    const { user } = await signInAs("analyst", "/recommendations", h);
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    await user.type(screen.getByLabelText(/review note/i), "Looks right");
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+    expect(await screen.findByText(/already reviewed by someone else/i)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: /review MED-001/i })).not.toBeInTheDocument();
+    expect(lists).toBeGreaterThanOrEqual(2);
+  });
+});
+
 describe("models and evaluation", () => {
   it("shows limitations from the evaluation endpoint and an empty registry state", async () => {
     await signInAs("viewer", "/models");

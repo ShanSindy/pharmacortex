@@ -108,6 +108,9 @@ th.num .th-sort { justify-content: flex-end; }
 .banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4); border-radius: var(--radius); border: 1px solid; }
 .banner-error { background: var(--critical-bg); border-color: var(--critical); color: var(--text); } .banner-error .icon { color: var(--critical); }
 .banner-ok { background: var(--ok-bg); border-color: var(--ok); }
+.banner-warning { background: var(--warning-bg); border-color: var(--warning); display: block; }
+.explanation h3, .explanation h4 { margin: var(--s3) 0 var(--s1); }
+.explanation ul, .explanation ol { margin: 0; padding-left: var(--s5); }
 .banner-info { background: var(--info-bg); border-color: var(--info); } .banner-info .icon { color: var(--info); }
 .icon { flex: none; vertical-align: -3px; }
 .badge { display: inline-flex; align-items: center; gap: var(--s1); font-size: 0.75rem; font-weight: 600; padding: 1px var(--s2); border-radius: 999px; border: 1px solid; white-space: nowrap; }
