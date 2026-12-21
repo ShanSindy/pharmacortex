@@ -1,0 +1,1738 @@
+{
+ "250|LOC-A|MED-001|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 56.96,
+   "forecast_daily": 17.07,
+   "on_hand": 180,
+   "open_orders_qty": 205,
+   "p_stockout_7d": 0.0,
+   "position": 385,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-001",
+  "order_up_to": 266.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-001:2025-09-08"
+ },
+ "250|LOC-A|MED-001|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 56.96,
+   "forecast_daily": 17.07,
+   "on_hand": 180,
+   "open_orders_qty": 205,
+   "p_stockout_7d": 0.0,
+   "position": 385,
+   "reorder_point": 221.9,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-001",
+  "order_up_to": 266.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-001:2025-09-08"
+ },
+ "250|LOC-A|MED-002|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 5.89,
+   "forecast_daily": 5.89,
+   "on_hand": 111,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 111,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-002",
+  "order_up_to": 71.5,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-002:2025-09-08"
+ },
+ "250|LOC-A|MED-002|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 5.89,
+   "forecast_daily": 5.89,
+   "on_hand": 111,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 111,
+   "reorder_point": 58.9,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-002",
+  "order_up_to": 71.5,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-002:2025-09-08"
+ },
+ "250|LOC-A|MED-003|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 13.23,
+   "forecast_daily": 7.75,
+   "on_hand": 449,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 449,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-003",
+  "order_up_to": 105.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-003:2025-09-08"
+ },
+ "250|LOC-A|MED-003|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 13.23,
+   "forecast_daily": 7.75,
+   "on_hand": 449,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 449,
+   "reorder_point": 85.2,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-003",
+  "order_up_to": 105.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-003:2025-09-08"
+ },
+ "250|LOC-A|MED-004|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 133.21,
+   "forecast_daily": 22.52,
+   "on_hand": 329,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 329,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-004",
+  "order_up_to": 285.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-004:2025-09-08"
+ },
+ "250|LOC-A|MED-004|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 133.21,
+   "forecast_daily": 22.52,
+   "on_hand": 329,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 329,
+   "reorder_point": 225.2,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-004",
+  "order_up_to": 285.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-004:2025-09-08"
+ },
+ "250|LOC-A|MED-005|lead_only": {
+  "advised_qty": 179,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 49.34,
+   "forecast_daily": 15.8,
+   "on_hand": 0,
+   "open_orders_qty": 138,
+   "p_stockout_7d": 0.853,
+   "position": 138,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 10.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-005",
+  "order_up_to": 316.2,
+  "reasons": [
+   "Stockout probability over 7 days is 85% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-005:2025-09-08"
+ },
+ "250|LOC-A|MED-005|review_aware": {
+  "advised_qty": 179,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 49.34,
+   "forecast_daily": 15.8,
+   "on_hand": 0,
+   "open_orders_qty": 138,
+   "p_stockout_7d": 0.853,
+   "position": 138,
+   "reorder_point": 268.7,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 10.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-005",
+  "order_up_to": 316.2,
+  "reasons": [
+   "Stockout probability over 7 days is 85% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-005:2025-09-08"
+ },
+ "250|LOC-A|MED-006|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 38.1,
+   "forecast_daily": 12.53,
+   "on_hand": 168,
+   "open_orders_qty": 175,
+   "p_stockout_7d": 0.0,
+   "position": 343,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-006",
+  "order_up_to": 199.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-006:2025-09-08"
+ },
+ "250|LOC-A|MED-006|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 38.1,
+   "forecast_daily": 12.53,
+   "on_hand": 168,
+   "open_orders_qty": 175,
+   "p_stockout_7d": 0.0,
+   "position": 343,
+   "reorder_point": 162.8,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-006",
+  "order_up_to": 199.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-006:2025-09-08"
+ },
+ "250|LOC-A|MED-007|lead_only": {
+  "advised_qty": 12,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 2.33,
+   "forecast_daily": 0.5,
+   "on_hand": 4,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.25,
+   "position": 4,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-007",
+  "order_up_to": 15.5,
+  "reasons": [
+   "Stockout probability over 7 days is 25% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-007:2025-09-08"
+ },
+ "250|LOC-A|MED-007|review_aware": {
+  "advised_qty": 12,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 2.33,
+   "forecast_daily": 0.5,
+   "on_hand": 4,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.25,
+   "position": 4,
+   "reorder_point": 6.5,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-007",
+  "order_up_to": 15.5,
+  "reasons": [
+   "Stockout probability over 7 days is 25% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-007:2025-09-08"
+ },
+ "250|LOC-B|MED-001|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 22.84,
+   "forecast_daily": 12.21,
+   "on_hand": 145,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 145,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-001",
+  "order_up_to": 187.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-001:2025-09-08"
+ },
+ "250|LOC-B|MED-001|review_aware": {
+  "advised_qty": 43,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 22.84,
+   "forecast_daily": 12.21,
+   "on_hand": 145,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 145,
+   "reorder_point": 158.8,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-001",
+  "order_up_to": 187.0,
+  "reasons": [
+   "Inventory position 145 is below the reorder point 159 (expected demand over the supplier lead time plus the 7-day review period)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-001:2025-09-08"
+ },
+ "250|LOC-B|MED-002|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 5.33,
+   "forecast_daily": 4.07,
+   "on_hand": 42,
+   "open_orders_qty": 79,
+   "p_stockout_7d": 0.0,
+   "position": 121,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-002",
+  "order_up_to": 52.7,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-002:2025-09-08"
+ },
+ "250|LOC-B|MED-002|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 5.33,
+   "forecast_daily": 4.07,
+   "on_hand": 42,
+   "open_orders_qty": 79,
+   "p_stockout_7d": 0.0,
+   "position": 121,
+   "reorder_point": 40.7,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-002",
+  "order_up_to": 52.7,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-002:2025-09-08"
+ },
+ "250|LOC-B|MED-003|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 15.92,
+   "forecast_daily": 5.51,
+   "on_hand": 385,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 385,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-003",
+  "order_up_to": 82.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-003:2025-09-08"
+ },
+ "250|LOC-B|MED-003|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 15.92,
+   "forecast_daily": 5.51,
+   "on_hand": 385,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 385,
+   "reorder_point": 60.6,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-003",
+  "order_up_to": 82.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-003:2025-09-08"
+ },
+ "250|LOC-B|MED-004|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 21.62,
+   "forecast_daily": 15.07,
+   "on_hand": 167,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 167,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-004",
+  "order_up_to": 174.8,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-004:2025-09-08"
+ },
+ "250|LOC-B|MED-004|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 21.62,
+   "forecast_daily": 15.07,
+   "on_hand": 167,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 167,
+   "reorder_point": 150.7,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-004",
+  "order_up_to": 174.8,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-004:2025-09-08"
+ },
+ "250|LOC-B|MED-005|lead_only": {
+  "advised_qty": 124,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 15.28,
+   "forecast_daily": 10.89,
+   "on_hand": 39,
+   "open_orders_qty": 49,
+   "p_stockout_7d": 0.13,
+   "position": 88,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 10.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-005",
+  "order_up_to": 211.6,
+  "reasons": [
+   "Stockout probability over 7 days is 13% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-005:2025-09-08"
+ },
+ "250|LOC-B|MED-005|review_aware": {
+  "advised_qty": 124,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 15.28,
+   "forecast_daily": 10.89,
+   "on_hand": 39,
+   "open_orders_qty": 49,
+   "p_stockout_7d": 0.13,
+   "position": 88,
+   "reorder_point": 185.2,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 10.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-005",
+  "order_up_to": 211.6,
+  "reasons": [
+   "Inventory position 88 is below the reorder point 185 (expected demand over the supplier lead time plus the 7-day review period)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-005:2025-09-08"
+ },
+ "250|LOC-B|MED-006|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 13.14,
+   "forecast_daily": 10.39,
+   "on_hand": 153,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 153,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-006",
+  "order_up_to": 156.5,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-006:2025-09-08"
+ },
+ "250|LOC-B|MED-006|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 13.14,
+   "forecast_daily": 10.39,
+   "on_hand": 153,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 153,
+   "reorder_point": 135.1,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-006",
+  "order_up_to": 156.5,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-006:2025-09-08"
+ },
+ "250|LOC-B|MED-007|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 0.14,
+   "forecast_daily": 0.14,
+   "on_hand": 4,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.007,
+   "position": 4,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-007",
+  "order_up_to": 4.1,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-007:2025-09-08"
+ },
+ "250|LOC-B|MED-007|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 0.14,
+   "forecast_daily": 0.14,
+   "on_hand": 4,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.007,
+   "position": 4,
+   "reorder_point": 1.9,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-007",
+  "order_up_to": 4.1,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-007:2025-09-08"
+ },
+ "330|LOC-A|MED-001|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 32.54,
+   "forecast_daily": 16.89,
+   "on_hand": 212,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 212,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-001",
+  "order_up_to": 253.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-001:2025-11-27"
+ },
+ "330|LOC-A|MED-001|review_aware": {
+  "advised_qty": 42,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 32.54,
+   "forecast_daily": 16.89,
+   "on_hand": 212,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 212,
+   "reorder_point": 219.6,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-001",
+  "order_up_to": 253.3,
+  "reasons": [
+   "Inventory position 212 is below the reorder point 220 (expected demand over the supplier lead time plus the 7-day review period)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-001:2025-11-27"
+ },
+ "330|LOC-A|MED-002|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 22.08,
+   "forecast_daily": 8.82,
+   "on_hand": 89,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 89,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-002",
+  "order_up_to": 112.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-002:2025-11-27"
+ },
+ "330|LOC-A|MED-002|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 22.08,
+   "forecast_daily": 8.82,
+   "on_hand": 89,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 89,
+   "reorder_point": 88.2,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-002",
+  "order_up_to": 112.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-002:2025-11-27"
+ },
+ "330|LOC-A|MED-003|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 89.76,
+   "forecast_daily": 28.86,
+   "on_hand": 727,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 727,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-003",
+  "order_up_to": 369.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-003:2025-11-27"
+ },
+ "330|LOC-A|MED-003|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 89.76,
+   "forecast_daily": 28.86,
+   "on_hand": 727,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 727,
+   "reorder_point": 317.4,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-003",
+  "order_up_to": 369.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-003:2025-11-27"
+ },
+ "330|LOC-A|MED-004|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 55.35,
+   "forecast_daily": 22.36,
+   "on_hand": 341,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 341,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-004",
+  "order_up_to": 262.2,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-004:2025-11-27"
+ },
+ "330|LOC-A|MED-004|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 55.35,
+   "forecast_daily": 22.36,
+   "on_hand": 341,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 341,
+   "reorder_point": 223.6,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-004",
+  "order_up_to": 262.2,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-004:2025-11-27"
+ },
+ "330|LOC-A|MED-005|lead_only": {
+  "advised_qty": 93,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 7.86,
+   "forecast_daily": 7.86,
+   "on_hand": 18,
+   "open_orders_qty": 63,
+   "p_stockout_7d": 0.562,
+   "position": 81,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 12.5
+  },
+  "loc": "LOC-A",
+  "med": "MED-005",
+  "order_up_to": 173.5,
+  "reasons": [
+   "Stockout probability over 7 days is 56% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-005:2025-11-27"
+ },
+ "330|LOC-A|MED-005|review_aware": {
+  "advised_qty": 93,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 7.86,
+   "forecast_daily": 7.86,
+   "on_hand": 18,
+   "open_orders_qty": 63,
+   "p_stockout_7d": 0.562,
+   "position": 81,
+   "reorder_point": 153.2,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 12.5,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-005",
+  "order_up_to": 173.5,
+  "reasons": [
+   "Stockout probability over 7 days is 56% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-005:2025-11-27"
+ },
+ "330|LOC-A|MED-006|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 20.55,
+   "forecast_daily": 12.96,
+   "on_hand": 178,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 178,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-006",
+  "order_up_to": 195.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-006:2025-11-27"
+ },
+ "330|LOC-A|MED-006|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 20.55,
+   "forecast_daily": 12.96,
+   "on_hand": 178,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 178,
+   "reorder_point": 168.5,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-006",
+  "order_up_to": 195.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-006:2025-11-27"
+ },
+ "330|LOC-A|MED-007|lead_only": {
+  "advised_qty": 10,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 2.41,
+   "forecast_daily": 0.5,
+   "on_hand": 3,
+   "open_orders_qty": 3,
+   "p_stockout_7d": 0.182,
+   "position": 6,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-A",
+  "med": "MED-007",
+  "order_up_to": 15.7,
+  "reasons": [
+   "Stockout probability over 7 days is 18% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-007:2025-11-27"
+ },
+ "330|LOC-A|MED-007|review_aware": {
+  "advised_qty": 10,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 2.41,
+   "forecast_daily": 0.5,
+   "on_hand": 3,
+   "open_orders_qty": 3,
+   "p_stockout_7d": 0.182,
+   "position": 6,
+   "reorder_point": 6.5,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-A",
+  "med": "MED-007",
+  "order_up_to": 15.7,
+  "reasons": [
+   "Stockout probability over 7 days is 18% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-A:MED-007:2025-11-27"
+ },
+ "330|LOC-B|MED-001|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 24.77,
+   "forecast_daily": 11.89,
+   "on_hand": 169,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 169,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-001",
+  "order_up_to": 184.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-001:2025-11-27"
+ },
+ "330|LOC-B|MED-001|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 24.77,
+   "forecast_daily": 11.89,
+   "on_hand": 169,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 169,
+   "reorder_point": 154.6,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-001",
+  "order_up_to": 184.0,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-001:2025-11-27"
+ },
+ "330|LOC-B|MED-002|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 7.52,
+   "forecast_daily": 6.04,
+   "on_hand": 87,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 87,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-002",
+  "order_up_to": 74.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-002:2025-11-27"
+ },
+ "330|LOC-B|MED-002|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 7.52,
+   "forecast_daily": 6.04,
+   "on_hand": 87,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 87,
+   "reorder_point": 60.4,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 120,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-002",
+  "order_up_to": 74.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-002:2025-11-27"
+ },
+ "330|LOC-B|MED-003|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 60.03,
+   "forecast_daily": 18.79,
+   "on_hand": 216,
+   "open_orders_qty": 355,
+   "p_stockout_7d": 0.0,
+   "position": 571,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-003",
+  "order_up_to": 248.8,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-003:2025-11-27"
+ },
+ "330|LOC-B|MED-003|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 60.03,
+   "forecast_daily": 18.79,
+   "on_hand": 216,
+   "open_orders_qty": 355,
+   "p_stockout_7d": 0.0,
+   "position": 571,
+   "reorder_point": 206.6,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 4.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-003",
+  "order_up_to": 248.8,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-003:2025-11-27"
+ },
+ "330|LOC-B|MED-004|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 26.79,
+   "forecast_daily": 15.75,
+   "on_hand": 169,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 169,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-004",
+  "order_up_to": 184.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-004:2025-11-27"
+ },
+ "330|LOC-B|MED-004|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 26.79,
+   "forecast_daily": 15.75,
+   "on_hand": 169,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 169,
+   "reorder_point": 157.5,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 3.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-004",
+  "order_up_to": 184.3,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-004:2025-11-27"
+ },
+ "330|LOC-B|MED-005|lead_only": {
+  "advised_qty": 88,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 18.31,
+   "forecast_daily": 6.36,
+   "on_hand": 22,
+   "open_orders_qty": 45,
+   "p_stockout_7d": 0.312,
+   "position": 67,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 12.5
+  },
+  "loc": "LOC-B",
+  "med": "MED-005",
+  "order_up_to": 155.0,
+  "reasons": [
+   "Stockout probability over 7 days is 31% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-005:2025-11-27"
+ },
+ "330|LOC-B|MED-005|review_aware": {
+  "advised_qty": 88,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 18.31,
+   "forecast_daily": 6.36,
+   "on_hand": 22,
+   "open_orders_qty": 45,
+   "p_stockout_7d": 0.312,
+   "position": 67,
+   "reorder_point": 124.0,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 365,
+   "supplier_lead_p90_days": 12.5,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-005",
+  "order_up_to": 155.0,
+  "reasons": [
+   "Stockout probability over 7 days is 31% (alert threshold 15%)."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-005:2025-11-27"
+ },
+ "330|LOC-B|MED-006|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 16.14,
+   "forecast_daily": 9.29,
+   "on_hand": 176,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 176,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-006",
+  "order_up_to": 144.5,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-006:2025-11-27"
+ },
+ "330|LOC-B|MED-006|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 16.14,
+   "forecast_daily": 9.29,
+   "on_hand": 176,
+   "open_orders_qty": 0,
+   "p_stockout_7d": 0.0,
+   "position": 176,
+   "reorder_point": 120.7,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 90,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-006",
+  "order_up_to": 144.5,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-006:2025-11-27"
+ },
+ "330|LOC-B|MED-007|lead_only": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 0.04,
+   "forecast_daily": 0.04,
+   "on_hand": 2,
+   "open_orders_qty": 2,
+   "p_stockout_7d": 0.0,
+   "position": 4,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0
+  },
+  "loc": "LOC-B",
+  "med": "MED-007",
+  "order_up_to": 1.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-007:2025-11-27"
+ },
+ "330|LOC-B|MED-007|review_aware": {
+  "advised_qty": 0,
+  "advisory_only": true,
+  "assumptions": [
+   "Demand over the lead time is approximately the trailing 28-day level (spikes clipped).",
+   "Supplier lead time follows its history; the p90 is used.",
+   "Open orders arrive in full; partial fills and disruptions raise the real risk.",
+   "No clinical judgement is implied; a pharmacist/buyer decides."
+  ],
+  "inputs": {
+   "demand_variance": 0.04,
+   "forecast_daily": 0.04,
+   "on_hand": 2,
+   "open_orders_qty": 2,
+   "p_stockout_7d": 0.0,
+   "position": 4,
+   "reorder_point": 0.5,
+   "review_days": 7,
+   "service_z": 1.64,
+   "shelf_life_days": 240,
+   "supplier_lead_p90_days": 6.0,
+   "trigger": "review_aware"
+  },
+  "loc": "LOC-B",
+  "med": "MED-007",
+  "order_up_to": 1.6,
+  "reasons": [
+   "Inventory position covers expected demand over the supplier lead time and review period."
+  ],
+  "requires_human_review": true,
+  "source_id": "reco:LOC-B:MED-007:2025-11-27"
+ }
+}
