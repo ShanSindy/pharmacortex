@@ -1,0 +1,610 @@
+{
+ "all": {
+  "n_cases": 270,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.04897021852639727,
+    "stockout_days_per_100": 92.81988838153222,
+    "mean_units_on_hand": 4.223855555555556,
+    "unmet_units_per_case": 3642.796296296296,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 1.9666666666666666
+   },
+   "naive_cover": {
+    "fill_rate": 0.9133716882614581,
+    "stockout_days_per_100": 10.322678843226788,
+    "mean_units_on_hand": 46.09466296296296,
+    "unmet_units_per_case": 331.81851851851854,
+    "ending_units_on_hand": 31.14814814814815,
+    "orders_per_case": 51.19259259259259,
+    "units_ordered_per_case": 3477.366666666667,
+    "units_received_per_unit_ordered": 0.9745859201673467,
+    "expired_units_per_case": 1.9703703703703703
+   },
+   "recommended": {
+    "fill_rate": 0.8811796557725778,
+    "stockout_days_per_100": 12.810755961440893,
+    "mean_units_on_hand": 67.0746925925926,
+    "unmet_units_per_case": 455.1259259259259,
+    "ending_units_on_hand": 52.17777777777778,
+    "orders_per_case": 26.474074074074075,
+    "units_ordered_per_case": 3389.4148148148147,
+    "units_received_per_unit_ordered": 0.969898660535742,
+    "expired_units_per_case": 2.6444444444444444
+   },
+   "review_aware": {
+    "fill_rate": 0.9798742989750532,
+    "stockout_days_per_100": 2.380517503805175,
+    "mean_units_on_hand": 88.08170740740741,
+    "unmet_units_per_case": 77.08888888888889,
+    "ending_units_on_hand": 70.98148148148148,
+    "orders_per_case": 49.15555555555556,
+    "units_ordered_per_case": 3792.8185185185184,
+    "units_received_per_unit_ordered": 0.9713640105423408,
+    "expired_units_per_case": 2.6222222222222222
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "demand: stable classes": {
+  "n_cases": 270,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.04897021852639727,
+    "stockout_days_per_100": 92.81988838153222,
+    "mean_units_on_hand": 4.223855555555556,
+    "unmet_units_per_case": 3642.796296296296,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 1.9666666666666666
+   },
+   "naive_cover": {
+    "fill_rate": 0.9133716882614581,
+    "stockout_days_per_100": 10.322678843226788,
+    "mean_units_on_hand": 46.09466296296296,
+    "unmet_units_per_case": 331.81851851851854,
+    "ending_units_on_hand": 31.14814814814815,
+    "orders_per_case": 51.19259259259259,
+    "units_ordered_per_case": 3477.366666666667,
+    "units_received_per_unit_ordered": 0.9745859201673467,
+    "expired_units_per_case": 1.9703703703703703
+   },
+   "recommended": {
+    "fill_rate": 0.8811796557725778,
+    "stockout_days_per_100": 12.810755961440893,
+    "mean_units_on_hand": 67.0746925925926,
+    "unmet_units_per_case": 455.1259259259259,
+    "ending_units_on_hand": 52.17777777777778,
+    "orders_per_case": 26.474074074074075,
+    "units_ordered_per_case": 3389.4148148148147,
+    "units_received_per_unit_ordered": 0.969898660535742,
+    "expired_units_per_case": 2.6444444444444444
+   },
+   "review_aware": {
+    "fill_rate": 0.9798742989750532,
+    "stockout_days_per_100": 2.380517503805175,
+    "mean_units_on_hand": 88.08170740740741,
+    "unmet_units_per_case": 77.08888888888889,
+    "ending_units_on_hand": 70.98148148148148,
+    "orders_per_case": 49.15555555555556,
+    "units_ordered_per_case": 3792.8185185185184,
+    "units_received_per_unit_ordered": 0.9713640105423408,
+    "expired_units_per_case": 2.6222222222222222
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "demand: bursty (specialty)": {
+  "n_cases": 0,
+  "note": "no cases of this kind in the results file (older files lack the reliability labels; bursty items exist only when the run used --slow-movers)",
+  "policies": {},
+  "non_dominated": []
+ },
+ "supplier lead: short (<=3 d)": {
+  "n_cases": 138,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.041694563832314624,
+    "stockout_days_per_100": 93.04149295215406,
+    "mean_units_on_hand": 2.8265869565217394,
+    "unmet_units_per_case": 3215.253623188406,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 0.13043478260869565
+   },
+   "naive_cover": {
+    "fill_rate": 0.929705621908814,
+    "stockout_days_per_100": 8.574548342267223,
+    "mean_units_on_hand": 39.247920289855074,
+    "unmet_units_per_case": 235.84782608695653,
+    "ending_units_on_hand": 17.434782608695652,
+    "orders_per_case": 51.64492753623188,
+    "units_ordered_per_case": 3129.1884057971015,
+    "units_received_per_unit_ordered": 0.9638513482219773,
+    "expired_units_per_case": 0.13043478260869565
+   },
+   "recommended": {
+    "fill_rate": 0.84754324960584,
+    "stockout_days_per_100": 15.072463768115941,
+    "mean_units_on_hand": 48.8766231884058,
+    "unmet_units_per_case": 511.5144927536232,
+    "ending_units_on_hand": 27.05072463768116,
+    "orders_per_case": 26.115942028985508,
+    "units_ordered_per_case": 2867.1521739130435,
+    "units_received_per_unit_ordered": 0.9591474649136774,
+    "expired_units_per_case": 0.13043478260869565
+   },
+   "review_aware": {
+    "fill_rate": 0.9785468996349971,
+    "stockout_days_per_100": 2.362517371451261,
+    "mean_units_on_hand": 66.33866666666667,
+    "unmet_units_per_case": 71.97826086956522,
+    "ending_units_on_hand": 41.44202898550725,
+    "orders_per_case": 49.69565217391305,
+    "units_ordered_per_case": 3337.413043478261,
+    "units_received_per_unit_ordered": 0.9600098140753817,
+    "expired_units_per_case": 0.13043478260869565
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "supplier lead: long (>3 d)": {
+  "n_cases": 132,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.05486790735131919,
+    "stockout_days_per_100": 92.58821087588211,
+    "mean_units_on_hand": 5.684636363636363,
+    "unmet_units_per_case": 4089.7727272727275,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 3.8863636363636362
+   },
+   "naive_cover": {
+    "fill_rate": 0.9001313048197622,
+    "stockout_days_per_100": 12.150269821502699,
+    "mean_units_on_hand": 53.25262121212121,
+    "unmet_units_per_case": 432.1515151515151,
+    "ending_units_on_hand": 45.484848484848484,
+    "orders_per_case": 50.71969696969697,
+    "units_ordered_per_case": 3841.371212121212,
+    "units_received_per_unit_ordered": 0.9837277960639844,
+    "expired_units_per_case": 3.893939393939394
+   },
+   "recommended": {
+    "fill_rate": 0.9084455260071079,
+    "stockout_days_per_100": 10.446243254462432,
+    "mean_units_on_hand": 86.09994696969696,
+    "unmet_units_per_case": 396.17424242424244,
+    "ending_units_on_hand": 78.4469696969697,
+    "orders_per_case": 26.848484848484848,
+    "units_ordered_per_case": 3935.4166666666665,
+    "units_received_per_unit_ordered": 0.9780874921796044,
+    "expired_units_per_case": 5.2727272727272725
+   },
+   "review_aware": {
+    "fill_rate": 0.9809502967488927,
+    "stockout_days_per_100": 2.399335823993358,
+    "mean_units_on_hand": 110.81306818181818,
+    "unmet_units_per_case": 82.43181818181819,
+    "ending_units_on_hand": 101.86363636363636,
+    "orders_per_case": 48.59090909090909,
+    "units_ordered_per_case": 4268.924242424242,
+    "units_received_per_unit_ordered": 0.9806441194112491,
+    "expired_units_per_case": 5.2272727272727275
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "recommended",
+   "review_aware"
+  ]
+ },
+ "supplier reliability: no disruption window in the replay": {
+  "n_cases": 0,
+  "note": "no cases of this kind in the results file (older files lack the reliability labels; bursty items exist only when the run used --slow-movers)",
+  "policies": {},
+  "non_dominated": []
+ },
+ "supplier reliability: disrupted for part of the replay": {
+  "n_cases": 270,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.04897021852639727,
+    "stockout_days_per_100": 92.81988838153222,
+    "mean_units_on_hand": 4.223855555555556,
+    "unmet_units_per_case": 3642.796296296296,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 1.9666666666666666
+   },
+   "naive_cover": {
+    "fill_rate": 0.9133716882614581,
+    "stockout_days_per_100": 10.322678843226788,
+    "mean_units_on_hand": 46.09466296296296,
+    "unmet_units_per_case": 331.81851851851854,
+    "ending_units_on_hand": 31.14814814814815,
+    "orders_per_case": 51.19259259259259,
+    "units_ordered_per_case": 3477.366666666667,
+    "units_received_per_unit_ordered": 0.9745859201673467,
+    "expired_units_per_case": 1.9703703703703703
+   },
+   "recommended": {
+    "fill_rate": 0.8811796557725778,
+    "stockout_days_per_100": 12.810755961440893,
+    "mean_units_on_hand": 67.0746925925926,
+    "unmet_units_per_case": 455.1259259259259,
+    "ending_units_on_hand": 52.17777777777778,
+    "orders_per_case": 26.474074074074075,
+    "units_ordered_per_case": 3389.4148148148147,
+    "units_received_per_unit_ordered": 0.969898660535742,
+    "expired_units_per_case": 2.6444444444444444
+   },
+   "review_aware": {
+    "fill_rate": 0.9798742989750532,
+    "stockout_days_per_100": 2.380517503805175,
+    "mean_units_on_hand": 88.08170740740741,
+    "unmet_units_per_case": 77.08888888888889,
+    "ending_units_on_hand": 70.98148148148148,
+    "orders_per_case": 49.15555555555556,
+    "units_ordered_per_case": 3792.8185185185184,
+    "units_received_per_unit_ordered": 0.9713640105423408,
+    "expired_units_per_case": 2.6222222222222222
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "supplier disruption exposure: lower (<= median 0.049 of replay days)": {
+  "n_cases": 156,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.0511895881279264,
+    "stockout_days_per_100": 92.65015806111697,
+    "mean_units_on_hand": 4.803653846153846,
+    "unmet_units_per_case": 3832.0384615384614,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 3.2884615384615383
+   },
+   "naive_cover": {
+    "fill_rate": 0.9150321403063248,
+    "stockout_days_per_100": 9.984193888303478,
+    "mean_units_on_hand": 50.222891025641026,
+    "unmet_units_per_case": 343.1666666666667,
+    "ending_units_on_hand": 38.75,
+    "orders_per_case": 51.06410256410256,
+    "units_ordered_per_case": 3646.3076923076924,
+    "units_received_per_unit_ordered": 0.9841409645162651,
+    "expired_units_per_case": 3.2948717948717947
+   },
+   "recommended": {
+    "fill_rate": 0.9094913102134752,
+    "stockout_days_per_100": 10.163329820864067,
+    "mean_units_on_hand": 78.7186217948718,
+    "unmet_units_per_case": 365.54487179487177,
+    "ending_units_on_hand": 67.08974358974359,
+    "orders_per_case": 26.67948717948718,
+    "units_ordered_per_case": 3669.1794871794873,
+    "units_received_per_unit_ordered": 0.9799490558917665,
+    "expired_units_per_case": 4.461538461538462
+   },
+   "review_aware": {
+    "fill_rate": 0.985699547654948,
+    "stockout_days_per_100": 1.7140850017562346,
+    "mean_units_on_hand": 102.60798076923076,
+    "unmet_units_per_case": 57.756410256410255,
+    "ending_units_on_hand": 91.11538461538461,
+    "orders_per_case": 48.8525641025641,
+    "units_ordered_per_case": 4000.641025641026,
+    "units_received_per_unit_ordered": 0.9816888319179619,
+    "expired_units_per_case": 4.423076923076923
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "supplier disruption exposure: higher (> median 0.049)": {
+  "n_cases": 114,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.04551033032289986,
+    "stockout_days_per_100": 93.05215092525835,
+    "mean_units_on_hand": 3.430447368421053,
+    "unmet_units_per_case": 3383.8333333333335,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 0.15789473684210525
+   },
+   "naive_cover": {
+    "fill_rate": 0.9107831250773227,
+    "stockout_days_per_100": 10.785868781542899,
+    "mean_units_on_hand": 40.44550877192982,
+    "unmet_units_per_case": 316.2894736842105,
+    "ending_units_on_hand": 20.74561403508772,
+    "orders_per_case": 51.36842105263158,
+    "units_ordered_per_case": 3246.184210526316,
+    "units_received_per_unit_ordered": 0.9598989366732871,
+    "expired_units_per_case": 0.15789473684210525
+   },
+   "recommended": {
+    "fill_rate": 0.8370431770382284,
+    "stockout_days_per_100": 16.43354962749339,
+    "mean_units_on_hand": 51.14089473684211,
+    "unmet_units_per_case": 577.7105263157895,
+    "ending_units_on_hand": 31.771929824561404,
+    "orders_per_case": 26.19298245614035,
+    "units_ordered_per_case": 3006.5789473684213,
+    "units_received_per_unit_ordered": 0.9531145149525894,
+    "expired_units_per_case": 0.15789473684210525
+   },
+   "review_aware": {
+    "fill_rate": 0.970793022392676,
+    "stockout_days_per_100": 3.292477769766883,
+    "mean_units_on_hand": 68.20364912280702,
+    "unmet_units_per_case": 103.54385964912281,
+    "ending_units_on_hand": 43.42982456140351,
+    "orders_per_case": 49.57017543859649,
+    "units_ordered_per_case": 3508.4298245614036,
+    "units_received_per_unit_ordered": 0.9552531371808751,
+    "expired_units_per_case": 0.15789473684210525
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "supplier lead variability: lower (sd/mean <= 0.35)": {
+  "n_cases": 207,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.04598022303748872,
+    "stockout_days_per_100": 93.06333134802462,
+    "mean_units_on_hand": 3.611797101449276,
+    "unmet_units_per_case": 3414.478260869565,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 0.08695652173913043
+   },
+   "naive_cover": {
+    "fill_rate": 0.9197556360023864,
+    "stockout_days_per_100": 9.851101846337105,
+    "mean_units_on_hand": 41.43116425120773,
+    "unmet_units_per_case": 287.19806763285027,
+    "ending_units_on_hand": 21.1256038647343,
+    "orders_per_case": 51.405797101449274,
+    "units_ordered_per_case": 3283.8357487922704,
+    "units_received_per_unit_ordered": 0.9690829329433883,
+    "expired_units_per_case": 0.08695652173913043
+   },
+   "recommended": {
+    "fill_rate": 0.8609457631785676,
+    "stockout_days_per_100": 14.422606048573886,
+    "mean_units_on_hand": 55.76519806763285,
+    "unmet_units_per_case": 497.6811594202899,
+    "ending_units_on_hand": 35.028985507246375,
+    "orders_per_case": 26.014492753623188,
+    "units_ordered_per_case": 3099.0434782608695,
+    "units_received_per_unit_ordered": 0.9634358115796989,
+    "expired_units_per_case": 0.08695652173913043
+   },
+   "review_aware": {
+    "fill_rate": 0.9785506612567523,
+    "stockout_days_per_100": 2.4856065118125867,
+    "mean_units_on_hand": 74.47561352657004,
+    "unmet_units_per_case": 76.76811594202898,
+    "ending_units_on_hand": 49.78260869565217,
+    "orders_per_case": 49.53623188405797,
+    "units_ordered_per_case": 3544.768115942029,
+    "units_received_per_unit_ordered": 0.965196036343962,
+    "expired_units_per_case": 0.08695652173913043
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "supplier lead variability: higher (sd/mean > 0.35)": {
+  "n_cases": 63,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.05652182806182626,
+    "stockout_days_per_100": 92.02000434877147,
+    "mean_units_on_hand": 6.234904761904762,
+    "unmet_units_per_case": 4392.984126984127,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 8.142857142857142
+   },
+   "naive_cover": {
+    "fill_rate": 0.8972482255964109,
+    "stockout_days_per_100": 11.872146118721462,
+    "mean_units_on_hand": 61.417587301587304,
+    "unmet_units_per_case": 478.42857142857144,
+    "ending_units_on_hand": 64.07936507936508,
+    "orders_per_case": 50.492063492063494,
+    "units_ordered_per_case": 4113.253968253968,
+    "units_received_per_unit_ordered": 0.9890211665734077,
+    "expired_units_per_case": 8.158730158730158
+   },
+   "recommended": {
+    "fill_rate": 0.9322828954993898,
+    "stockout_days_per_100": 7.514677103718199,
+    "mean_units_on_hand": 104.23446031746032,
+    "unmet_units_per_case": 315.3015873015873,
+    "ending_units_on_hand": 108.52380952380952,
+    "orders_per_case": 27.984126984126984,
+    "units_ordered_per_case": 4343.492063492064,
+    "units_received_per_unit_ordered": 0.9850497003362082,
+    "expired_units_per_case": 11.047619047619047
+   },
+   "review_aware": {
+    "fill_rate": 0.9832173124518474,
+    "stockout_days_per_100": 2.035225048923679,
+    "mean_units_on_hand": 132.78744444444445,
+    "unmet_units_per_case": 78.14285714285714,
+    "ending_units_on_hand": 140.63492063492063,
+    "orders_per_case": 47.904761904761905,
+    "units_ordered_per_case": 4607.841269841269,
+    "units_received_per_unit_ordered": 0.9869546046421903,
+    "expired_units_per_case": 10.952380952380953
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "recommended",
+   "review_aware"
+  ]
+ },
+ "start cover: low (<= median 12.9 d)": {
+  "n_cases": 137,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.04021538770904787,
+    "stockout_days_per_100": 93.51664833516648,
+    "mean_units_on_hand": 2.3077226277372263,
+    "unmet_units_per_case": 3135.5182481751826,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 0.6131386861313869
+   },
+   "naive_cover": {
+    "fill_rate": 0.9132394177382056,
+    "stockout_days_per_100": 10.056994300569944,
+    "mean_units_on_hand": 38.35868613138686,
+    "unmet_units_per_case": 283.4379562043796,
+    "ending_units_on_hand": 25.364963503649633,
+    "orders_per_case": 51.57664233576642,
+    "units_ordered_per_case": 2993.007299270073,
+    "units_received_per_unit_ordered": 0.9821067110198467,
+    "expired_units_per_case": 0.6131386861313869
+   },
+   "recommended": {
+    "fill_rate": 0.8823902673354709,
+    "stockout_days_per_100": 12.352764723527647,
+    "mean_units_on_hand": 57.025839416058396,
+    "unmet_units_per_case": 384.2189781021898,
+    "ending_units_on_hand": 45.284671532846716,
+    "orders_per_case": 26.912408759124087,
+    "units_ordered_per_case": 2918.131386861314,
+    "units_received_per_unit_ordered": 0.9797290536889921,
+    "expired_units_per_case": 1.0
+   },
+   "review_aware": {
+    "fill_rate": 0.9787360495123614,
+    "stockout_days_per_100": 2.365763423657634,
+    "mean_units_on_hand": 75.37965693430658,
+    "unmet_units_per_case": 69.46715328467154,
+    "ending_units_on_hand": 58.737226277372265,
+    "orders_per_case": 49.65693430656934,
+    "units_ordered_per_case": 3261.065693430657,
+    "units_received_per_unit_ordered": 0.9774468066056952,
+    "expired_units_per_case": 1.3357664233576643
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ },
+ "start cover: high (> median 12.9 d)": {
+  "n_cases": 133,
+  "policies": {
+   "no_order": {
+    "fill_rate": 0.05564959472244235,
+    "stockout_days_per_100": 92.10217324132249,
+    "mean_units_on_hand": 6.1976165413533835,
+    "unmet_units_per_case": 4165.330827067669,
+    "ending_units_on_hand": 0.0,
+    "orders_per_case": 0.0,
+    "units_ordered_per_case": 0.0,
+    "units_received_per_unit_ordered": 1.0,
+    "expired_units_per_case": 3.3609022556390977
+   },
+   "naive_cover": {
+    "fill_rate": 0.913472602214324,
+    "stockout_days_per_100": 10.596353898444741,
+    "mean_units_on_hand": 54.0633007518797,
+    "unmet_units_per_case": 381.65413533834584,
+    "ending_units_on_hand": 37.10526315789474,
+    "orders_per_case": 50.796992481203006,
+    "units_ordered_per_case": 3976.2932330827066,
+    "units_received_per_unit_ordered": 0.9687546681743491,
+    "expired_units_per_case": 3.3684210526315788
+   },
+   "recommended": {
+    "fill_rate": 0.8802560365474272,
+    "stockout_days_per_100": 13.282521371922957,
+    "mean_units_on_hand": 77.42576691729323,
+    "unmet_units_per_case": 528.1654135338346,
+    "ending_units_on_hand": 59.278195488721806,
+    "orders_per_case": 26.022556390977442,
+    "units_ordered_per_case": 3874.872180451128,
+    "units_received_per_unit_ordered": 0.9622728278206606,
+    "expired_units_per_case": 4.338345864661654
+   },
+   "review_aware": {
+    "fill_rate": 0.9807427105440351,
+    "stockout_days_per_100": 2.3957153156864766,
+    "mean_units_on_hand": 101.16577443609023,
+    "unmet_units_per_case": 84.93984962406014,
+    "ending_units_on_hand": 83.59398496240601,
+    "orders_per_case": 48.6390977443609,
+    "units_ordered_per_case": 4340.563909774436,
+    "units_received_per_unit_ordered": 0.9666565620696524,
+    "expired_units_per_case": 3.9473684210526314
+   }
+  },
+  "non_dominated": [
+   "no_order",
+   "naive_cover",
+   "review_aware"
+  ]
+ }
+}
