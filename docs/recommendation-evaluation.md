@@ -163,6 +163,32 @@ so run `experiments/reco_longitudinal.py --expiry --candidate review_aware` afte
 **Adoption is not done and not requested by this change.** If adopted, the default switch needs: an explicit owner decision on the stock-versus-service trade-off, the expiry check above, a final hold-out run of the frozen candidate, and new assistant hold-out versions
 for advice questions (the existing ones stay as they are).
 
+
+## Extended 365-day replay (opt-in scenario `--scenario extended`)
+
+The standard scenario (84 days from two start days) cannot separate the policies on waste: starting stock dominates expiry, so all four policies expire the same units. The extended scenario replays one start day (day-index 307) for 365 days, so stock the policies order ages and expires. Same cases, engine, lots and expiry model; only start days and horizon differ. Case rows also carry `med_class`, `lead_mean` and `start_cover_days` (analysis labels, never visible to a policy). The standard scenario and its results are unchanged.
+
+Command: `python experiments/reco_longitudinal.py --expiry --scenario extended --candidate review_aware [--role validation]`. 270 cases per role (3 seeds x 90 location-medication pairs, one start day each). The sealed hold-out was not run.
+
+**Correction (appended before merge).** An earlier version of these results was produced with a defect found in methodology review: the demand history a policy sees was cut at day 84 whatever the horizon, so decisions after about day 85 of a 365-day replay forecast from stale demand (about 40 of 52 decisions). That inflated order sizes and expiry (about 44 expired units per case against about 2 here) and overstated how much extra stock the candidate needed. The cut now follows the case horizon (`tests/test_extended_replay.py::test_a_late_decision_sees_demand_up_to_the_decision_day...` fails on the old code); standard 84-day results are unaffected because the horizon equals the old cut. The numbers below are from the corrected rerun; the earlier numbers are superseded and should not be quoted.
+
+| Policy (validation, seeds 9301-9303) | Fill | Stockout days per 100 case-days | Mean on hand | Expired units/case |
+|---|---|---|---|---|
+| no_order | 0.049 | 93.2 | 4.2 | 1.4 |
+| naive_cover | 0.916 | 9.9 | 47.1 | 1.4 |
+| recommended (default, `lead_only`) | 0.878 | 12.1 | 68.3 | 2.1 |
+| review_aware (candidate) | 0.981 | 2.1 | 89.6 | 1.9 |
+
+Development seeds (9201-9203) give the same ordering and similar size: fill 0.913 / 0.881 / 0.980 (naive / recommended / review_aware), mean on hand 46.1 / 67.1 / 88.1, expired units per case 2.0 / 2.6 / 2.6.
+
+Paired differences, validation, 95% bootstrap intervals over medication clusters (90 clusters; each medication appears at 3 locations, so cases are not independent; the case-level interval is narrower and is the optimistic bound). Stockout days are per case over 365 days.
+- review_aware minus recommended: fill +0.1025 [+0.0933, +0.1120]; stockout days -36.6 [-39.6, -33.5]; mean on hand +21.3 [+19.3, +23.3]; expired units -0.17 [-0.59, +0.07] (inconclusive).
+- review_aware minus naive_cover: fill +0.0649 [+0.0597, +0.0701]; mean on hand +42.5 [+37.9, +47.3]; expired units +0.47 [+0.02, +1.15] (naive better, borderline).
+
+Reading: over a year the candidate improves service substantially over the current policy with about 21 more units on hand and no clearly different waste; it also holds about 42 more units than naive cover for a smaller fill gain, and may expire slightly more than naive. Whether that inventory is worth it is an owner decision (see the trade-off analysis, the gate and `docs/candidate-selection-protocol.md`).
+
+Limits: one start day per case, so its 365 days are autocorrelated and the effective sample is at most 270 cases, fewer given shared medications, suppliers (12; their disruption windows are shared by about 22 cases each) and seasonality; supplier and seed clusters (12, 3) are too few for intervals, and the three seeds are redrawn catalogs, not a sample of pharmacies; intervals are descriptive for one synthetic generator and are not validated population estimates. Policies observe the uncensored `demanded` series, which a real pharmacy would not (all policies see the same, so comparisons stay paired but absolute levels are optimistic). Lost sales with no substitution; demand does not respond to stockouts or drift. The candidate was designed after looking at development results, and validation seeds 9301-9303 have now been examined several times, so they are not independent confirmation (see the protocol). No claim about a real pharmacy follows. Result files: `docs/results/reco_longitudinal_expiry_extended_review_aware.json` (development), `reco_longitudinal_expiry_extended_validation_review_aware.json` (validation), and for the candidate on the 84-day validation scenario `reco_longitudinal_expiry_validation_review_aware.json` (fill 0.980 vs 0.898 current, 0.928 naive; all four policies expire the same 18.3 units per case there because that horizon is dominated by starting stock).
+
 ## Recommendation evaluation gate (report only; nothing consumes it)
 `src/pharmacortex/reco_gate.py` and `experiments/reco_gate.py` judge a candidate policy against a baseline from a per-case results file. It is separate from the model registry's forecast gate, which
 checks forecast quality and says nothing about what a recommendation does to stock and service. **It never promotes, activates or changes a policy**: the report says so, no application code reads it, and adoption stays a human decision.
