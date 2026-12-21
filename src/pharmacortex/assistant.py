@@ -27,7 +27,8 @@ ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
                                                           "properties": {"text": {"type": "string", "maxLength": 300}, "value": {"type": ["number", "null"]}, "source_id": {"type": "string", "maxLength": 128}}}}}}
 
 _GATE = threading.BoundedSemaphore(1)      # one in-flight generation: a 20B model on a 16 GB GPU does not parallelise safely
-DEADLINE_S = 90.0
+DEADLINE_S = 90.0             # overall budget for one question (tool loop, final answer and repair together)
+MIN_REPAIR_S = 5.0            # a repair round is skipped with less than this left
 GATE_WAIT_S = 5.0
 Runner = Callable[[str, ToolBox, dict, float], dict]
 Repairer = Callable[[str, ToolBox, dict, list, dict], dict | None]
@@ -146,6 +147,7 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
     if (g := guard(question)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
+    repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time
     if not _GATE.acquire(timeout=GATE_WAIT_S):
         return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
     try:
@@ -154,7 +156,7 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
             runner = lambda q, t, sch, d: run_agent(q, t, sch, d, ASSISTANT_SYSTEM)  # noqa: E731
             if repairer is None:
                 from .llm import repair_answer
-                repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM)  # noqa: E731
+                repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM, timeout=repair_budget[0])  # noqa: E731
         out = runner(question, tb, ANSWER_SCHEMA, deadline_s)
         ans = out.get("answer")
         if ans is None:
@@ -162,7 +164,8 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
         else:
             v = verify(ans, tb, question)
             repaired = False
-            if not v["ok"] and repairer is not None:
+            repair_budget[0] = deadline_s - float(out.get("latency_s", 0))      # the repair shares the one overall deadline; with too little left it is skipped
+            if not v["ok"] and repairer is not None and repair_budget[0] >= MIN_REPAIR_S:
                 t0 = time.perf_counter()
                 fixed = repairer(question, tb, ans, v["problems"], ANSWER_SCHEMA)
                 out["latency_s"] = out.get("latency_s", 0) + time.perf_counter() - t0

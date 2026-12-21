@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from .. import forecast as fc
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
-from ..recommend import recommend
+from ..reco_explain import explain
 from ..risk import Snapshot
 from ..risk_prob import stockout_probability
 from ..synth import Dataset
@@ -156,13 +156,16 @@ def make_recommendations(session: Session, location: str | None = None, only_non
         if location and loc != location:
             continue
         for med in snap._catalog.index:
-            r = recommend(snap, loc, med)
+            out = explain(snap, loc, med)      # one calculation: the stored advice and its structured explanation cannot disagree
+            if out["recommendation"] is None:
+                continue
+            r = out["recommendation"]
             if only_nonzero and r["advised_qty"] == 0:
                 continue
             exists = session.scalar(select(m.Recommendation).where(m.Recommendation.as_of == snap.as_of.date(), m.Recommendation.location_id == loc, m.Recommendation.med_id == med))
             if exists:
                 continue
-            rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale=r)
+            rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale={**r, "explanation": out["explanation"]})
             session.add(rec)
             created.append(r)
     return created   # the caller commits, together with its audit row
