@@ -21,6 +21,8 @@ LEAD_CV_SPLIT = 0.35        # splits the generator's four suppliers (cv 0.25, 0.
 def slices(rows: list[dict]) -> dict[str, list[dict]]:
     covers = sorted(r["start_cover_days"] for r in rows)
     median_cover = covers[len(covers) // 2] if covers else 0.0
+    shares = sorted(r["disrupted_share"] for r in rows if "disrupted_share" in r)
+    median_share = shares[len(shares) // 2] if shares else 0.0
     return {
         "all": rows,
         "demand: stable classes": [r for r in rows if r["med_class"] != BURSTY_CLASS],
@@ -29,6 +31,8 @@ def slices(rows: list[dict]) -> dict[str, list[dict]]:
         "supplier lead: long (>3 d)": [r for r in rows if r["lead_mean"] > SHORT_LEAD_DAYS],
         "supplier reliability: no disruption window in the replay": [r for r in rows if r.get("disrupted_share") == 0],
         "supplier reliability: disrupted for part of the replay": [r for r in rows if r.get("disrupted_share", 0) > 0],
+        f"supplier disruption exposure: lower (<= median {median_share:.3f} of replay days)": [r for r in rows if "disrupted_share" in r and r["disrupted_share"] <= median_share],
+        f"supplier disruption exposure: higher (> median {median_share:.3f})": [r for r in rows if "disrupted_share" in r and r["disrupted_share"] > median_share],
         "supplier lead variability: lower (sd/mean <= 0.35)": [r for r in rows if "lead_sd" in r and r["lead_sd"] / r["lead_mean"] <= LEAD_CV_SPLIT],
         "supplier lead variability: higher (sd/mean > 0.35)": [r for r in rows if "lead_sd" in r and r["lead_sd"] / r["lead_mean"] > LEAD_CV_SPLIT],
         f"start cover: low (<= median {median_cover:.1f} d)": [r for r in rows if r["start_cover_days"] <= median_cover],
