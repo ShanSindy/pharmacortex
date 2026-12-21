@@ -49,6 +49,16 @@ def _recommended_review_aware(snap: Snapshot, loc: str, med: str, lead_days: int
 
 POLICIES: dict[str, Callable[[Snapshot, str, str, int], int]] = {"no_order": _no_order, "naive_cover": _naive_cover, "recommended": _recommended}
 CANDIDATES: dict[str, Callable[[Snapshot, str, str, int], int]] = {"review_aware": _recommended_review_aware}   # opt-in variants, never part of the default comparison
+Z_SWEEP = (0.0, 0.84, 1.28, 2.05)       # safety-stock multipliers around the default 1.64 (about 50%, 80%, 90%, 98% cycle service level)
+
+
+def _z_variant(trigger: str, z: float) -> Callable[[Snapshot, str, str, int], int]:
+    return lambda snap, loc, med, lead_days: int(recommend(snap, loc, med, trigger=trigger, service_z=z)["advised_qty"])
+
+
+for _trigger in ("lead_only", "review_aware"):          # configurations for the service-versus-inventory trade-off study (evaluation only)
+    for _z in Z_SWEEP:
+        CANDIDATES[f"{_trigger}_z{_z}"] = _z_variant(_trigger, _z)
 
 
 def _open_arrivals(ds: Dataset, as_of: pd.Timestamp, loc: str, med: str) -> dict[int, float]:
