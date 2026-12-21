@@ -80,7 +80,7 @@ if __name__ == "__main__":
     rows: list[dict] = []
     for seed in SEEDS:
         rows += L.evaluate(generate(seed=seed, slow_movers=args.slow_movers), [START + pd.Timedelta(days=d) for d in START_DAYS], horizon=HORIZON, expiry=args.expiry, candidates=args.candidate)
-    compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "supplier", "med_class", "lead_mean", "start_cover_days", "case_start_on_hand")},
+    compact = [{**{k: r[k] for k in ("seed", "t0", "loc", "med", "supplier", "med_class", "lead_mean", "lead_sd", "disrupted_share", "start_cover_days", "case_start_on_hand")},
                 "policies": {n: {k: round(p[k], 3) for k in KEYS + (EXPIRY_KEYS if args.expiry else ())} for n, p in r["policies"].items()}} for r in rows]
     result = {"eval_version": reco_gate.EVAL_VERSION, "role": args.role, "expiry": args.expiry, "seeds": SEEDS, "start_days": START_DAYS, "scenario": args.scenario, "slow_movers": args.slow_movers, "horizon_days": HORIZON, "review_days": L.REVIEW_DAYS,
               "n_cases": len(rows), "pooled": pooled(rows, HORIZON, args.expiry),
