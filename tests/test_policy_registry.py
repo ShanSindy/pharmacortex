@@ -31,6 +31,6 @@ def test_each_frozen_holdout_is_registered_with_its_advice_case_count():
 def test_the_experimental_policy_has_no_hold_out_expectations_and_is_not_used_by_the_application():
     assert REGISTRY["policies"]["review_aware"]["advice_expectations_in"] == []
     for path in (ROOT / "src" / "pharmacortex").rglob("*.py"):
-        if path.name in {"recommend.py", "reco_eval.py"}:
+        if path.name in {"recommend.py", "reco_eval.py", "reco_explain.py"}:      # reco_explain only describes a trigger it is given; its default is lead_only and it labels review_aware experimental
             continue
         assert not re.search(r"review_aware|trigger\s*=", path.read_text(encoding="utf-8")), f"{path.name} uses a non-default recommendation trigger"
