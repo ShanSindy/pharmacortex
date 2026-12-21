@@ -15,6 +15,7 @@ from pharmacortex import reco_stats
 
 BURSTY_CLASS = "specialty"
 SHORT_LEAD_DAYS = 3.0
+LEAD_CV_SPLIT = 0.35        # splits the generator's four suppliers (cv 0.25, 0.33, 0.33 | 0.42 at the nominal means, so the higher group is one supplier): an analysis choice, not a standard
 
 
 def slices(rows: list[dict]) -> dict[str, list[dict]]:
@@ -26,6 +27,10 @@ def slices(rows: list[dict]) -> dict[str, list[dict]]:
         "demand: bursty (specialty)": [r for r in rows if r["med_class"] == BURSTY_CLASS],
         "supplier lead: short (<=3 d)": [r for r in rows if r["lead_mean"] <= SHORT_LEAD_DAYS],
         "supplier lead: long (>3 d)": [r for r in rows if r["lead_mean"] > SHORT_LEAD_DAYS],
+        "supplier reliability: no disruption window in the replay": [r for r in rows if r.get("disrupted_share") == 0],
+        "supplier reliability: disrupted for part of the replay": [r for r in rows if r.get("disrupted_share", 0) > 0],
+        "supplier lead variability: lower (sd/mean <= 0.35)": [r for r in rows if "lead_sd" in r and r["lead_sd"] / r["lead_mean"] <= LEAD_CV_SPLIT],
+        "supplier lead variability: higher (sd/mean > 0.35)": [r for r in rows if "lead_sd" in r and r["lead_sd"] / r["lead_mean"] > LEAD_CV_SPLIT],
         f"start cover: low (<= median {median_cover:.1f} d)": [r for r in rows if r["start_cover_days"] <= median_cover],
         f"start cover: high (> median {median_cover:.1f} d)": [r for r in rows if r["start_cover_days"] > median_cover],
     }
@@ -38,7 +43,8 @@ def summarize(rows: list[dict], horizon: int, expiry: bool) -> dict[str, dict[st
         n, demand = len(ps), sum(p["demand"] for p in ps)
         out[name] = {"fill_rate": 1.0 - sum(p["unmet"] for p in ps) / demand if demand else 1.0,
                      "stockout_days_per_100": 100.0 * sum(p["stockout_days"] for p in ps) / (n * horizon),
-                     "mean_units_on_hand": sum(p["mean_on_hand"] for p in ps) / n}
+                     "mean_units_on_hand": sum(p["mean_on_hand"] for p in ps) / n,
+                     "units_received_per_unit_ordered": (sum(p.get("units_received", 0.0) for p in ps) / sum(p.get("units_ordered", 0.0) for p in ps)) if sum(p.get("units_ordered", 0.0) for p in ps) else 1.0}
         if expiry:
             out[name]["expired_units_per_case"] = sum(p["expired_units"] for p in ps) / n
     return out
@@ -50,7 +56,7 @@ def report(results: dict) -> dict:
     out = {}
     for label, subset in slices(rows).items():
         if not subset:
-            out[label] = {"n_cases": 0, "note": "no cases of this kind in the results file (bursty items exist only when the run used --slow-movers)", "policies": {}, "non_dominated": []}
+            out[label] = {"n_cases": 0, "note": "no cases of this kind in the results file (older files lack the reliability labels; bursty items exist only when the run used --slow-movers)", "policies": {}, "non_dominated": []}
             continue
         pooled = summarize(subset, horizon, expiry)
         out[label] = {"n_cases": len(subset), "policies": pooled, "non_dominated": reco_stats.non_dominated({n: {m: p[m] for m in direction} for n, p in pooled.items()}, direction)}
