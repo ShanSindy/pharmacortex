@@ -177,6 +177,14 @@ def overview(session: Session) -> dict[str, Any]:
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
 
+def readiness_evidence(session: Session) -> dict[tuple[str, str], dict[str, Any]]:
+    """Stored readiness view of the LATEST recommendation of every (location, medication), read once (one row per series, so the size is bounded by the catalog,
+    not by how many recommendations were generated). The view is validated by `read_snapshot`; nothing is recomputed."""
+    latest = select(func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id).scalar_subquery()
+    return {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
+            for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
+
+
 def review_times(session: Session, recs: list[m.Recommendation]) -> dict[int, str]:
     """When each decided recommendation was reviewed, taken from the audit row written in the same transaction as the decision (there is no review-time column).
     The time is the audit row's server timestamp, i.e. when the review transaction began (PostgreSQL now()); it is not a guaranteed commit order, and a review that waited on the row lock is stamped with its start, not its commit. One query for the whole page, bounded by the ts index (only audit rows newer than the oldest of these recommendations); a recommendation whose audit row is not found simply has no time."""
