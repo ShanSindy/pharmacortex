@@ -12,11 +12,12 @@ import jwt
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import assistant, lifecycle
 from ..assistant_metrics import METRICS
+from ..reco_readiness import read_snapshot
 from . import audit, db, evaluation, repo, security, services, settings, throttle
 from . import models as m
 
@@ -108,36 +109,63 @@ def create_app() -> FastAPI:
                     audit.record(None, "login", outcome="denied", reason="source_blocked", source=source)
             except Exception:    # noqa: BLE001
                 logging.getLogger("pharmacortex.auth").exception("could not record a login failure for source throttling")
-        # Row lock: attempts on one account are counted one at a time, so parallel guesses cannot hide behind lost counter updates.
-        user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())
-        now = dt.datetime.now(dt.UTC)
-        if user is None:
-            security.verify_password(body.password, security.DUMMY_HASH)
-            session.rollback()      # release the pooled connection and the row lock before the independent audit write
-            audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        # One password verification whatever the account's state (locked, inactive, wrong or right password), so the response and the work done
-        # do not reveal which of them applies. A locked account answers exactly like a wrong password: the same status and body as an unknown user.
-        password_ok = security.verify_password(body.password, user.password_hash)
-        if user.locked_until and user.locked_until > now:
-            session.rollback()      # release the pooled connection and the row lock before the independent audit write
-            audit.record(user.username, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        if not user.is_active or not password_ok:
-            user.failed_logins += 1
-            if user.failed_logins >= LOCKOUT_AFTER:
-                user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+        settings.jwt_secret()           # fail before any state changes if tokens cannot be signed
+        # Read, verify, lock, revalidate. The expensive Argon2 verification runs with NO database connection and NO row lock held; only the short
+        # decision step takes the account's row lock, and it re-reads the account under that lock, so a verification result never outlives a change
+        # to the credentials, the account's state or its lockout counter. If the stored hash changed while verifying, the result is discarded and
+        # the attempt is verified once more against the new hash.
+        for _ in range(2):
+            snap = session.execute(select(m.User.password_hash).where(m.User.username == body.username)).first()
+            session.rollback()          # end the read transaction: the pooled connection goes back before the slow work starts
+            try:    # one verification whatever the account's state (unknown, locked, inactive, wrong or right password), so work and answer reveal none of them
+                password_ok, upgrade = security.verify_bounded(body.password, snap[0] if snap else security.DUMMY_HASH, source)
+            except security.VerifierBusy:
+                raise HTTPException(503, "authentication is busy; try again", headers={"Retry-After": "5"}) from None
+            user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())     # short critical section starts here
+            now = dt.datetime.now(dt.UTC)
+            if (user.password_hash if user else None) != (snap[0] if snap else None):
+                session.rollback()      # stale: the account appeared, vanished or changed credentials since the snapshot
+                continue
+            if user is None:
+                session.rollback()      # release the pooled connection and the row lock before the independent audit write
+                audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            if user.locked_until and user.locked_until > now:       # the lockout is judged on the row as locked, not as first read
+                uname = user.username       # read before the rollback expires the object (a later read would check out a second connection)
+                session.rollback()
+                audit.record(uname, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            if not user.is_active or not password_ok:
+                user.failed_logins += 1         # counted on the locked row: parallel guesses cannot hide behind lost counter updates
+                if user.failed_logins >= LOCKOUT_AFTER:
+                    user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+                uname = user.username
+                session.commit()
+                audit.record(uname, "login", outcome="failed", reason="bad_password")
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            user.failed_logins = 0; user.locked_until = None
+            audit.add(session, user.username, "login")
+            username, role, uid, old_hash = user.username, user.role, user.id, user.password_hash
             session.commit()
-            audit.record(user.username, "login", outcome="failed", reason="bad_password")
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        user.failed_logins = 0; user.locked_until = None
-        audit.add(session, user.username, "login")
-        token = security.create_token(user.username, user.role)   # issued only if the reset and its audit row commit
-        session.commit()
-        return {"access_token": token, "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": user.role}
+            if upgrade:     # after the decision and the commit, so a rehash is never part of what a wrong or locked attempt costs; best effort
+                try:
+                    new_hash = security.upgraded_hash(body.password)
+                    session.execute(update(m.User).where(m.User.id == uid, m.User.password_hash == old_hash).values(password_hash=new_hash))     # compare-and-set
+                    session.commit()
+                except Exception as exc:    # noqa: BLE001  (busy slot, database error: the login already succeeded; the upgrade is retried on the next login)
+                    try:
+                        session.rollback()
+                    except Exception:    # noqa: BLE001  (a dead connection must not turn a committed, audited success into an error)
+                        pass
+                    # the exception text is not logged: a database error can carry the statement parameters, which here are password hashes
+                    logging.getLogger("pharmacortex.auth").warning("password hash upgrade skipped (%s)", type(exc).__name__)
+            return {"access_token": security.create_token(username, role), "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": role}    # signed only after the commit
+        audit.record(body.username[:64], "login", outcome="failed", reason="credentials_changed")
+        failed()
+        raise HTTPException(401, "invalid credentials")
 
     @app.get("/auth/me")
     def me(p: Annotated[Principal, Depends(viewer)]) -> Principal:
@@ -253,7 +281,8 @@ def create_app() -> FastAPI:
             stmt = stmt.where(m.Recommendation.status == status)
         rows = session.scalars(stmt).all()
         return {"advisory_only": True, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
-                                                   "reviewed_by": r.reviewed_by, "review_note": r.review_note, "rationale": r.rationale} for r in rows]}
+                                                   "reviewed_by": r.reviewed_by, "review_note": r.review_note, "created_at": r.created_at.isoformat() if r.created_at else None, "rationale": r.rationale,
+                                                   "readiness": read_snapshot(r.rationale)} for r in rows]}
 
     @app.post("/recommendations/generate")
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
