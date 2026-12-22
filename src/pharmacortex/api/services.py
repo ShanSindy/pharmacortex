@@ -94,7 +94,7 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
     hist = W[key].iloc[-history_days:]
     return {"location_id": loc, "med_id": med, "category": cls, "as_of": str(W.index[-1].date()), "horizon_days": h, "unit": "units per day (mean over horizon)",
             "forecast": round(p, 2), "interval_80": [round(lo, 2), round(hi, 2)], "method": route["method"], "model_version_id": model_id,
-            "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": int(v)} for d, v in hist.items()],
+            "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": None if pd.isna(v) else int(v)} for d, v in hist.items()],
             "limitations": ["Intervals are empirical: residual quantiles from all history before the evaluation window (fixed, uncalibrated bounds for the built-in fallback); coverage differs by category.", "Synthetic data: not evidence of real-world accuracy."],
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
@@ -183,6 +183,18 @@ def readiness_evidence(session: Session) -> dict[tuple[str, str], dict[str, Any]
     latest = select(func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id).scalar_subquery()
     return {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
             for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
+
+
+def review_times(session: Session, recs: list[m.Recommendation]) -> dict[int, str]:
+    """When each decided recommendation was reviewed, taken from the audit row written in the same transaction as the decision (there is no review-time column).
+    The time is the audit row's server timestamp, i.e. when the review transaction began (PostgreSQL now()); it is not a guaranteed commit order, and a review that waited on the row lock is stamped with its start, not its commit. One query for the whole page, bounded by the ts index (only audit rows newer than the oldest of these recommendations); a recommendation whose audit row is not found simply has no time."""
+    ids = {str(r.id): r.id for r in recs}
+    created = [r.created_at for r in recs if r.created_at is not None]
+    if not ids or not created:
+        return {}
+    rows = session.execute(select(m.AuditLog.entity_id, func.max(m.AuditLog.ts)).where(
+        m.AuditLog.action == "recommendation.review", m.AuditLog.entity == "recommendation", m.AuditLog.outcome == "ok", m.AuditLog.ts >= min(created), m.AuditLog.entity_id.in_(list(ids))).group_by(m.AuditLog.entity_id)).all()
+    return {ids[e]: t.isoformat() for e, t in rows if e in ids and t is not None}
 
 
 def make_recommendations(session: Session, location: str | None = None, only_nonzero: bool = True) -> list[dict[str, Any]]:
