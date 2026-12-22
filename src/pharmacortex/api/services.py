@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import forecast as fc
@@ -177,13 +177,12 @@ def overview(session: Session) -> dict[str, Any]:
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
 
-def readiness_evidence(session: Session, limit: int = 600) -> dict[tuple[str, str], dict[str, Any]]:
-    """Stored readiness view of the latest recommendation per (location, medication), read once for the assistant (bounded to the newest `limit` recommendations).
-    The view is validated by `read_snapshot`; nothing is recomputed."""
-    out: dict[tuple[str, str], dict[str, Any]] = {}
-    for r in session.scalars(select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(limit)):
-        out.setdefault((r.location_id, r.med_id), {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)})
-    return out
+def readiness_evidence(session: Session) -> dict[tuple[str, str], dict[str, Any]]:
+    """Stored readiness view of the LATEST recommendation of every (location, medication), read once (one row per series, so the size is bounded by the catalog,
+    not by how many recommendations were generated). The view is validated by `read_snapshot`; nothing is recomputed."""
+    latest = select(func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id).scalar_subquery()
+    return {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
+            for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
 
 
 def make_recommendations(session: Session, location: str | None = None, only_nonzero: bool = True) -> list[dict[str, Any]]:

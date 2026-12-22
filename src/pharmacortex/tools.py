@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from typing import Any
 
 import jsonschema
 
@@ -51,7 +52,7 @@ class ToolBox:
     calls: list = field(default_factory=list)
     rejected: list = field(default_factory=list)   # attempted calls outside the whitelist or with invalid args
     results: list = field(default_factory=list)    # every successful tool result, kept so answers can be verified against them
-    readiness: dict = field(default_factory=dict)  # (location_id, med_id) -> stored evidence record, prefetched read-only by the caller (tools open no database connection)
+    readiness: Any = None   # (location_id, med_id) -> stored evidence record: a dict, or a zero-argument callable returning one (read lazily, once, only if the tool is called); None = not provided. Tools open no database connection themselves.
 
     def specs(self) -> list[dict]:
         return [{"type": "function", "function": {"name": n, **s}} for n, s in TOOL_SPECS.items()]
@@ -116,20 +117,33 @@ class ToolBox:
         self.results.append(out)
         return out
 
+    def _readiness_evidence(self) -> dict | None:
+        """The stored evidence, read once. A callable that fails (for example a database error) means unavailable (None), never an empty record and never an error to the caller."""
+        if callable(self.readiness):
+            try:
+                self.readiness = self.readiness()
+            except Exception:    # noqa: BLE001  evidence is optional context; its failure must not fail the answer
+                self.readiness = None
+        return self.readiness if isinstance(self.readiness, dict) else None
+
     def _readiness(self, loc: str, med: str) -> dict:
         """Stored readiness evidence for the latest recommendation of one series. Only what was stored is reported: text is passed through whitelisted fields and bounded;
         nothing is recomputed from current data, and a missing or unreadable record is reported as such, never as ready."""
-        rec = self.readiness.get((loc, med))
+        ev = self._readiness_evidence()
+        rec = ev.get((loc, med)) if isinstance(ev, dict) else None
         base = {"location_id": loc, "med_id": med, "evidence_is": "stored when the recommendation was created; not current inventory", "report_only": "does not change the recommendation"}
+        if ev is None:
+            return {**base, "found": "unknown", "message": "stored readiness evidence is not available to this assistant right now; say so, do not guess", "source_id": f"readiness:{loc}:{med}:unavailable"}
         if not isinstance(rec, dict):
             return {**base, "found": "no", "message": "no stored recommendation for this item, so there is no readiness evidence", "source_id": f"readiness:{loc}:{med}:none"}
         v = rec.get("readiness") if isinstance(rec.get("readiness"), dict) else {"status": "malformed"}
-        out = {**base, "found": "yes", "recommendation_id": rec.get("recommendation_id"), "recommendation_as_of": str(rec.get("as_of")), "recommendation_status": str(rec.get("status")),
+        out = {**base, "found": "yes", "recommendation_ref": f"rec-{rec.get('recommendation_id')}"[:24], "recommendation_as_of": str(rec.get("as_of")), "recommendation_status": str(rec.get("status")),
                "readiness_status": str(v.get("status")), "source_id": f"readiness:{loc}:{med}:{rec.get('as_of')}"}
         if v.get("status") == "assessed":
-            checks = [c for c in v.get("checks", []) if isinstance(c, dict)]
+            raw = v.get("checks")
+            checks = [c for c in raw if isinstance(c, dict)] if isinstance(raw, list) else []
             out["state"] = str(v.get("state"))
-            out["assessed_at"] = str(v.get("assessed_at"))
+            out["assessed_at"] = str(v.get("assessed_at"))[:40]
             out["checks_total"] = len(checks)
             for st in ("ok", "warning", "blocking", "unknown"):
                 out[f"checks_{st}"] = sum(c.get("status") == st for c in checks)

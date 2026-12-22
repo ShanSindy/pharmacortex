@@ -161,7 +161,7 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
-    tb = ToolBox(snap, notes=notes or {}, readiness=readiness or {})
+    tb = ToolBox(snap, notes=notes or {}, readiness=readiness)
     result: dict[str, Any] = {"question": question, "as_of": str(snap.as_of.date()), "ai_generated": False, "verified": False, "fallback_reason": None}
     if (g := guard(question)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
