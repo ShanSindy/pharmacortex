@@ -43,3 +43,11 @@ High: the first version used `check_needs_rehash`, which would have replaced a *
 
 ## Migration
 None. Environment variable `PHARMACORTEX_AUTH_VERIFY_CONCURRENCY` is optional.
+
+## Follow-up review (second Opus 5.5 pass on the fix commit)
+No material security concern was found; the earlier HIGH/MEDIUM/LOW findings were confirmed fixed. Items from that pass, handled here:
+* **Shared-source availability (MEDIUM, deployment dependent)**: peers without a usable address (a reverse proxy without `PHARMACORTEX_TRUSTED_PROXIES`, a Unix socket, the test client) share one `unparsed` bucket. The per-source in-flight cap would let one client keep two requests in flight and 503 everyone else, so that bucket is exempt from the per-source cap (it is already exempt from failure throttling for the same reason). The global verifier bound still applies. Behind a proxy, set trusted proxies so real sources are distinguished.
+* **Hash parameters in logs (LOW)**: a failed rehash logs only the exception type, never its text (a database error can include the password hashes used as statement parameters).
+* **Rollback failure after a committed login (LOW)**: guarded; a dead connection no longer turns a committed, audited success into a 500.
+* **Test gaps closed**: compare-and-set of the rehash (verified by removing the condition and watching the test fail), a failing rehash (busy slot, database error) still returns the token, slots and per-source counters released after a slot timeout and after a verifier exception, and the shared-bucket exemption.
+Not changed: the argon2 variant/version is not compared when deciding to rehash (never a downgrade); a 503 does no verification and counts nothing.

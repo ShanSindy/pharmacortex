@@ -261,12 +261,77 @@ def test_a_guess_that_goes_stale_twice_is_refused_and_counted_for_the_source(cli
         assert s.scalar(select(func.count()).select_from(m.AuditLog).where(m.AuditLog.username == name, m.AuditLog.detail["reason"].as_string() == "credentials_changed")) == 1
 
 
-def test_one_source_cannot_hold_every_slot_and_a_refusal_changes_no_counter(client, monkeypatch):
+def test_one_source_cannot_hold_every_slot_and_the_counter_is_released(monkeypatch):
+    monkeypatch.setattr(security, "SOURCE_INFLIGHT_MAX", 1)
+    gate, entered, out = threading.Event(), threading.Event(), []
+    hashed = security.hash_password(GOOD)
+
+    def slow(pw, h):
+        entered.set(); assert gate.wait(60)
+        return True
+    monkeypatch.setattr(security, "verify_password", slow)
+    t = threading.Thread(target=lambda: out.append(security.verify_bounded(GOOD, hashed, "203.0.113.7")))
+    t.start(); assert entered.wait(30)
+    with pytest.raises(security.VerifierBusy):
+        security.verify_bounded(GOOD, hashed, "203.0.113.7")                       # same source, at its cap: refused at once
+    assert security._inflight == {"203.0.113.7": 1}
+    gate.set(); t.join(60)
+    assert out == [(True, False)] and not security._inflight
+
+
+def test_the_shared_unparsed_source_is_not_capped_so_one_client_cannot_block_everyone(client, monkeypatch):
     monkeypatch.setattr(security, "SOURCE_INFLIGHT_MAX", 1)
     name, hold, out = _user(), Hold(monkeypatch), [None]
     t = _login_async(client, name, GOOD, out)
     hold.wait_entered()
-    r = client.post("/auth/login", json={"username": name, "password": BAD})      # same source (the test client), already at its cap
-    assert r.status_code == 503 and _row(name).failed_logins == 0               # refused at once, not counted against the account
+    r = client.post("/auth/login", json={"username": name, "password": GOOD})       # test-client peers are not IP addresses: they share the UNPARSED bucket
+    assert r.status_code == 200
     hold.release.set(); t.join(60)
-    assert out[0].status_code == 200 and not security._inflight                 # the counter is released
+    assert out[0].status_code == 200 and not security._inflight
+
+
+def test_slots_and_counters_are_released_after_a_timeout_and_after_a_verifier_exception(monkeypatch):
+    monkeypatch.setattr(security, "VERIFY_WAIT_S", 0.2)
+    hashed = security.hash_password(GOOD)
+    slots = security._VERIFY_SLOTS
+    capacity = slots._initial_value
+    held = [slots.acquire() for _ in range(capacity)]                              # every global slot taken
+    with pytest.raises(security.VerifierBusy):
+        security.verify_bounded(GOOD, hashed, "203.0.113.9")
+    assert not security._inflight
+    for _ in held:
+        slots.release()
+    monkeypatch.setattr(security, "verify_password", lambda pw, h: (_ for _ in ()).throw(RuntimeError("verifier broke")))
+    with pytest.raises(RuntimeError):
+        security.verify_bounded(GOOD, hashed, "203.0.113.9")
+    assert not security._inflight
+    free = [slots.acquire(blocking=False) for _ in range(capacity)]                # no slot leaked
+    assert all(free)
+    for _ in free:
+        slots.release()
+
+
+def test_rehash_is_compare_and_set_and_never_overwrites_a_newer_credential(client, monkeypatch):
+    weak = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    name = _user()
+    _update(name, password_hash=weak.hash(GOOD))
+    newer = security.hash_password(OTHER)
+    real = security.upgraded_hash
+
+    def late_change(pw):
+        _update(name, password_hash=newer)                                         # the credential changes after the login committed, before the rehash is written
+        return real(pw)
+    monkeypatch.setattr(security, "upgraded_hash", late_change)
+    r = client.post("/auth/login", json={"username": name, "password": GOOD})
+    assert r.status_code == 200 and _row(name).password_hash == newer              # the rehash of the old password matched nothing
+
+
+@pytest.mark.parametrize("failure", [security.VerifierBusy(), RuntimeError("db gone")])
+def test_a_failing_rehash_does_not_fail_the_login(client, monkeypatch, failure):
+    weak = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    name = _user()
+    _update(name, password_hash=weak.hash(GOOD))
+    before = _row(name).password_hash
+    monkeypatch.setattr(security, "upgraded_hash", lambda pw: (_ for _ in ()).throw(failure))
+    r = client.post("/auth/login", json={"username": name, "password": GOOD})
+    assert r.status_code == 200 and r.json()["access_token"] and _row(name).password_hash == before

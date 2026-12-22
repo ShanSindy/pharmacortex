@@ -154,9 +154,13 @@ def create_app() -> FastAPI:
                     new_hash = security.upgraded_hash(body.password)
                     session.execute(update(m.User).where(m.User.id == uid, m.User.password_hash == old_hash).values(password_hash=new_hash))     # compare-and-set
                     session.commit()
-                except Exception:    # noqa: BLE001  (busy slot, database error: the login already succeeded; the upgrade is retried on the next login)
-                    session.rollback()
-                    logging.getLogger("pharmacortex.auth").warning("password hash upgrade skipped", exc_info=True)
+                except Exception as exc:    # noqa: BLE001  (busy slot, database error: the login already succeeded; the upgrade is retried on the next login)
+                    try:
+                        session.rollback()
+                    except Exception:    # noqa: BLE001  (a dead connection must not turn a committed, audited success into an error)
+                        pass
+                    # the exception text is not logged: a database error can carry the statement parameters, which here are password hashes
+                    logging.getLogger("pharmacortex.auth").warning("password hash upgrade skipped (%s)", type(exc).__name__)
             return {"access_token": security.create_token(username, role), "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": role}    # signed only after the commit
         audit.record(body.username[:64], "login", outcome="failed", reason="credentials_changed")
         failed()

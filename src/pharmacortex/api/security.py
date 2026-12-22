@@ -10,6 +10,7 @@ from argon2 import PasswordHasher, extract_parameters
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from . import settings
+from .throttle import UNPARSED
 
 _ph = PasswordHasher()
 DUMMY_HASH = _ph.hash("not-a-real-password")  # verified when the user does not exist, to keep timing similar
@@ -87,10 +88,12 @@ def upgraded_hash(pw: str) -> str:
 def verify_bounded(pw: str, hashed: str, source: str = "") -> tuple[bool, bool]:
     """Verify `pw` against `hashed` within the global bound and the per-source in-flight cap. Returns (ok, stored_hash_needs_upgrade). Exactly one Argon2
     run happens here whatever the outcome, so timing does not reveal a correct password; any rehash is done by the caller after the decision."""
-    with _inflight_lock:
-        if _inflight.get(source, 0) >= SOURCE_INFLIGHT_MAX:
-            raise VerifierBusy
-        _inflight[source] = _inflight.get(source, 0) + 1
+    capped = source not in ("", UNPARSED)      # peers without a usable address share one bucket (proxy without trusted-proxy config, Unix socket): a per-source cap would let one client block everyone, so only the global bound applies
+    if capped:
+        with _inflight_lock:
+            if _inflight.get(source, 0) >= SOURCE_INFLIGHT_MAX:
+                raise VerifierBusy
+            _inflight[source] = _inflight.get(source, 0) + 1
     try:
         if not _VERIFY_SLOTS.acquire(timeout=VERIFY_WAIT_S):
             raise VerifierBusy
@@ -100,7 +103,8 @@ def verify_bounded(pw: str, hashed: str, source: str = "") -> tuple[bool, bool]:
             _VERIFY_SLOTS.release()
         return ok, ok and needs_upgrade(hashed)
     finally:
-        with _inflight_lock:
-            _inflight[source] -= 1
-            if not _inflight[source]:
-                del _inflight[source]
+        if capped:
+            with _inflight_lock:
+                _inflight[source] -= 1
+                if not _inflight[source]:
+                    del _inflight[source]
