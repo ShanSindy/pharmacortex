@@ -56,6 +56,132 @@ describe("replenishment review", () => {
   });
 });
 
+describe("recommendation review experience", () => {
+  const fact = (name: string, value: number, unit = "units", source = "test") => ({ name, value, unit, source });
+  const explanation = (over: Record<string, unknown> = {}) => ({
+    version: 1, policy: { name: "default (lead-time trigger)", experimental: false, note: "Active default policy." },
+    observed_facts: [fact("inventory_on_hand", 12)], derived_calculations: [fact("target_inventory", 80)], assumptions: ["Open orders arrive in full."],
+    recommendation: { advised_quantity: 40, unit: "units", action: "order", why: "Order advised: inventory position 12 is below the reorder point 30.", quantity_steps: [{ step: "shortfall", value: 68, rule: "not below zero" }, { step: "shelf_life_cap", value: 90, applied: false }], requires_human_review: true },
+    missing_information: [], uncertainty: { note: "Safety stock covers demand variability only." }, limitations: ["Advisory only."], ...over,
+  });
+  const withRec = (rationale: unknown, readiness: unknown = undefined, extra: (url: string) => { status?: number; body: unknown } | undefined = () => undefined) => (url: string) => {
+    if (url.replace(/^\/api/, "").split("?")[0] === "/recommendations") return { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale, ...(readiness === undefined ? {} : { readiness }) }] } };
+    return extra(url);
+  };
+
+  it("separates facts, calculations, quantity steps, assumptions and limitations and says a person must review", async () => {
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ explanation: explanation() }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    const panel = await screen.findByRole("region", { name: "Recommendation explanation" });
+    for (const name of ["Observed facts", "Derived calculations", "Quantity steps", "Assumptions", "Uncertainty", "Limitations"]) expect(within(panel).getByRole("region", { name })).toBeInTheDocument();
+    expect(within(panel).getByText(/Active policy/)).toBeInTheDocument();
+    expect(panel).toHaveTextContent(/shelf life cap: 90 - not applied/i);
+    expect(within(panel).getByText(/a person must review/i)).toBeInTheDocument();
+  });
+
+  it("labels an experimental policy as experimental, never as active", async () => {
+    const e = explanation({ policy: { name: "review-aware trigger", experimental: true, note: "Experimental policy, evaluated only on synthetic data; it is not the active policy." } });
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ explanation: e }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    const panel = await screen.findByRole("region", { name: "Recommendation explanation" });
+    expect(within(panel).getByText("Experimental policy")).toBeInTheDocument();
+    expect(within(panel).queryByText("Active policy")).not.toBeInTheDocument();
+  });
+
+  it("shows missing information prominently and does not present no recommendation as zero", async () => {
+    const e = explanation({ policy: null, observed_facts: [], derived_calculations: [], assumptions: [], uncertainty: {},
+      recommendation: { advised_quantity: null, unit: "units", action: "no_recommendation", why: "no demand history", quantity_steps: [], requires_human_review: true },
+      missing_information: [{ input: "demand history", detail: "no demand history", effect: "no quantity is advised" }] });
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ explanation: e }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    expect(await screen.findByRole("note", { name: "Missing information" })).toHaveTextContent(/demand history/);
+    expect(screen.getByText(/not the same as advising zero/i)).toBeInTheDocument();
+  });
+
+  it("falls back to the plain rationale for a recommendation without a structured explanation", async () => {
+    const { user } = await signInAs("analyst", "/recommendations", withRec({ reorder_point: 120 }));
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    expect(await screen.findByText("Deterministic rationale")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recommendation explanation" })).not.toBeInTheDocument();
+  });
+
+  it("explains a concurrent-review conflict, closes the form and refreshes the list", async () => {
+    let lists = 0;
+    const h = (url: string, init: RequestInit) => {
+      const path = url.replace(/^\/api/, "").split("?")[0];
+      if (path === "/recommendations") { lists++; return withRec({ explanation: explanation() })(url); }
+      if (path === "/recommendations/7/review" && init.method === "POST") return { status: 409, body: { detail: "already reviewed" } };
+      return undefined;
+    };
+    const { user } = await signInAs("analyst", "/recommendations", h);
+    await user.click(await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }));
+    await user.type(screen.getByLabelText(/review note/i), "Looks right");
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+    expect(await screen.findByText(/already reviewed by someone else/i)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: /review MED-001/i })).not.toBeInTheDocument();
+    expect(lists).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("recommendation readiness evidence", () => {
+  const check = (name: string, status: string, detail = "observed", effect = "supported") => ({ check: name, status, detail, effect });
+  const assessed = (state: string, checks: unknown[]) => ({ status: "assessed", schema_version: 1, state, assessed_at: "2026-12-31T08:00:00+00:00", as_of: "2026-12-31", checks, assumptions: ["Limits are configurable assumptions."], report_only: true, requires_human_review: true });
+  const list = (readiness: unknown) => (url: string) => url.replace(/^\/api/, "").split("?")[0] === "/recommendations"
+    ? { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale: {}, ...(readiness === undefined ? {} : { readiness }) }] } } : undefined;
+  const open = async (readiness: unknown) => {
+    const { user } = await signInAs("analyst", "/recommendations", list(readiness));
+    return { user, row: await screen.findByRole("row", { name: /MED-001/ }), btn: await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }) };
+  };
+
+  it("shows a ready recommendation with its checks as text, not only colour", async () => {
+    const { user, row, btn } = await open(assessed("ready", [check("inventory_observation", "ok"), check("demand_history", "ok")]));
+    expect(row).toHaveTextContent("Ready");
+    await user.click(btn);
+    const panel = await screen.findByRole("region", { name: "Data readiness" });
+    expect(within(panel).getByRole("table", { name: "Readiness checks" })).toHaveTextContent(/inventory observation.*OK/i);
+    expect(within(panel).queryByRole("note", { name: /may be unreliable/i })).not.toBeInTheDocument();
+    expect(panel).toHaveTextContent(/not a clinical finding/i);
+  });
+
+  it("explains why a recommendation with limitations may be unreliable", async () => {
+    const { user, row, btn } = await open(assessed("ready_with_warnings", [check("inventory_observation", "ok"), check("demand_history", "warning", "9 observed demand days in the last 28", "the demand level rests on little data")]));
+    expect(row).toHaveTextContent("Ready with limitations");
+    await user.click(btn);
+    const note = await screen.findByRole("note", { name: /may be unreliable/i });
+    expect(note).toHaveTextContent(/demand history \(warning\).*9 observed demand days.*little data/i);
+  });
+
+  it("marks a not-ready recommendation as such and keeps it reviewable", async () => {
+    const { user, row, btn } = await open(assessed("not_ready", [check("inventory_observation", "blocking", "no inventory observation", "inventory position is unknown")]));
+    expect(row).toHaveTextContent("Not ready");
+    await user.click(btn);
+    expect(await screen.findByRole("note", { name: /may be unreliable/i })).toHaveTextContent(/blocking/i);
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+  });
+
+  it("says plainly when readiness was not assessed", async () => {
+    const { user, row, btn } = await open({ status: "not_assessed", reason: "the readiness assessment failed (RuntimeError)" });
+    expect(row).toHaveTextContent("Not assessed");
+    await user.click(btn);
+    expect(await screen.findByText(/could not be assessed.*not a statement that the data are ready/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a historical recommendation", { status: "no_evidence", detail: "This recommendation was created before readiness evidence was stored." }, /No readiness evidence/, /created before readiness evidence was stored/],
+    ["an unreadable snapshot", { status: "malformed", detail: "The stored readiness evidence could not be read." }, /Readiness unreadable/, /could not be read/],
+    ["an unsupported version", { status: "unsupported_version", detail: "The stored readiness evidence uses a layout this version cannot display." }, /Readiness unreadable/, /cannot display/],
+    ["an older API without the field", undefined, /No readiness evidence/, /No readiness evidence is available/],
+  ])("never presents %s as ready", async (_n, readiness, summary, detail) => {
+    const { user, row, btn } = await open(readiness);
+    expect(row).toHaveTextContent(summary);
+    expect(row).not.toHaveTextContent(/^.*\bReady\b(?! with)/);
+    await user.click(btn);
+    const panel = await screen.findByRole("region", { name: "Data readiness" });
+    expect(panel).toHaveTextContent(detail);
+    expect(panel).toHaveTextContent(/not a statement that the data are ready/i);
+  });
+});
+
 describe("models and evaluation", () => {
   it("shows limitations from the evaluation endpoint and an empty registry state", async () => {
     await signInAs("viewer", "/models");
@@ -86,5 +212,39 @@ describe("forecast uncertainty", () => {
     await user.selectOptions(await screen.findByLabelText("Medication"), "MED-002");
     expect(await screen.findByText("71.0%")).toBeInTheDocument();
     expect(screen.getByText(/too narrow/i)).toBeInTheDocument();
+  });
+});
+
+describe("overview review queue", () => {
+  const ov = (queue: unknown, extra: Record<string, unknown> = {}) => (url: string) => url.replace(/^\/api/, "") === "/overview"
+    ? { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [], review_queue: queue, ...extra } } : undefined;
+
+  it("groups pending recommendations by stored readiness, in words, and links to the queue", async () => {
+    await signInAs("viewer", "/");
+    const card = await screen.findByRole("region", { name: /waiting for review/i });
+    expect(card).toHaveTextContent(/3.*pending/);
+    expect(within(card).getByText("Ready with limitations")).toBeInTheDocument();
+    expect(within(card).getByText("No readiness evidence")).toBeInTheDocument();
+    expect(within(card).queryByText("Not ready")).not.toBeInTheDocument();           // zero buckets are not listed
+    expect(card).toHaveTextContent(/not assumed to be ready/i);
+    expect(within(card).getByRole("link", { name: /open the review queue/i })).toHaveAttribute("href", "/recommendations");
+    expect(screen.getByRole("group", { name: /open purchase orders/i })).toHaveTextContent(/120 units; 1 past expected date/);
+  });
+
+  it("says plainly when nothing is waiting", async () => {
+    await signInAs("viewer", "/", ov({ pending: 0, truncated: false, by_readiness: {} }));
+    expect(await screen.findByText("Nothing is waiting for review.")).toBeInTheDocument();
+  });
+
+  it("marks a capped count as a lower bound", async () => {
+    await signInAs("viewer", "/", ov({ pending: 2000, truncated: true, by_readiness: { ready: 2000 } }));
+    const stat = await screen.findByRole("group", { name: /pending review/i });
+    expect(stat).toHaveTextContent("2000+");
+  });
+
+  it("still renders when an older API does not send the queue", async () => {
+    await signInAs("viewer", "/", ov(undefined));
+    expect(await screen.findByRole("group", { name: /stockout alerts/i })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /waiting for review/i })).not.toBeInTheDocument();
   });
 });
