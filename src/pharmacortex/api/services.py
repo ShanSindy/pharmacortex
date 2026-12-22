@@ -13,6 +13,8 @@ from .. import forecast as fc
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
+from ..reco_readiness import SNAPSHOT_KEY
+from ..reco_readiness import snapshot as readiness_snapshot
 from ..risk import Snapshot
 from ..risk_prob import stockout_probability
 from ..synth import Dataset
@@ -165,7 +167,7 @@ def make_recommendations(session: Session, location: str | None = None, only_non
             exists = session.scalar(select(m.Recommendation).where(m.Recommendation.as_of == snap.as_of.date(), m.Recommendation.location_id == loc, m.Recommendation.med_id == med))
             if exists:
                 continue
-            rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale={**r, "explanation": out["explanation"]})
+            rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale={**r, "explanation": out["explanation"], SNAPSHOT_KEY: readiness_snapshot(snap, loc, med)})
             session.add(rec)
             created.append(r)
     return created   # the caller commits, together with its audit row
