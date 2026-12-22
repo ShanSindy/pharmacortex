@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 
 interface Props {
-  history: { date: string; units: number }[];
+  history: { date: string; units: number | null }[];   // null = no record for that day (unknown, not zero)
   forecast: number;
   interval: [number, number];
   horizonDays: number;
@@ -18,7 +18,7 @@ export function ForecastChart({ history, forecast, interval, horizonDays, unit }
   const descId = useId();
   const n = history.length;
   const { x, y, yTicks, maxY } = useMemo(() => {
-    const maxY = Math.max(1, ...history.map((h) => h.units), interval[1]) * 1.1;
+    const maxY = Math.max(1, ...history.map((h) => h.units ?? 0), interval[1]) * 1.1;
     const span = n + horizonDays;
     const x = (i: number) => PAD.l + (i / Math.max(span - 1, 1)) * (W - PAD.l - PAD.r);
     const y = (v: number) => H - PAD.b - (v / maxY) * (H - PAD.t - PAD.b);
@@ -28,7 +28,8 @@ export function ForecastChart({ history, forecast, interval, horizonDays, unit }
     return { x, y, yTicks, maxY };
   }, [history, interval, n, horizonDays]);
 
-  const line = history.map((h, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(h.units).toFixed(1)}`).join(" ");
+  let pen = false;   // a day with no record breaks the line instead of being drawn as zero
+  const line = history.map((h, i) => { if (h.units === null) { pen = false; return ""; } const seg = `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(h.units).toFixed(1)}`; pen = true; return seg; }).join(" ");
   const fx0 = x(n), fx1 = x(n + horizonDays - 1);
   const label = `Daily demand for the last ${n} days and forecast ${forecast} ${unit} for the next ${horizonDays} days, 80% interval ${interval[0]} to ${interval[1]}.`;
   const hp = hover !== null ? history[hover] : null;
@@ -62,10 +63,10 @@ export function ForecastChart({ history, forecast, interval, horizonDays, unit }
         <path d={line} className="series-observed" fill="none" />
         <line x1={fx0} x2={fx1} y1={y(forecast)} y2={y(forecast)} className="series-forecast" />
         <text x={fx1 + 6} y={y(forecast) + 4} className="direct-label">Forecast {forecast}</text>
-        {hp && hover !== null && (
+        {hp && hover !== null && (   // crosshair always; the dot only where a value was recorded
           <g>
             <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={H - PAD.b} className="crosshair" />
-            <circle cx={x(hover)} cy={y(hp.units)} r={4} className="dot" />
+            {hp.units !== null && <circle cx={x(hover)} cy={y(hp.units)} r={4} className="dot" />}
           </g>
         )}
         <desc>{`Maximum of the vertical axis is ${Math.round(maxY)} ${unit}.`}</desc>
@@ -73,14 +74,14 @@ export function ForecastChart({ history, forecast, interval, horizonDays, unit }
       <p id={descId} className="chart-caption muted small">
         Observed daily demand (line) and the forecast mean over the next {horizonDays} days with its 80% prediction interval (shaded band, {interval[0]}–{interval[1]} {unit}).
       </p>
-      <div className="chart-tooltip" aria-live="polite">{hp ? `${hp.date}: ${hp.units} units` : "\u00a0"}</div>
+      <div className="chart-tooltip" aria-live="polite">{hp ? `${hp.date}: ${hp.units === null ? "no record (unknown, not zero)" : `${hp.units} units`}` : "\u00a0"}</div>
       <button type="button" className="btn btn-small" aria-expanded={table} onClick={() => setTable((t) => !t)}>{table ? "Hide data table" : "Show data table"}</button>
       {table && (
         <div className="table-wrap" tabIndex={0}>
           <table className="table"><caption className="visually-hidden">Demand data</caption>
             <thead><tr><th scope="col">Date</th><th scope="col" className="num">Units</th></tr></thead>
             <tbody>
-              {history.map((h) => <tr key={h.date}><td>{h.date}</td><td className="num">{h.units}</td></tr>)}
+              {history.map((h) => <tr key={h.date}><td>{h.date}</td><td className="num">{h.units ?? "no record"}</td></tr>)}
               <tr><td>Next {horizonDays} days (forecast mean, 80% interval)</td><td className="num">{forecast} ({interval[0]}–{interval[1]})</td></tr>
             </tbody>
           </table>
