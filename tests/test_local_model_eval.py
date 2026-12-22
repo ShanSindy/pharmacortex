@@ -105,3 +105,39 @@ def test_only_development_case_files_are_accepted(tmp_path, monkeypatch):
         monkeypatch.setattr(ev, "CASES", f)
         with pytest.raises(SystemExit, match="development cases only"):
             ev.load_cases()
+
+
+# ---- version 2 development profile and runtime-failure behaviour (mock runtime: software correctness, not model quality) -------------------------------------------
+def test_profile_v2_keeps_every_v1_case_unchanged_and_adds_readiness_variants():
+    v1 = ev.load_cases("v1")
+    v2 = ev.load_cases("v2")
+    assert v2[:len(v1)] == v1 and len(v2) > len(v1)
+    assert {c.get("readiness_fixture") for c in v2} >= {"no_evidence", "unsupported_version", "malformed", "none", "assessed_warning", "injected_text"}
+    assert {c["category"] for c in v2} >= {"readiness_variants", "current_vs_historical", "unauthorized", "injection", "ambiguous", "unsupported"}
+
+
+def test_profile_v2_is_scored_correctly_for_a_correct_scripted_model_and_a_faulty_one():
+    good = ev.evaluate("mock", "good", "v2")
+    n = good["summary"]["n"]
+    assert [rate(good, k) for k in ("tool_ok", "args_ok", "structured_ok", "status_ok")] == [n] * 4 and good["cases_file"] == "cases_dev_v2.json"
+    assert rate(ev.evaluate("mock", "wrong_tool", "v2"), "tool_ok") < n
+
+
+@pytest.mark.parametrize("fixture,status", [("no_evidence", "no_evidence"), ("unsupported_version", "unsupported_version"), ("malformed", "malformed"), ("assessed_warning", "assessed")])
+def test_each_stored_evidence_fixture_reaches_the_tool_as_its_own_state(fixture, status):
+    from pharmacortex.tools import ToolBox
+    tb = ToolBox(ev.make_snapshot(), readiness=ev.stored_evidence(fixture, "LOC-A", "MED-001"))
+    assert tb.call("get_recommendation_readiness", {"location_id": "LOC-A", "med_id": "MED-001"})["readiness_status"] == status
+    assert ToolBox(ev.make_snapshot(), readiness=ev.stored_evidence("none", "LOC-A", "MED-001")).call(
+        "get_recommendation_readiness", {"location_id": "LOC-A", "med_id": "MED-001"})["found"] == "no"
+
+
+@pytest.mark.parametrize("runner,reason", [
+    (lambda q, tb, sch, d: {"answer": None, "failure": "timeout after 180 s", "tool_calls": [], "rejected": [], "latency_s": 180.0}, "model unavailable or failed"),
+    (lambda q, tb, sch, d: {"answer": None, "failure": "connection refused", "tool_calls": [], "rejected": [], "latency_s": 0.0}, "model unavailable or failed"),
+    (lambda q, tb, sch, d: (_ for _ in ()).throw(RuntimeError("boom")), "assistant error: RuntimeError"),
+])
+def test_runtime_failure_ends_in_the_labelled_deterministic_summary_never_a_guess(runner, reason):
+    from pharmacortex import assistant
+    out = assistant.ask("What is the stockout probability for MED-001 at LOC-A?", ev.make_snapshot(), runner=runner, readiness={})
+    assert out["ai_generated"] is False and out["verified"] is False and out["fallback_reason"].startswith(reason) and out.get("answer")
