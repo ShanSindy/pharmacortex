@@ -100,7 +100,7 @@ export default function RecommendationsPage() {
             { key: "readiness", header: "Readiness", render: (r) => { const s = readinessSummary(r.readiness); return <Badge tone={s.tone}>{s.text}</Badge>; } },
             { key: "status", header: "Status", render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
             { key: "reviewed_by", header: "Reviewer", render: (r) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },
-            { key: "review_note", header: "Review note", render: (r) => r.review_note ?? "�" },
+            { key: "review_note", header: "Review note", render: (r) => r.review_note ?? "—" },
             ...(analyst ? [{ key: "act", header: "Action", render: (r: Recommendation) => r.status === "pending"
               ? <button type="button" className="btn btn-small" aria-label={`Review ${r.med_id} at ${r.location_id}`} onClick={() => { setMsg(null); setActive(r); }}>Review</button> : "—" }] : []),
           ]} />
