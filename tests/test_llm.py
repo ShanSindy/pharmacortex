@@ -276,3 +276,13 @@ def test_the_eight_call_budget_and_malformed_calls_still_count_under_deadline_en
     out = llm.run_agent("q", ToolBox(snap), ANSWER_SCHEMA, deadline_s=120.0)
     attempts = len(out["tool_calls"]) + sum(1 for r in out["rejected"] if r["reason"] != "tool call budget exhausted")
     assert attempts == llm.MAX_TOOL_CALLS and any(r["reason"] == "tool call budget exhausted" for r in out["rejected"]) and len(seen) >= 2
+
+def test_thinking_mode_is_explicit_when_configured_and_unchanged_otherwise(monkeypatch):
+    for model, env, expect in [("gpt-oss:20b", None, "low"), ("qwen3:8b", None, None), ("qwen3:8b", "false", False), ("qwen3:8b", "true", True),
+                               ("gpt-oss:20b", "high", "high"), ("qwen3:8b", "MEDIUM", "medium"), ("qwen3:8b", "banana", None), ("gpt-oss:20b", "banana", "low"), ("qwen3:8b", "", None)]:
+        monkeypatch.setattr(llm, "MODEL", model)
+        if env is None:
+            monkeypatch.delenv("PHARMACORTEX_THINK", raising=False)
+        else:
+            monkeypatch.setenv("PHARMACORTEX_THINK", env)
+        assert llm.think_setting() == expect, (model, env)

@@ -28,10 +28,23 @@ SYSTEM = ("You are a pharmacy operations assistant working ONLY from tool result
           "(5) answer with JSON only when asked for the final answer.")
 
 
+def think_setting() -> bool | str | None:
+    """Thinking mode sent to the runtime. `PHARMACORTEX_THINK` (true, false, low, medium, high) sets it explicitly for any model; unset keeps the previous behaviour:
+    `low` for gpt-oss models (their reasoning effort cannot be switched off) and nothing for other models (the model's own default applies). An unrecognised value is
+    ignored with the previous behaviour rather than sent to the runtime."""
+    v = os.environ.get("PHARMACORTEX_THINK", "").strip().lower()
+    if v in ("true", "false"):
+        return v == "true"
+    if v in ("low", "medium", "high"):
+        return v
+    return "low" if MODEL.startswith("gpt-oss") else None
+
+
 def chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180, temperature=0.0, seed=None):
     body = {"model": MODEL, "stream": False, "messages": messages,
             "options": {"temperature": temperature, "num_ctx": 8192, "num_predict": num_predict, **({"seed": seed} if seed is not None else {})}}
-    if MODEL.startswith("gpt-oss"): body["think"] = "low"
+    think = think_setting()
+    if think is not None: body["think"] = think
     if tools: body["tools"] = tools
     if fmt: body["format"] = fmt
     req = urllib.request.Request(HOST + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
