@@ -196,8 +196,9 @@ def read_snapshot(rationale: Any) -> dict[str, Any]:
     if s.get("status") == "not_assessed":
         return {"status": "not_assessed", "schema_version": v, "reason": str(s.get("reason", ""))[:300], "assessed_at": s.get("assessed_at")}
     checks = s.get("checks")
-    ok = (s.get("status") == "assessed" and s.get("state") in _STATES and isinstance(checks, list) and checks
-          and all(isinstance(c, dict) and c.get("status") in _STATUSES and isinstance(c.get("check"), str) and isinstance(c.get("detail"), str) and isinstance(c.get("effect"), str) for c in checks))
+    state = s.get("state")
+    ok = (s.get("status") == "assessed" and isinstance(state, str) and state in _STATES and isinstance(checks, list) and checks
+          and all(isinstance(c, dict) and isinstance(c.get("status"), str) and c.get("status") in _STATUSES and isinstance(c.get("check"), str) and isinstance(c.get("detail"), str) and isinstance(c.get("effect"), str) for c in checks))
     if not ok or not isinstance(checks, list):
         return {"status": "malformed", "detail": "The stored readiness evidence could not be read."}
     return {"status": "assessed", "schema_version": v, "state": s["state"], "assessed_at": s.get("assessed_at"), "as_of": s.get("as_of"), "readiness_version": s.get("readiness_version"),
