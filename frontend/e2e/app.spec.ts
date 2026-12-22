@@ -76,7 +76,7 @@ test.describe("real server", () => {
     await page.getByLabel("Status").selectOption("");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: /generate/i })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Review /i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Review MED-\d+ at /i })).toHaveCount(0);      // the per-row review action; the sortable "Review note" column header is a button too
   });
 
   test("assistant answers are labelled as AI explanation or deterministic summary", async ({ page }) => {
