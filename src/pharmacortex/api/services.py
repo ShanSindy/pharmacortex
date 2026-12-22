@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import forecast as fc
@@ -175,6 +175,26 @@ def overview(session: Session) -> dict[str, Any]:
             "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
             "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
+
+
+def readiness_evidence(session: Session) -> dict[tuple[str, str], dict[str, Any]]:
+    """Stored readiness view of the LATEST recommendation of every (location, medication), read once (one row per series, so the size is bounded by the catalog,
+    not by how many recommendations were generated). The view is validated by `read_snapshot`; nothing is recomputed."""
+    latest = select(func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id).scalar_subquery()
+    return {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
+            for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
+
+
+def review_times(session: Session, recs: list[m.Recommendation]) -> dict[int, str]:
+    """When each decided recommendation was reviewed, taken from the audit row written in the same transaction as the decision (there is no review-time column).
+    The time is the audit row's server timestamp, i.e. when the review transaction began (PostgreSQL now()); it is not a guaranteed commit order, and a review that waited on the row lock is stamped with its start, not its commit. One query for the whole page, bounded by the ts index (only audit rows newer than the oldest of these recommendations); a recommendation whose audit row is not found simply has no time."""
+    ids = {str(r.id): r.id for r in recs}
+    created = [r.created_at for r in recs if r.created_at is not None]
+    if not ids or not created:
+        return {}
+    rows = session.execute(select(m.AuditLog.entity_id, func.max(m.AuditLog.ts)).where(
+        m.AuditLog.action == "recommendation.review", m.AuditLog.entity == "recommendation", m.AuditLog.outcome == "ok", m.AuditLog.ts >= min(created), m.AuditLog.entity_id.in_(list(ids))).group_by(m.AuditLog.entity_id)).all()
+    return {ids[e]: t.isoformat() for e, t in rows if e in ids and t is not None}
 
 
 def make_recommendations(session: Session, location: str | None = None, only_nonzero: bool = True) -> list[dict[str, Any]]:
