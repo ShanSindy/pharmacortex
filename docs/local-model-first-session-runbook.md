@@ -31,14 +31,13 @@ Record the output in the session log. Driver must be at least 551.61.
 Download the standalone archive named on https://docs.ollama.com/windows (`ollama-windows-amd64.zip`; the owner confirms the exact release and checks its published SHA-256 if one is listed) and extract it to `.local\ollama\`, so that `.local\ollama\ollama.exe` exists (the layout `tools/ollama_ctl.py` expects; `.local` is git-ignored). Do not run `OllamaSetup.exe`, which installs per user and starts a tray app that would share state with other applications.
 
 ## 2. Start, loopback only, one model, one inference, bounded context
-`tools/ollama_ctl.py start` binds `127.0.0.1:11437` (not the default 11434, so it cannot collide with another instance) with cloud features disabled. Before starting set, in the same shell:
+`tools/ollama_ctl.py start` binds `127.0.0.1:11437` (not the default 11434, so it cannot collide with another instance) with cloud features disabled. The script itself sets `OLLAMA_HOST`, `OLLAMA_MODELS` (`.local\models`), `OLLAMA_NO_CLOUD=1`, `OLLAMA_KEEP_ALIVE=5m` and `OLLAMA_CONTEXT_LENGTH=8192`, and passes through the rest of the shell environment, so only the concurrency limits need to be set first, in the same shell:
 ```powershell
 $env:OLLAMA_MAX_LOADED_MODELS = "1"; $env:OLLAMA_NUM_PARALLEL = "1"; $env:OLLAMA_MAX_QUEUE = "8"
-$env:OLLAMA_CONTEXT_LENGTH = "8192"; $env:OLLAMA_KEEP_ALIVE = "5m"; $env:OLLAMA_MODELS = "$PWD\.local\ollama\models"
 python tools/ollama_ctl.py start
 python tools/ollama_ctl.py status          # must report running on 127.0.0.1:11437
 ```
-Verify loopback binding: `netstat -ano | findstr 11437` shows only `127.0.0.1`. (If the control script does not pass these variables through to the server process, that is a defect to fix first, not to work around.)
+Verify loopback binding: `netstat -ano | findstr 11437` shows only `127.0.0.1`. Confirm after start that the three limits reached the server (the server log under `.local` records its configuration).
 
 ## 3. Pull (needs the explicit authorization named above)
 ```powershell
@@ -83,7 +82,7 @@ With the evaluation model loaded and idle, and then with it answering: (a) recor
 ```powershell
 python tools/ollama_ctl.py stop      # checks the server runs .local\ollama\ollama.exe before ending it and its model runner
 ```
-Confirm the port is free (`netstat -ano | findstr 11437` empty), VRAM returned to the baseline from step 0, and the other application's processes are untouched. Models stay in `.local\ollama\models` (git-ignored) unless the owner asks for their removal.
+Confirm the port is free (`netstat -ano | findstr 11437` empty), VRAM returned to the baseline from step 0, and the other application's processes are untouched. Models stay in `.local\models` (git-ignored) unless the owner asks for their removal.
 
 ## Not decided here
 Acceptance thresholds, whether to pull the fallback speculatively, whether to share one runtime with the other application instead of running a second server (a shared server would change `OLLAMA_MAX_LOADED_MODELS` and eviction behaviour for both and needs the other owner's consent), and the quiet window for contention tests.
