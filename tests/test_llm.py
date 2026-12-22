@@ -154,6 +154,12 @@ def _http_500(body: bytes):
     return urllib.error.HTTPError("http://127.0.0.1:11437/api/chat", 500, "Internal Server Error", None, io.BytesIO(body))  # type: ignore[arg-type]
 
 
+def _http_400(body: bytes):
+    import io
+    import urllib.error
+    return urllib.error.HTTPError("http://127.0.0.1:11437/api/chat", 400, "Bad Request", None, io.BytesIO(body))  # type: ignore[arg-type]
+
+
 def test_an_unparsable_tool_call_in_the_final_answer_is_retried_like_malformed_output(snap, monkeypatch):
     # gpt-oss sometimes emits an invented (e.g. SQL) tool call although no tools are offered; Ollama answers HTTP 500
     bad = _http_500(b'{"error":"error parsing tool call: raw=\'SELECT * FROM inventory\', err=invalid character"}')
@@ -286,3 +292,64 @@ def test_thinking_mode_is_explicit_when_configured_and_unchanged_otherwise(monke
         else:
             monkeypatch.setenv("PHARMACORTEX_THINK", env)
         assert llm.think_setting() == expect, (model, env)
+
+
+def test_an_unrecognised_thinking_value_is_ignored_with_a_warning_that_does_not_echo_it(monkeypatch, caplog):
+    monkeypatch.setattr(llm, "MODEL", "qwen3:8b")
+    monkeypatch.setenv("PHARMACORTEX_THINK", "super-secret-value")
+    with caplog.at_level("WARNING", logger="pharmacortex.llm"):
+        assert llm.think_setting() is None
+    assert "unrecognised PHARMACORTEX_THINK" in caplog.text and "super-secret-value" not in caplog.text
+
+
+def test_reasoning_text_from_the_model_never_reaches_the_result_the_answer_or_the_failure(snap, monkeypatch):
+    secret = "PRIVATE-CHAIN-OF-THOUGHT-7731"
+    first = msg(tool_calls=[TOOL]); first["message"]["thinking"] = secret
+    final = msg(final_json()); final["message"]["thinking"] = secret + " again"
+    seen = script(monkeypatch, [first, msg(""), final])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"]["status"] == "answered"
+    assert secret not in json.dumps(out, default=str)                 # not in the answer, the failure, the tool log or any other returned field
+    assert set(out) == {"answer", "failure", "tool_calls", "rejected", "latency_s", "tools_s", "tokens_in", "tokens_out", "steps"}
+    assert seen                                                        # the loop ran; the reasoning stays inside the local message list only
+
+
+def test_reasoning_text_alone_is_not_accepted_as_an_answer(snap, monkeypatch):
+    thought = {"message": {"role": "assistant", "content": "", "thinking": final_json()}, "prompt_eval_count": 1, "eval_count": 1}
+    script(monkeypatch, [msg(tool_calls=[TOOL]), thought, dict(thought), dict(thought), dict(thought)])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and out["failure"]                    # a JSON answer found only in the thinking field is never used
+
+
+def test_a_model_that_rejects_the_thinking_setting_gives_no_answer_and_is_not_retried(snap, monkeypatch):
+    monkeypatch.setenv("PHARMACORTEX_THINK", "true")
+    seen = script(monkeypatch, [_http_400(b'{"error":"\\"llama3.2:3b\\" does not support thinking"}')])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and "HTTPError" in out["failure"] and len(seen) == 1
+
+
+def test_the_thinking_setting_does_not_change_the_bounds_of_the_request(monkeypatch):
+    got = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            got["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            data = json.dumps({"message": {"role": "assistant", "content": "hi"}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(llm, "HOST", f"http://127.0.0.1:{srv.server_port}")
+        monkeypatch.setattr(llm, "MODEL", "qwen3:8b")
+        monkeypatch.setenv("PHARMACORTEX_THINK", "false")
+        llm.chat([{"role": "user", "content": "q"}], fmt={"type": "object"}, num_predict=321, temperature=0.0)
+    finally:
+        srv.shutdown()
+    b = got["body"]
+    assert b["think"] is False and b["format"] == {"type": "object"} and b["stream"] is False
+    assert b["options"]["num_predict"] == 321 and b["options"]["num_ctx"] == 8192 and b["options"]["temperature"] == 0.0
