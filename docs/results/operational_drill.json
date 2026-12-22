@@ -1,0 +1,178 @@
+{
+ "role": "operational drill on synthetic data in disposable databases",
+ "platform": "win32",
+ "revisions": [
+  "0001",
+  "0002",
+  "0003",
+  "0004",
+  "0005"
+ ],
+ "steps": [
+  {
+   "step": "upgrade one revision at a time to head",
+   "ok": true,
+   "evidence": {
+    "revisions": [
+     "0001",
+     "0002",
+     "0003",
+     "0004",
+     "0005"
+    ],
+    "return_codes": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "step": "database is at the newest revision",
+   "ok": true,
+   "evidence": "0005 (head)"
+  },
+  {
+   "step": "downgrade one revision at a time to base",
+   "ok": true,
+   "evidence": [
+    {
+     "rc": 0,
+     "err": ""
+    },
+    {
+     "rc": 0,
+     "err": ""
+    },
+    {
+     "rc": 0,
+     "err": ""
+    },
+    {
+     "rc": 0,
+     "err": ""
+    },
+    {
+     "rc": 0,
+     "err": ""
+    }
+   ]
+  },
+  {
+   "step": "upgrade to head again after a full downgrade",
+   "ok": true,
+   "evidence": "head"
+  },
+  {
+   "step": "recommendation generation",
+   "ok": true,
+   "evidence": {
+    "status": 200
+   }
+  },
+  {
+   "step": "every stored recommendation carries a readiness snapshot status",
+   "ok": true,
+   "evidence": {
+    "n": 2,
+    "statuses": [
+     "assessed"
+    ]
+   }
+  },
+  {
+   "step": "concurrent reviews: one 200, the rest 409, one audit row",
+   "ok": true,
+   "evidence": {
+    "codes": [
+     200,
+     409,
+     409,
+     409,
+     409,
+     409,
+     409,
+     409
+    ],
+    "audit_rows": 1
+   }
+  },
+  {
+   "step": "a viewer cannot review (403) and the item stays pending",
+   "ok": true,
+   "evidence": 403
+  },
+  {
+   "step": "audit log rows cannot be updated or deleted (runtime and owner role)",
+   "ok": true,
+   "evidence": {
+    "runtime_update": "refused",
+    "runtime_delete": "refused",
+    "owner_update": "refused",
+    "owner_delete": "refused"
+   }
+  },
+  {
+   "step": "a second active model version of the same name is refused",
+   "ok": true,
+   "evidence": "refused: IntegrityError"
+  },
+  {
+   "step": "backup written",
+   "ok": true,
+   "evidence": {
+    "bytes": 119455
+   }
+  },
+  {
+   "step": "restored row counts equal the source for every table",
+   "ok": true,
+   "evidence": {
+    "tables": 15,
+    "rows": 16869,
+    "diff": {}
+   }
+  },
+  {
+   "step": "restored recommendations (with readiness snapshots), audit rows and users are identical",
+   "ok": true,
+   "evidence": {
+    "source": {
+     "recommendations": "b46689f32ab28277",
+     "audit": "f06877b4ffc008df",
+     "users": "0583865f61f09a30"
+    },
+    "restored": {
+     "recommendations": "b46689f32ab28277",
+     "audit": "f06877b4ffc008df",
+     "users": "0583865f61f09a30"
+    }
+   }
+  },
+  {
+   "step": "migration revision preserved in the restored copy",
+   "ok": true,
+   "evidence": "0005"
+  },
+  {
+   "step": "append-only protection survives the restore",
+   "ok": true,
+   "evidence": "refused"
+  },
+  {
+   "step": "restore over an existing database and dropping the operational database are refused",
+   "ok": true,
+   "evidence": {
+    "restore_over": "refused",
+    "drop_operational": "refused"
+   }
+  }
+ ],
+ "all_passed": true,
+ "scratch_databases_dropped": [
+  "pharmacortex_test_drill44d28154",
+  "pharmacortex_test_drillrestored9451c"
+ ]
+}
