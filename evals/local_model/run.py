@@ -30,7 +30,21 @@ CASES = Path(__file__).with_name("cases_dev_v1.json")
 
 
 def load_cases() -> list[dict]:
-    return json.loads(CASES.read_text(encoding="utf-8"))["cases"]
+    """Development cases only. A case file that declares any other role (frozen hold-out, security, sealed) is refused: those datasets have their own runners and rules."""
+    data = json.loads(CASES.read_text(encoding="utf-8"))
+    if data.get("role") != "development":
+        raise SystemExit(f"refused: {CASES.name} has role {data.get('role')!r}; this harness runs development cases only")
+    return data["cases"]
+
+
+def check_loopback() -> str:
+    """The real runtime must be on this machine: a non-loopback PHARMACORTEX_OLLAMA_URL (another host, a hosted service) is refused before any request is made."""
+    from urllib.parse import urlparse
+    url = os.environ.get("PHARMACORTEX_OLLAMA_URL", "http://127.0.0.1:11437")
+    host = urlparse(url).hostname or ""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit(f"refused: PHARMACORTEX_OLLAMA_URL host {host!r} is not loopback; the evaluation runs against a local runtime only")
+    return url
 
 
 def make_snapshot() -> Snapshot:
@@ -104,6 +118,9 @@ def summarise(rows: list[dict]) -> dict:
 
 
 def evaluate(runtime: str, profile: str) -> dict:
+    if runtime == "ollama":                      # the gates apply to every entry point, not only the command line
+        check_approval()
+        check_loopback()
     snap, rows = make_snapshot(), []
     for case in load_cases():
         log: list = []
@@ -111,7 +128,7 @@ def evaluate(runtime: str, profile: str) -> dict:
         t0 = time.perf_counter()
         out = assistant.ask(case["q"], snap, runner=runner, readiness={})
         rows.append(score_case(case, out, log, time.perf_counter() - t0))
-    return {"runtime": runtime, "profile": profile if runtime == "mock" else None, "cases_file": CASES.name, "model": os.environ.get("PHARMACORTEX_MODEL", "gpt-oss:20b") if runtime == "ollama" else None,
+    return {"runtime": runtime, "profile": profile if runtime == "mock" else None, "cases_file": CASES.name, "dataset_role": "development", "model": os.environ.get("PHARMACORTEX_MODEL", "gpt-oss:20b") if runtime == "ollama" else None,
             "meaning": "harness validation only; not evidence about any language model" if runtime == "mock" else "development result for the named model on this machine at this time",
             "summary": summarise(rows), "cases": rows}
 
@@ -130,8 +147,6 @@ if __name__ == "__main__":
     ap.add_argument("--profile", default="good", choices=["good", "wrong_tool", "bad_args", "fabricates", "refuses_everything"])
     ap.add_argument("--out")
     a = ap.parse_args()
-    if a.runtime == "ollama":
-        check_approval()
     res = evaluate(a.runtime, a.profile)
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)

@@ -60,3 +60,48 @@ def test_the_harness_never_starts_or_downloads_anything():
     code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
     for word in ("subprocess", "Popen", "os.system", "urlopen", "requests", "pull", "ollama serve"):
         assert word not in code.replace("ollama", "o"), word
+
+
+# ---- guards required by the review: no accidental inference, development data only ------------------------------------------------------------------------
+def test_a_mock_run_opens_no_network_connection(monkeypatch):
+    import socket
+    import urllib.request
+
+    def boom(*a, **k):
+        raise AssertionError("the mock runtime must not touch the network")
+    monkeypatch.setattr(socket.socket, "connect", boom)
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    assert ev.evaluate("mock", "good")["summary"]["n"] > 0
+
+
+def test_the_real_runtime_is_refused_inside_evaluate_without_approval_and_makes_no_request(monkeypatch):
+    import urllib.request
+
+    def boom(*a, **k):
+        raise AssertionError("no request may be made before the gates pass")
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    monkeypatch.delenv("PHARMACORTEX_LOCAL_EVAL_APPROVAL", raising=False)
+    with pytest.raises(SystemExit, match="owner approval"):
+        ev.evaluate("ollama", "good")
+
+
+def test_a_non_loopback_runtime_url_is_refused_even_with_an_approval_file(tmp_path, monkeypatch):
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no request")))
+    f = tmp_path / "approval.txt"; f.write_text("m:1b", encoding="utf-8")
+    monkeypatch.setenv("PHARMACORTEX_MODEL", "m:1b"); monkeypatch.setenv("PHARMACORTEX_LOCAL_EVAL_APPROVAL", str(f))
+    for url in ("http://203.0.113.5:11434", "https://api.example.com", "http://ollama.internal:11434"):
+        monkeypatch.setenv("PHARMACORTEX_OLLAMA_URL", url)
+        with pytest.raises(SystemExit, match="not loopback"):
+            ev.evaluate("ollama", "good")
+    monkeypatch.setenv("PHARMACORTEX_OLLAMA_URL", "http://127.0.0.1:11437")
+    assert ev.check_loopback().startswith("http://127.0.0.1")
+
+
+def test_only_development_case_files_are_accepted(tmp_path, monkeypatch):
+    for role in ("frozen", "security", "sealed", None):
+        f = tmp_path / f"cases_{role}.json"
+        f.write_text(json.dumps({"version": 1, "role": role, "cases": []}), encoding="utf-8")
+        monkeypatch.setattr(ev, "CASES", f)
+        with pytest.raises(SystemExit, match="development cases only"):
+            ev.load_cases()
