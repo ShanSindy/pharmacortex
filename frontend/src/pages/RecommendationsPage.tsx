@@ -8,7 +8,7 @@ import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 import { ExplanationPanel, explanationOf } from "../components/ExplanationPanel";
-import { ReadinessPanel, readinessSummary } from "../components/ReadinessPanel";
+import { ReadinessPanel, readinessKey, readinessSummary } from "../components/ReadinessPanel";
 
 const tone = (s: string) => (s === "accepted" ? "ok" : s === "rejected" ? "critical" : "warning");
 
@@ -52,6 +52,7 @@ export default function RecommendationsPage() {
   const { user, client } = useSession();
   const [status, setStatus] = useState("pending");
   const [loc, setLoc] = useState("");
+  const [rd, setRd] = useState("");
   const path = `/recommendations${qs({ status })}`;
   const { data, error, loading, reload } = useApi<{ items: Recommendation[] }>(path);
   const [active, setActive] = useState<Recommendation | null>(null);
@@ -59,7 +60,7 @@ export default function RecommendationsPage() {
   const [genErr, setGenErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const analyst = canAct(user?.role, "analyst");
-  const rows = (data?.items ?? []).filter((r) => !loc || r.location_id === loc);
+  const rows = (data?.items ?? []).filter((r) => (!loc || r.location_id === loc) && (!rd || readinessKey(r.readiness) === rd));
 
   async function generate() {
     setBusy(true); setGenErr(null); setMsg(null);
@@ -78,6 +79,11 @@ export default function RecommendationsPage() {
             <option value="pending">Pending review</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option><option value="">All</option>
           </select></div>
         <LocationSelect value={loc} onChange={setLoc} />
+        <div className="field"><label htmlFor="rd">Data readiness</label>
+          <select id="rd" value={rd} onChange={(e) => setRd(e.target.value)}>
+            <option value="">All</option><option value="not_ready">Not ready</option><option value="ready_with_warnings">Ready with limitations</option><option value="ready">Ready</option>
+            <option value="not_assessed">Not assessed</option><option value="no_evidence">No readiness evidence</option><option value="unreadable">Readiness unreadable</option>
+          </select></div>
         {analyst && <button type="button" className="btn btn-primary" onClick={generate} disabled={busy}>{busy ? "Generating…" : "Generate recommendations"}</button>}
       </div>
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
@@ -87,13 +93,14 @@ export default function RecommendationsPage() {
       {active && <ReviewForm rec={active} onCancel={() => setActive(null)} onDone={(m) => { setActive(null); setMsg(m); reload(); }} onConflict={(m) => { setActive(null); setMsg(null); setGenErr(m); reload(); }} />}
       {data && (
         <DataTable<Recommendation> caption="Recommendations" captionHidden rows={rows} rowKey={(r) => String(r.id)}
-          empty={status === "pending" ? (analyst ? "Nothing waiting for review. Generate recommendations to create new ones." : "Nothing waiting for review.") : "No recommendations match."}
+          empty={rd || loc ? "No recommendations match these filters." : status === "pending" ? (analyst ? "Nothing waiting for review. Generate recommendations to create new ones." : "Nothing waiting for review.") : "No recommendations match."}
           columns={[
             { key: "med_id", header: "Medication" }, { key: "location_id", header: "Location" },
             { key: "advised_qty", header: "Advised qty", numeric: true }, { key: "as_of", header: "As of" },
             { key: "readiness", header: "Readiness", render: (r) => { const s = readinessSummary(r.readiness); return <Badge tone={s.tone}>{s.text}</Badge>; } },
             { key: "status", header: "Status", render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
             { key: "reviewed_by", header: "Reviewer", render: (r) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },
+            { key: "review_note", header: "Review note", render: (r) => r.review_note ?? "�" },
             ...(analyst ? [{ key: "act", header: "Action", render: (r: Recommendation) => r.status === "pending"
               ? <button type="button" className="btn btn-small" aria-label={`Review ${r.med_id} at ${r.location_id}`} onClick={() => { setMsg(null); setActive(r); }}>Review</button> : "—" }] : []),
           ]} />

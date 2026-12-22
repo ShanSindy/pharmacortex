@@ -21,6 +21,13 @@ export function readinessSummary(r: Readiness | undefined): { text: string; tone
   }
 }
 
+/** Filter key for the stored evidence; matches the buckets used by the overview. */
+export function readinessKey(r: Readiness | undefined): string {
+  if (!r || r.status === "no_evidence") return "no_evidence";
+  if (r.status === "assessed") return r.state;
+  return r.status === "not_assessed" ? "not_assessed" : "unreadable";
+}
+
 const CHECK_TEXT: Record<ReadinessCheck["status"], string> = { ok: "OK", warning: "Warning", blocking: "Blocking", unknown: "Unknown" };
 const CHECK_TONE: Record<ReadinessCheck["status"], Tone> = { ok: "ok", warning: "warning", blocking: "critical", unknown: "neutral" };
 

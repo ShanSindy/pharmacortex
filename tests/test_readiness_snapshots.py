@@ -117,6 +117,7 @@ def test_generated_recommendations_store_the_snapshot_in_the_same_row_and_the_ap
         assert i["rationale"]["readiness"]["status"] == "assessed" and i["readiness"]["status"] == "assessed"
         assert i["readiness"]["state"] in ("ready", "ready_with_warnings", "not_ready") and i["readiness"]["checks"]
         assert i["readiness"]["requires_human_review"] is True
+        assert i["created_at"] and i["created_at"].startswith("20")                 # when the recommendation was created, for the review list
         assert i["advised_qty"] == i["rationale"]["advised_qty"]               # readiness does not alter the quantity
 
 
