@@ -1,10 +1,30 @@
 import { Link } from "react-router";
 import { useApi } from "../useApi";
-import type { ExpiryRisk, Overview, StockoutRisk } from "../types";
+import type { ExpiryRisk, Overview, ReviewQueue, StockoutRisk } from "../types";
 import { PageHeader, Stat } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { BarCell } from "../components/BarCell";
 import { Badge, ErrorBanner, Loading } from "../components/States";
+
+const QUEUE_LABEL: Record<string, string> = { ready: "Ready", ready_with_warnings: "Ready with limitations", not_ready: "Not ready", not_assessed: "Not assessed", no_evidence: "No readiness evidence", unreadable: "Readiness unreadable" };
+const QUEUE_TONE: Record<string, "ok" | "warning" | "critical" | "neutral"> = { ready: "ok", ready_with_warnings: "warning", not_ready: "critical", not_assessed: "warning", no_evidence: "neutral", unreadable: "warning" };
+
+function ReviewQueueCard({ q }: { q: ReviewQueue }) {
+  const rows = Object.entries(q.by_readiness).filter(([, n]) => n > 0);
+  return (
+    <section className="card" aria-labelledby="rq">
+      <h2 id="rq">Recommendations waiting for review</h2>
+      {q.pending === 0 ? <p>Nothing is waiting for review.</p> : (
+        <>
+          <p><strong className="num">{q.pending}</strong>{q.truncated ? "+" : ""} pending, grouped by the data-readiness evidence stored when each was created. Readiness is a report on the inputs; every recommendation still needs a person's review.</p>
+          <ul className="plain">{rows.map(([k, n]) => <li key={k}><Badge tone={QUEUE_TONE[k] ?? "neutral"}>{QUEUE_LABEL[k] ?? k}</Badge> <span className="num">{n}</span></li>)}</ul>
+          {q.by_readiness.no_evidence > 0 && <p className="muted small">Recommendations without readiness evidence were created before it was stored; they are not assumed to be ready.</p>}
+        </>
+      )}
+      <p><Link to="/recommendations">Open the review queue</Link></p>
+    </section>
+  );
+}
 
 export function OverviewPage() {
   const { data, error, loading, reload } = useApi<Overview>("/overview");
@@ -20,8 +40,11 @@ export function OverviewPage() {
             <Stat label="Expiry alerts" value={data.expiry_alerts} hint="≥ 5 units likely to expire unsold in 30 days" />
             <Stat label="Units at expiry risk" value={data.expiring_units_30d} unit="units" hint="next 30 days" />
             <Stat label="Series with anomalies" value={data.anomaly_series} hint="last 14 days" />
+            {data.review_queue && <Stat label="Pending review" value={data.review_queue.truncated ? `${data.review_queue.pending}+` : data.review_queue.pending} hint="advisory recommendations" />}
+            {data.outstanding_orders && <Stat label="Open purchase orders" value={data.outstanding_orders.open_orders} hint={`${data.outstanding_orders.open_units} units; ${data.outstanding_orders.overdue_orders} past expected date`} />}
             <Stat label="Medications · locations" value={`${data.medications} · ${data.locations}`} />
           </section>
+          {data.review_queue && <ReviewQueueCard q={data.review_queue} />}
           <div className="grid-2">
             <section className="card" aria-labelledby="top-so">
               <h2 id="top-so">Highest stockout risk</h2>
