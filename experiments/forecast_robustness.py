@@ -31,7 +31,7 @@ ALPHA = 0.1
 
 
 def ets_nanaware(W: pd.DataFrame, h: int, alpha: float = ALPHA) -> pd.DataFrame:
-    """ets_weekly with the update skipped on unknown days (the level is carried, not poisoned or pulled to zero). Experiment-local; production code is unchanged."""
+    """ets_weekly with the update skipped on unknown days (the level is carried, not poisoned or pulled to zero). Originally experiment-local; production now has the same behaviour (PR #72) and the equality is tested."""
     T, S = W.shape
     arr = W.to_numpy(float)
     fac = fm._weekday_factors(W).to_numpy().reshape(T, fm.WEEK, S)
