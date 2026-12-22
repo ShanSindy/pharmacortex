@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+from collections import Counter
 from typing import Any
 
 import numpy as np
@@ -13,6 +14,8 @@ from .. import forecast as fc
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
+from ..reco_readiness import SNAPSHOT_KEY, read_snapshot
+from ..reco_readiness import snapshot as readiness_snapshot
 from ..risk import Snapshot
 from ..risk_prob import stockout_probability
 from ..synth import Dataset
@@ -138,6 +141,31 @@ def anomalies(location: str | None = None) -> list[dict[str, Any]]:
     return out
 
 
+QUEUE_SCAN_LIMIT = 2000
+QUEUE_BUCKETS = ("ready", "ready_with_warnings", "not_ready", "not_assessed", "no_evidence", "unreadable")
+
+
+def review_queue(session: Session) -> dict[str, Any]:
+    """Pending recommendations grouped by the readiness evidence stored with them. Reads only what was stored: nothing is re-assessed, and a recommendation without
+    usable evidence is counted as such, never as ready."""
+    rows = session.scalars(select(m.Recommendation.rationale).where(m.Recommendation.status == "pending").order_by(m.Recommendation.id.desc()).limit(QUEUE_SCAN_LIMIT + 1)).all()
+    shown = rows[:QUEUE_SCAN_LIMIT]
+    counts: Counter[str] = Counter()
+    for r in shown:
+        v = read_snapshot(r)
+        counts["ready" if v["status"] == "assessed" and v["state"] == "ready" else v["state"] if v["status"] == "assessed" else
+               "not_assessed" if v["status"] == "not_assessed" else "no_evidence" if v["status"] == "no_evidence" else "unreadable"] += 1
+    return {"pending": len(shown), "truncated": len(rows) > QUEUE_SCAN_LIMIT, "by_readiness": {k: counts.get(k, 0) for k in QUEUE_BUCKETS}}
+
+
+def outstanding_orders() -> dict[str, Any]:
+    """Purchase orders without a receipt date as of the data date (units on order are counted once; overdue means past the expected date)."""
+    snap = STATE.snap
+    po = snap._po[snap._po.receipt_date.isna()]
+    valid = po[po.qty_ordered.notna() & (po.qty_ordered >= 0)]
+    return {"open_orders": int(len(po)), "open_units": int(valid.qty_ordered.sum()), "overdue_orders": int((po.expected_date < snap.as_of).sum()), "invalid_quantity_orders": int(len(po) - len(valid))}
+
+
 def overview(session: Session) -> dict[str, Any]:
     snap = STATE.snap
     so = stockout_risks(min_p=P_THRESHOLD)
@@ -145,7 +173,7 @@ def overview(session: Session) -> dict[str, Any]:
     an = anomalies()
     return {"as_of": str(snap.as_of.date()), "medications": int(len(snap._catalog)), "locations": int(len(snap.ds.locations)),  # type: ignore[attr-defined]
             "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
-            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD,
+            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
 
@@ -165,7 +193,7 @@ def make_recommendations(session: Session, location: str | None = None, only_non
             exists = session.scalar(select(m.Recommendation).where(m.Recommendation.as_of == snap.as_of.date(), m.Recommendation.location_id == loc, m.Recommendation.med_id == med))
             if exists:
                 continue
-            rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale={**r, "explanation": out["explanation"]})
+            rec = m.Recommendation(as_of=snap.as_of.date(), location_id=loc, med_id=med, advised_qty=r["advised_qty"], rationale={**r, "explanation": out["explanation"], SNAPSHOT_KEY: readiness_snapshot(snap, loc, med)})
             session.add(rec)
             created.append(r)
     return created   # the caller commits, together with its audit row
