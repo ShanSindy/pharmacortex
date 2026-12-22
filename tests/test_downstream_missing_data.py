@@ -63,3 +63,15 @@ def test_unavailable_forecasts_are_counted_not_filled(rows):
 def test_only_development_seeds_are_accepted_by_the_command_line():
     text = (ROOT / "experiments" / "downstream_missing_data.py").read_text(encoding="utf-8")
     assert "development seeds only" in text and "9201, 9202, 9203" in text
+
+
+def test_the_evaluation_is_reproducible_and_the_fallback_run_differs_only_where_forecasts_are_missing(rows):
+    again = dm.evaluate(9201, n_meds=3, slow_movers=1, n_case_dates=2)
+    assert again == rows                                                         # same seed, same corruption draw, same replays
+    fb = dm.evaluate(9201, n_meds=3, slow_movers=1, n_case_dates=2, fallback=True)
+    base = pd.DataFrame(rows); alt = pd.DataFrame(fb)
+    for scn in ("complete", "censored_sales"):                                   # no unknown values: the fallback can never trigger
+        cols = ["demand", "unmet", "mean_on_hand", "n_orders", "units_ordered", "expired_units"]
+        pd.testing.assert_frame_equal(base[base.scenario == scn][cols].reset_index(drop=True), alt[alt.scenario == scn][cols].reset_index(drop=True))
+    new_rows = base.impl == "new"
+    assert (alt.loc[new_rows, "avail"].to_numpy() == base.loc[new_rows, "avail"].to_numpy()).all()    # fallback levels are never counted as the method's forecasts
