@@ -21,3 +21,6 @@ Per-source failure throttling is skipped for `UNPARSED` (one shared bucket would
 No remote bypass was found and no code change is proposed. If a Unix-socket deployment is ever supported, the operator should authenticate the proxy and pass a real client address through a trusted-proxy header; `PHARMACORTEX_TRUSTED_PROXIES` already supports that. A per-account-and-source lockout policy remains an owner decision and was not activated.
 
 Pinned by `tests/test_auth_unparsed_sources.py`.
+
+## Verification of the uvicorn statement
+The uvicorn row above was checked against the installed uvicorn's own `ProxyHeadersMiddleware` (tests `test_a_remote_peer_cannot_make_uvicorn_report_a_non_ip_client` and `test_only_a_local_trusted_peer_can_produce_a_non_ip_client_through_uvicorn`): a forwarded header from an untrusted peer is ignored; from the trusted local peer 127.0.0.1 a non-IP forwarded value does become the client string and maps to the shared exempt source. That requires a process on the same host as the server, so it is local configuration or local access, not a remote bypass. The tests describe the behaviour of the uvicorn version installed here; they would catch a change in that behaviour on upgrade.
