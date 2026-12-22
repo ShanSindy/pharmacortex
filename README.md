@@ -2,7 +2,7 @@
 
 PharmaCortex is a local, single-machine prototype for pharmacy inventory operations: demand forecasting with uncertainty intervals, stockout and expiry risk, advisory replenishment with human review, anomaly detection, a model registry with a promotion gate, and an AI assistant that explains the deterministic results using only read-only tools.
 
-> **Status: under active development.** Developed in the open through pull requests. The container deployment in `deploy/` has not been executed yet, the assistant's policy guard needs broader coverage (hold-out v2 results in docs/ai-evaluation.md), and audit-log hardening and coverage improvements are open; see Known limitations and docs/progress.md.
+> **Status: under active development.** Developed in the open through pull requests. The container deployment in `deploy/` was verified once on macOS/Apple Silicon (see docs/deployment.md) and is not production-hardened, the assistant's policy guard needs broader coverage (hold-out v2 results in docs/ai-evaluation.md), and audit-log hardening and coverage improvements are open; see Known limitations and docs/progress.md.
 
 > **Synthetic data only. Not a medical device.** It gives no diagnosis, treatment or dosing guidance and never places orders or changes inventory. No clinical validation, regulatory compliance or production readiness is claimed. All figures below come from synthetic benchmarks.
 
@@ -28,7 +28,7 @@ PYTHONPATH=src PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 800
 Docker Compose deployment (`deploy/`) verified on macOS/Apple Silicon on 2026-12-14 (build, roles, migrations, browser suite, registry, backup/restore, persistence, exposure); see docs/deployment.md.
 
 ## Documentation
-Architecture and security: docs/architecture.md, docs/security-review.md, docs/threat-model.md · Decisions: docs/decisions/ · Data: docs/synthetic-data.md · Database dependency: docs/postgres-assessment.md · Progress ledger: docs/progress.md
+Architecture and security: docs/architecture.md, docs/security-review.md, docs/threat-model.md · Decisions: docs/decisions/ · Data: docs/synthetic-data.md · Database dependency: docs/postgres-assessment.md · Progress ledger: docs/progress.md · Walkthrough: docs/demo-walkthrough.md · Reproducing evaluations: docs/evaluation-reproduction.md
 
 ## Known limitations
 Allergy-category intervals under-cover; stockout alerts have low precision at low base rates; the built-in fallback forecaster's bounds are not calibrated; the assistant's policy guard refused only 26/60 forbidden requests on its own and blocks some legitimate patient-worded questions (hold-out v2); the development PostgreSQL binaries are unsigned (dev only); no TLS, loopback only.
