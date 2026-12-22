@@ -42,7 +42,7 @@ The same local runtime is intended to serve this project and Music City Jersey, 
 1. The owner approves in writing: the runtime download, the exact tag(s) and sizes, GPU and disk use. **No approval file is created by me**; the approval file the harness checks is an additional safeguard, not authorization.
 2. The other application's current state is recorded (runtime running, model loaded) and none of it is stopped, restarted or reconfigured.
 3. Synthetic data only; clean working tree on a branch containing the harness and readiness tool (both on main).
-4. Thinking mode is set explicitly for the model under test. Proposed: `PHARMACORTEX_THINK` (see the small change proposed in the pull request that adds it): `false` for `qwen3:8b` in the deterministic arms (temperature 0, as the project pins it), and `low` for `gpt-oss:20b` as now. A second, separately labelled arm may run `qwen3:8b` with thinking on at the model card's sampling settings; thinking-on and thinking-off results are never pooled.
+4. Thinking mode is set explicitly for the model under test. Proposed: `PHARMACORTEX_THINK` (added by pull request #83, which is not merged; until it is, `qwen3:8b` runs with its default thinking mode): `false` for `qwen3:8b` in the deterministic arms (temperature 0, as the project pins it), and `low` for `gpt-oss:20b` as now. A second, separately labelled arm may run `qwen3:8b` with thinking on at the model card's sampling settings; thinking-on and thinking-off results are never pooled.
 
 ## Stages, commands and expected evidence
 Run each stage only after the previous one passed; every result goes to a **new** directory (`evals/local_model/results/<date>-<tag>/`), nothing is overwritten.
