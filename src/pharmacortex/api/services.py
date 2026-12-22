@@ -13,7 +13,7 @@ from .. import forecast as fc
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
-from ..reco_readiness import SNAPSHOT_KEY
+from ..reco_readiness import SNAPSHOT_KEY, read_snapshot
 from ..reco_readiness import snapshot as readiness_snapshot
 from ..risk import Snapshot
 from ..risk_prob import stockout_probability
@@ -149,6 +149,15 @@ def overview(session: Session) -> dict[str, Any]:
             "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
             "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD,
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
+
+
+def readiness_evidence(session: Session, limit: int = 600) -> dict[tuple[str, str], dict[str, Any]]:
+    """Stored readiness view of the latest recommendation per (location, medication), read once for the assistant (bounded to the newest `limit` recommendations).
+    The view is validated by `read_snapshot`; nothing is recomputed."""
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in session.scalars(select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(limit)):
+        out.setdefault((r.location_id, r.med_id), {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)})
+    return out
 
 
 def make_recommendations(session: Session, location: str | None = None, only_nonzero: bool = True) -> list[dict[str, Any]]:
