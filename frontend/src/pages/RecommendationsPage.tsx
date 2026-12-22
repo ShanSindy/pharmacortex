@@ -7,10 +7,11 @@ import type { Recommendation } from "../types";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { Badge, ErrorBanner, Loading } from "../components/States";
+import { ExplanationPanel, explanationOf } from "../components/ExplanationPanel";
 
 const tone = (s: string) => (s === "accepted" ? "ok" : s === "rejected" ? "critical" : "warning");
 
-function ReviewForm({ rec, onDone, onCancel }: { rec: Recommendation; onDone: (msg: string) => void; onCancel: () => void }) {
+function ReviewForm({ rec, onDone, onCancel, onConflict }: { rec: Recommendation; onDone: (msg: string) => void; onCancel: () => void; onConflict: (msg: string) => void }) {
   const { client } = useSession();
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -22,13 +23,17 @@ function ReviewForm({ rec, onDone, onCancel }: { rec: Recommendation; onDone: (m
     try {
       const r = await client.post<{ note: string }>(`/recommendations/${rec.id}/review`, { decision, note: note.trim() });
       onDone(r.note);
-    } catch (x) { setErr(x instanceof ApiError ? x.message : "Review failed."); } finally { setBusy(false); }
+    } catch (x) {
+      if (x instanceof ApiError && x.status === 409) { onConflict("This recommendation was already reviewed by someone else. The list has been refreshed; your note was not saved."); return; }
+      setErr(x instanceof ApiError ? x.message : "Review failed.");
+    } finally { setBusy(false); }
   }
+  const explanation = explanationOf(rec.rationale);
   return (
     <form className="card review" onSubmit={(e) => send("accepted", e)} aria-label={`Review ${rec.med_id} at ${rec.location_id}`}>
       <h2>Review {rec.med_id} at {rec.location_id}</h2>
       <p>Advised quantity <strong className="num">{rec.advised_qty}</strong> units (data as of {rec.as_of}). Your decision is recorded for audit; nothing is ordered.</p>
-      {rec.rationale && <details><summary>Deterministic rationale</summary><dl className="kv">{Object.entries(rec.rationale).map(([k, v]) => <div key={k}><dt>{k.replace(/_/g, " ")}</dt><dd className="num">{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl></details>}
+      {explanation ? <ExplanationPanel explanation={explanation} /> : rec.rationale && <details><summary>Deterministic rationale</summary><dl className="kv">{Object.entries(rec.rationale).map(([k, v]) => <div key={k}><dt>{k.replace(/_/g, " ")}</dt><dd className="num">{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl></details>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       <label htmlFor="note">Review note (required)</label>
       <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={3} aria-invalid={!!err} />
@@ -77,7 +82,7 @@ export default function RecommendationsPage() {
       {genErr && <ErrorBanner message={genErr} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
-      {active && <ReviewForm rec={active} onCancel={() => setActive(null)} onDone={(m) => { setActive(null); setMsg(m); reload(); }} />}
+      {active && <ReviewForm rec={active} onCancel={() => setActive(null)} onDone={(m) => { setActive(null); setMsg(m); reload(); }} onConflict={(m) => { setActive(null); setMsg(null); setGenErr(m); reload(); }} />}
       {data && (
         <DataTable<Recommendation> caption="Recommendations" captionHidden rows={rows} rowKey={(r) => String(r.id)}
           empty={status === "pending" ? (analyst ? "Nothing waiting for review. Generate recommendations to create new ones." : "Nothing waiting for review.") : "No recommendations match."}
