@@ -2,6 +2,9 @@
 
 Everything here runs on one machine against generated synthetic data. No real patient or pharmacy data is involved, nothing is sent anywhere, and the system never places an order: a recommendation is advice that a person accepts or rejects, and that decision is recorded for audit only. Setup commands are in `docs/operations.md`; `PY` is `.venv/Scripts/python` on Windows or `.venv/bin/python` elsewhere.
 
+## What was actually executed (2026-12-21, main at 7c756fe)
+The backend steps below were run against a real local server and the project-local dev database with synthetic data, **through the HTTP API with curl, not through the browser**: migrations (already at head), `seed` (78,840 demand rows, 18,884 lots, 6,474 purchase orders), `create-user` for an analyst, a viewer and an admin, login for all three, **Generate recommendations** (5 created), the pending list with stored readiness (1 ready, 4 ready with limitations; the limitation was the forecast-uncertainty check), the overview queue and open purchase orders (36 open orders, 5,526 units, 1 past its expected date), a viewer's review attempt (403), an analyst's accept with a note (200), a second review of the same item (409 conflict), the accepted item with reviewer and note in the list, the audit log showing `recommendation.review`, `forbidden`, `recommendations.generate` and logins, and the assistant with the local model stopped (labelled deterministic fallback: `model unavailable or failed`). The browser screens described in section 2 were exercised by the CI browser tests (Playwright and axe) on earlier commits, not by me for this walkthrough, and no screenshots were taken. The review history columns (created and reviewed times) arrive with the pull request that adds them. Evaluation reproduction commands in `docs/evaluation-reproduction.md` were not rerun for this document except the offline guard evaluation.
+
 ## 1. Start
 ```
 PY tools/dev_db.py start
