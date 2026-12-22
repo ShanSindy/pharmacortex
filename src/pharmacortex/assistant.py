@@ -144,7 +144,7 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None, readiness: dict | None = None) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
@@ -157,7 +157,7 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
 
 
 def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
-         seen: dict[str, float], readiness: dict | None = None) -> dict[str, Any]:
+         seen: dict[str, float], readiness: Any = None) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]

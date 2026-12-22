@@ -136,8 +136,9 @@ class ToolBox:
             return {**base, "found": "unknown", "message": "stored readiness evidence is not available to this assistant right now; say so, do not guess", "source_id": f"readiness:{loc}:{med}:unavailable"}
         if not isinstance(rec, dict):
             return {**base, "found": "no", "message": "no stored recommendation for this item, so there is no readiness evidence", "source_id": f"readiness:{loc}:{med}:none"}
-        v = rec.get("readiness") if isinstance(rec.get("readiness"), dict) else {"status": "malformed"}
-        out = {**base, "found": "yes", "recommendation_ref": f"rec-{rec.get('recommendation_id')}"[:24], "recommendation_as_of": str(rec.get("as_of")), "recommendation_status": str(rec.get("status")),
+        stored_v = rec.get("readiness")
+        v: dict[str, Any] = stored_v if isinstance(stored_v, dict) else {"status": "malformed"}
+        out: dict[str, Any] = {**base, "found": "yes", "recommendation_ref": f"rec-{rec.get('recommendation_id')}"[:24], "recommendation_as_of": str(rec.get("as_of")), "recommendation_status": str(rec.get("status")),
                "readiness_status": str(v.get("status")), "source_id": f"readiness:{loc}:{med}:{rec.get('as_of')}"}
         if v.get("status") == "assessed":
             raw = v.get("checks")
