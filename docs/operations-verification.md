@@ -23,7 +23,7 @@ Executed locally on **Intel(R) Core(TM) Ultra 7 265KF**, 20 logical CPUs, 31.5 G
 Not covered by the drill: restoring into the operational database (deliberately refused by the tool and not attempted), real backups (the dump was written under `.local/backups`, then deleted), and multi-process shutdown behaviour of the deployed container.
 
 ## Windows process cleanup
-The drill and the measurement script start the project-local PostgreSQL only if it is not running, never stop it themselves and never signal other processes; I stopped only the database that I had started, by its own `tools/dev_db.py stop`. Test and application processes started by these scripts exit with them (no server was left listening: port 8000 is not used by the scripts, they drive the application in-process).
+The drill and the measurement script start the project-local PostgreSQL only if it is not running, never stop it themselves and never signal other processes; whoever started it stops it with `tools/dev_db.py stop` (only the project-local one). Test and application processes started by these scripts exit with them (no server was left listening: port 8000 is not used by the scripts, they drive the application in-process).
 
 ## Measured workloads (`experiments/performance_measure.py`, result `docs/results/performance_measurements.json`)
 Dataset: 36 medications (including 6 intermittent specialty items), 3 locations, 730 days; 78,840 demand rows, 18,884 lots, 6,474 purchase orders; latency through the real FastAPI application (authentication, validation, SQL, serialisation) with an in-process test client, after one warm-up call.
