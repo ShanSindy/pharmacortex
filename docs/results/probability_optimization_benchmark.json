@@ -12,9 +12,9 @@
    "seed": 7,
    "before_per_generation": {
     "n": 3,
-    "median_s": 1.881,
-    "min_s": 1.818,
-    "max_s": 1.886
+    "median_s": 1.527,
+    "min_s": 1.519,
+    "max_s": 1.532
    },
    "before_cpu_s_first": 1.5,
    "equivalent_to_before": true,
@@ -23,22 +23,23 @@
     "misses": 48,
     "evictions": 0,
     "entries": 48,
-    "memo_tracemalloc_peak_kib": 1105,
-    "rss_growth_mib": 0.1
+    "generation_tracemalloc_peak_kib": 1160,
+    "memo_payload_json_kib": 10.3,
+    "rss_growth_mib": 1.4
    },
    "after_cold_memo": {
     "n": 5,
-    "median_s": 0.453,
-    "min_s": 0.434,
-    "max_s": 0.889
+    "median_s": 0.364,
+    "min_s": 0.363,
+    "max_s": 0.369
    },
    "after_warm_memo": {
     "n": 5,
-    "median_s": 0.11,
-    "min_s": 0.099,
-    "max_s": 0.116
+    "median_s": 0.084,
+    "min_s": 0.08,
+    "max_s": 0.087
    },
-   "after_cpu_s_cold_first": 0.89,
+   "after_cpu_s_cold_first": 0.36,
    "cache_after_repeats": {
     "hits": 240,
     "misses": 48,
@@ -46,7 +47,7 @@
     "entries": 48
    },
    "after_4_concurrent_generations_on_one_snapshot": {
-    "wall_s": 0.87,
+    "wall_s": 0.752,
     "all_equal_to_before": true,
     "cache": {
      "hits": 144,
@@ -56,7 +57,7 @@
     }
    },
    "speedup_median_cold_vs_before": 4.2,
-   "speedup_median_warm_vs_before": 17.1
+   "speedup_median_warm_vs_before": 18.2
   },
   {
    "workload": "108 series (reported baseline)",
@@ -64,33 +65,34 @@
    "seed": 2026,
    "before_per_generation": {
     "n": 3,
-    "median_s": 4.642,
-    "min_s": 4.523,
-    "max_s": 4.672
+    "median_s": 3.811,
+    "min_s": 3.745,
+    "max_s": 3.872
    },
-   "before_cpu_s_first": 4.27,
+   "before_cpu_s_first": 3.8,
    "equivalent_to_before": true,
    "cache_after_cold_generation": {
     "hits": 0,
     "misses": 108,
     "evictions": 0,
     "entries": 108,
-    "memo_tracemalloc_peak_kib": 2043,
-    "rss_growth_mib": 3.3
+    "generation_tracemalloc_peak_kib": 2075,
+    "memo_payload_json_kib": 23.4,
+    "rss_growth_mib": 6.1
    },
    "after_cold_memo": {
     "n": 5,
-    "median_s": 1.342,
-    "min_s": 1.305,
-    "max_s": 2.281
+    "median_s": 1.11,
+    "min_s": 1.087,
+    "max_s": 1.133
    },
    "after_warm_memo": {
     "n": 5,
-    "median_s": 0.261,
-    "min_s": 0.26,
-    "max_s": 0.279
+    "median_s": 0.214,
+    "min_s": 0.208,
+    "max_s": 0.218
    },
-   "after_cpu_s_cold_first": 2.19,
+   "after_cpu_s_cold_first": 1.08,
    "cache_after_repeats": {
     "hits": 540,
     "misses": 108,
@@ -98,7 +100,7 @@
     "entries": 108
    },
    "after_4_concurrent_generations_on_one_snapshot": {
-    "wall_s": 2.305,
+    "wall_s": 2.015,
     "all_equal_to_before": true,
     "cache": {
      "hits": 324,
@@ -107,7 +109,7 @@
      "entries": 108
     }
    },
-   "speedup_median_cold_vs_before": 3.5,
+   "speedup_median_cold_vs_before": 3.4,
    "speedup_median_warm_vs_before": 17.8
   },
   {
@@ -116,33 +118,34 @@
    "seed": 11,
    "before_per_generation": {
     "n": 3,
-    "median_s": 10.451,
-    "min_s": 10.31,
-    "max_s": 10.599
+    "median_s": 8.753,
+    "min_s": 8.71,
+    "max_s": 8.771
    },
-   "before_cpu_s_first": 9.47,
+   "before_cpu_s_first": 8.48,
    "equivalent_to_before": true,
    "cache_after_cold_generation": {
     "hits": 0,
     "misses": 216,
     "evictions": 0,
     "entries": 216,
-    "memo_tracemalloc_peak_kib": 3601,
-    "rss_growth_mib": 1.2
+    "generation_tracemalloc_peak_kib": 3512,
+    "memo_payload_json_kib": 46.9,
+    "rss_growth_mib": 6.0
    },
    "after_cold_memo": {
     "n": 5,
-    "median_s": 3.921,
-    "min_s": 3.842,
-    "max_s": 5.782
+    "median_s": 3.333,
+    "min_s": 3.297,
+    "max_s": 3.39
    },
    "after_warm_memo": {
     "n": 5,
-    "median_s": 0.595,
-    "min_s": 0.591,
-    "max_s": 0.615
+    "median_s": 0.494,
+    "min_s": 0.488,
+    "max_s": 0.55
    },
-   "after_cpu_s_cold_first": 5.19,
+   "after_cpu_s_cold_first": 3.22,
    "cache_after_repeats": {
     "hits": 1080,
     "misses": 216,
@@ -150,7 +153,7 @@
     "entries": 216
    },
    "after_4_concurrent_generations_on_one_snapshot": {
-    "wall_s": 6.278,
+    "wall_s": 5.355,
     "all_equal_to_before": true,
     "cache": {
      "hits": 648,
@@ -159,8 +162,8 @@
      "entries": 216
     }
    },
-   "speedup_median_cold_vs_before": 2.7,
-   "speedup_median_warm_vs_before": 17.6
+   "speedup_median_cold_vs_before": 2.6,
+   "speedup_median_warm_vs_before": 17.7
   }
  ]
 }

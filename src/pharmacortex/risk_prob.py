@@ -19,6 +19,7 @@ import pandas as pd
 from .risk import HORIZON_DAYS, Snapshot
 
 RECENT_DAYS = 45
+MAX_VECTORISED_ORDERS = 2000      # the array version builds an n x n boolean matrix per series; beyond this the original scan is used
 
 
 def _rng(snap: Snapshot, loc: str, med: str, salt: int = 0) -> np.random.Generator:
@@ -62,6 +63,8 @@ def _vectorised_positions(po: pd.DataFrame, inv: pd.Series) -> tuple[list[float]
     (non-integer quantities, a repeated inventory date, missing values) this returns None and the caller uses the legacy path, so the result never depends on the shortcut."""
     qo, qr = po.qty_ordered, po.qty_received
     if not (pd.api.types.is_integer_dtype(qo) and pd.api.types.is_integer_dtype(qr)) or not inv.index.is_unique:
+        return None
+    if qo.isna().any() or qr.isna().any() or len(po) > MAX_VECTORISED_ORDERS:       # nullable integers with missing values, or an n x n matrix that would be large: the original scan
         return None
     od = po.order_date.to_numpy("datetime64[ns]")
     rd = po.receipt_date.to_numpy("datetime64[ns]")
@@ -167,7 +170,10 @@ class _Memo:
     robust): its random generator is derived from (as_of, loc, med), never from time or global state, so an identical call gives an identical result. The memo lives on the
     snapshot, so it disappears with it (a refreshed snapshot starts empty; nothing is shared across snapshots or requests). Each entry also remembers the identity of the
     frames and mappings the calculation reads, and is ignored if any of them has been replaced on the snapshot since (tests and what-if code rebind them). Callers get
-    a deep copy, so nobody can alter a stored result. Failed calculations are never stored."""
+    a deep copy, so nobody can alter a stored result. Failed calculations are never stored.
+
+    Limit: a change of a frame's *contents* in place (as opposed to replacing the frame on the snapshot) is not detected. The application builds a snapshot once and never
+    mutates it. The memo holds a lock, so a snapshot that has been used cannot be pickled or deep-copied (nothing in the code base does either)."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()

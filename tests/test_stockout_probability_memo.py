@@ -47,6 +47,9 @@ def test_data_the_vectorised_version_does_not_cover_uses_the_original_scan(world
     loc, med = pairs(ds)[0]
     po, inv = frames(snap, loc, med)
     assert rp._vectorised_positions(po.assign(qty_ordered=po.qty_ordered.astype(float) + 0.5), inv) is None        # non-integer quantities
+    nullable = po.assign(qty_received=po.qty_received.astype("Int64"))
+    nullable.loc[nullable.index[0], "qty_received"] = pd.NA
+    assert rp._vectorised_positions(nullable, inv) is None                                                         # nullable integers with a missing value
     dup = pd.concat([inv, inv.iloc[:1]])
     assert rp._vectorised_positions(po, dup) is None                                                               # repeated inventory date
     assert rp._vectorised_positions(po, inv.astype(float).where(inv.index != inv.index[3])) is None               # missing inventory value
@@ -204,3 +207,12 @@ def test_a_failing_leader_does_not_poison_waiting_callers(worlds, monkeypatch):
     gate.set(); t1.join(); t2.join()
     assert len(errs) == 1 and len(results) == 1 and results[0] == real(s, *k)           # the leader failed, the waiter computed its own result
     assert rp.cache_info(s)["entries"] == 1
+
+
+def test_a_very_long_order_history_uses_the_original_scan(worlds, monkeypatch):
+    ds, snap = worlds[0]
+    loc, med = pairs(ds)[0]
+    po, inv = frames(snap, loc, med)
+    assert rp._vectorised_positions(po, inv) is not None
+    monkeypatch.setattr(rp, "MAX_VECTORISED_ORDERS", len(po) - 1)
+    assert rp._vectorised_positions(po, inv) is None

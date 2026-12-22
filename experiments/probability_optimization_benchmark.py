@@ -80,11 +80,14 @@ def run_workload(label: str, n_meds: int, slow: int, seed: int, reps: int, proc)
     with Mode(before=False):
         snap = Snapshot(ds, as_of)
         rss0 = proc.memory_info().rss if proc else 0
+        new, t_cold, c_cold = timed(lambda: generate_all(snap, pairs))                  # timed without tracemalloc, which would slow it
+        probe = Snapshot(ds, as_of)
         tracemalloc.start()
-        new, t_cold, c_cold = timed(lambda: generate_all(snap, pairs))
+        generate_all(probe, pairs)                                                        # a separate cold generation, traced, only for memory
         cur, peak = tracemalloc.get_traced_memory(); tracemalloc.stop()
+        memo_bytes = sum(len(json.dumps(v[1], default=str)) for v in probe.__dict__["_riskprob_memo"].entries.values())
         row["equivalent_to_before"] = bool(new == ref) and len(new) == len(ref)
-        row["cache_after_cold_generation"] = rp.cache_info(snap) | {"memo_tracemalloc_peak_kib": round(peak / 1024), "rss_growth_mib": round(((proc.memory_info().rss - rss0) / 2**20), 1) if proc else None}
+        row["cache_after_cold_generation"] = rp.cache_info(snap) | {"generation_tracemalloc_peak_kib": round(peak / 1024), "memo_payload_json_kib": round(memo_bytes / 1024, 1), "rss_growth_mib": round(((proc.memory_info().rss - rss0) / 2**20), 1) if proc else None}
         cold = [t_cold] + [timed(lambda: generate_all(Snapshot(ds, as_of), pairs))[1] for _ in range(reps - 1)]       # a fresh snapshot each time = empty memo
         warm = [timed(lambda: generate_all(snap, pairs))[1] for _ in range(reps)]                                        # same snapshot: repeated generation
         row["after_cold_memo"] = spread(cold); row["after_warm_memo"] = spread(warm); row["after_cpu_s_cold_first"] = round(c_cold, 2)
