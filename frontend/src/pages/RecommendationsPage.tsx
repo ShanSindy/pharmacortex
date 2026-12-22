@@ -8,6 +8,7 @@ import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 import { ExplanationPanel, explanationOf } from "../components/ExplanationPanel";
+import { ReadinessPanel, readinessSummary } from "../components/ReadinessPanel";
 
 const tone = (s: string) => (s === "accepted" ? "ok" : s === "rejected" ? "critical" : "warning");
 
@@ -33,6 +34,7 @@ function ReviewForm({ rec, onDone, onCancel, onConflict }: { rec: Recommendation
     <form className="card review" onSubmit={(e) => send("accepted", e)} aria-label={`Review ${rec.med_id} at ${rec.location_id}`}>
       <h2>Review {rec.med_id} at {rec.location_id}</h2>
       <p>Advised quantity <strong className="num">{rec.advised_qty}</strong> units (data as of {rec.as_of}). Your decision is recorded for audit; nothing is ordered.</p>
+      <ReadinessPanel readiness={rec.readiness} />
       {explanation ? <ExplanationPanel explanation={explanation} /> : rec.rationale && <details><summary>Deterministic rationale</summary><dl className="kv">{Object.entries(rec.rationale).map(([k, v]) => <div key={k}><dt>{k.replace(/_/g, " ")}</dt><dd className="num">{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl></details>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       <label htmlFor="note">Review note (required)</label>
@@ -89,6 +91,7 @@ export default function RecommendationsPage() {
           columns={[
             { key: "med_id", header: "Medication" }, { key: "location_id", header: "Location" },
             { key: "advised_qty", header: "Advised qty", numeric: true }, { key: "as_of", header: "As of" },
+            { key: "readiness", header: "Readiness", render: (r) => { const s = readinessSummary(r.readiness); return <Badge tone={s.tone}>{s.text}</Badge>; } },
             { key: "status", header: "Status", render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
             { key: "reviewed_by", header: "Reviewer", render: (r) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },
             ...(analyst ? [{ key: "act", header: "Action", render: (r: Recommendation) => r.status === "pending"

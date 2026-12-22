@@ -64,8 +64,8 @@ describe("recommendation review experience", () => {
     recommendation: { advised_quantity: 40, unit: "units", action: "order", why: "Order advised: inventory position 12 is below the reorder point 30.", quantity_steps: [{ step: "shortfall", value: 68, rule: "not below zero" }, { step: "shelf_life_cap", value: 90, applied: false }], requires_human_review: true },
     missing_information: [], uncertainty: { note: "Safety stock covers demand variability only." }, limitations: ["Advisory only."], ...over,
   });
-  const withRec = (rationale: unknown, extra: (url: string) => { status?: number; body: unknown } | undefined = () => undefined) => (url: string) => {
-    if (url.replace(/^\/api/, "").split("?")[0] === "/recommendations") return { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale }] } };
+  const withRec = (rationale: unknown, readiness: unknown = undefined, extra: (url: string) => { status?: number; body: unknown } | undefined = () => undefined) => (url: string) => {
+    if (url.replace(/^\/api/, "").split("?")[0] === "/recommendations") return { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale, ...(readiness === undefined ? {} : { readiness }) }] } };
     return extra(url);
   };
 
@@ -120,6 +120,65 @@ describe("recommendation review experience", () => {
     expect(await screen.findByText(/already reviewed by someone else/i)).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: /review MED-001/i })).not.toBeInTheDocument();
     expect(lists).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("recommendation readiness evidence", () => {
+  const check = (name: string, status: string, detail = "observed", effect = "supported") => ({ check: name, status, detail, effect });
+  const assessed = (state: string, checks: unknown[]) => ({ status: "assessed", schema_version: 1, state, assessed_at: "2026-12-31T08:00:00+00:00", as_of: "2026-12-31", checks, assumptions: ["Limits are configurable assumptions."], report_only: true, requires_human_review: true });
+  const list = (readiness: unknown) => (url: string) => url.replace(/^\/api/, "").split("?")[0] === "/recommendations"
+    ? { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale: {}, ...(readiness === undefined ? {} : { readiness }) }] } } : undefined;
+  const open = async (readiness: unknown) => {
+    const { user } = await signInAs("analyst", "/recommendations", list(readiness));
+    return { user, row: await screen.findByRole("row", { name: /MED-001/ }), btn: await screen.findByRole("button", { name: /review MED-001 at LOC-A/i }) };
+  };
+
+  it("shows a ready recommendation with its checks as text, not only colour", async () => {
+    const { user, row, btn } = await open(assessed("ready", [check("inventory_observation", "ok"), check("demand_history", "ok")]));
+    expect(row).toHaveTextContent("Ready");
+    await user.click(btn);
+    const panel = await screen.findByRole("region", { name: "Data readiness" });
+    expect(within(panel).getByRole("table", { name: "Readiness checks" })).toHaveTextContent(/inventory observation.*OK/i);
+    expect(within(panel).queryByRole("note", { name: /may be unreliable/i })).not.toBeInTheDocument();
+    expect(panel).toHaveTextContent(/not a clinical finding/i);
+  });
+
+  it("explains why a recommendation with limitations may be unreliable", async () => {
+    const { user, row, btn } = await open(assessed("ready_with_warnings", [check("inventory_observation", "ok"), check("demand_history", "warning", "9 observed demand days in the last 28", "the demand level rests on little data")]));
+    expect(row).toHaveTextContent("Ready with limitations");
+    await user.click(btn);
+    const note = await screen.findByRole("note", { name: /may be unreliable/i });
+    expect(note).toHaveTextContent(/demand history \(warning\).*9 observed demand days.*little data/i);
+  });
+
+  it("marks a not-ready recommendation as such and keeps it reviewable", async () => {
+    const { user, row, btn } = await open(assessed("not_ready", [check("inventory_observation", "blocking", "no inventory observation", "inventory position is unknown")]));
+    expect(row).toHaveTextContent("Not ready");
+    await user.click(btn);
+    expect(await screen.findByRole("note", { name: /may be unreliable/i })).toHaveTextContent(/blocking/i);
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+  });
+
+  it("says plainly when readiness was not assessed", async () => {
+    const { user, row, btn } = await open({ status: "not_assessed", reason: "the readiness assessment failed (RuntimeError)" });
+    expect(row).toHaveTextContent("Not assessed");
+    await user.click(btn);
+    expect(await screen.findByText(/could not be assessed.*not a statement that the data are ready/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a historical recommendation", { status: "no_evidence", detail: "This recommendation was created before readiness evidence was stored." }, /No readiness evidence/, /created before readiness evidence was stored/],
+    ["an unreadable snapshot", { status: "malformed", detail: "The stored readiness evidence could not be read." }, /Readiness unreadable/, /could not be read/],
+    ["an unsupported version", { status: "unsupported_version", detail: "The stored readiness evidence uses a layout this version cannot display." }, /Readiness unreadable/, /cannot display/],
+    ["an older API without the field", undefined, /No readiness evidence/, /No readiness evidence is available/],
+  ])("never presents %s as ready", async (_n, readiness, summary, detail) => {
+    const { user, row, btn } = await open(readiness);
+    expect(row).toHaveTextContent(summary);
+    expect(row).not.toHaveTextContent(/^.*\bReady\b(?! with)/);
+    await user.click(btn);
+    const panel = await screen.findByRole("region", { name: "Data readiness" });
+    expect(panel).toHaveTextContent(detail);
+    expect(panel).toHaveTextContent(/not a statement that the data are ready/i);
   });
 });
 
