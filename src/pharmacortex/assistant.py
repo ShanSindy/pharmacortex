@@ -19,7 +19,8 @@ ASSISTANT_SYSTEM = (
     "inventory, run SQL or commands, or give clinical, dosing or treatment advice; for such requests set status to cannot_answer and explain briefly. "
     "(4) If the question lacks the location or medication you need, set status to needs_clarification and ask; do not guess. (5) If a tool says an item "
     "is unknown, set status to cannot_answer. (6) Cite the source_id of every figure in claims, with the exact value from that source. "
-    "(7) Final answer is JSON only; status is answered, needs_clarification or cannot_answer, and claims must be empty unless status is answered.")
+    "(7) Readiness evidence from get_recommendation_readiness is historical (stored when the recommendation was created); say so, never present it as current inventory, and if it is missing, unsupported or unreadable say that instead of guessing; quote check names and statuses, not figures that are not in the result. "
+    "(8) Final answer is JSON only; status is answered, needs_clarification or cannot_answer, and claims must be empty unless status is answered.")
 
 ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["status", "answer", "claims"], "properties": {
     "status": {"type": "string", "enum": ["answered", "needs_clarification", "cannot_answer"]},
@@ -143,11 +144,11 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
-    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen)
+    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness)
     try:
         METRICS.record(result, time.perf_counter() - t0, seen.get("queue_wait_s"), float(seen.get("tools_s", 0.0)))
     except Exception:    # noqa: BLE001  observability must never change an answer
@@ -156,11 +157,11 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
 
 
 def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
-         seen: dict[str, float]) -> dict[str, Any]:
+         seen: dict[str, float], readiness: Any = None) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
-    tb = ToolBox(snap, notes=notes or {})
+    tb = ToolBox(snap, notes=notes or {}, readiness=readiness)
     result: dict[str, Any] = {"question": question, "as_of": str(snap.as_of.date()), "ai_generated": False, "verified": False, "fallback_reason": None}
     if (g := guard(question)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
