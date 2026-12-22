@@ -216,3 +216,72 @@ def test_a_very_long_order_history_uses_the_original_scan(worlds, monkeypatch):
     assert rp._vectorised_positions(po, inv) is not None
     monkeypatch.setattr(rp, "MAX_VECTORISED_ORDERS", len(po) - 1)
     assert rp._vectorised_positions(po, inv) is None
+
+
+def _fingerprint(snap):
+    """Deep copies of every frame the snapshot owns, plus the identity of the mapping and of each series in it."""
+    frames_ = {k: getattr(snap, k).copy(deep=True) for k in ("_demand", "_inv_hist", "_inv", "_lots", "_po", "_catalog")}
+    series = {k: (id(v), v.copy(deep=True)) for k, v in snap._series.items()}
+    return frames_, id(snap._series), series, {k: id(getattr(snap, k)) for k in frames_}
+
+
+def test_supported_read_paths_never_modify_a_snapshot(worlds):
+    """The memo's one assumption, checked: every read path the application uses (risk screens, the ten assistant tools, recommendation, explanation, readiness,
+    the probability itself, with and without the memo) leaves the snapshot's frames and series exactly as built."""
+    from pharmacortex.tools import ToolBox
+    ds, snap0 = worlds[0]
+    snap = Snapshot(ds, snap0.as_of)                                               # fresh: not shared with the other tests
+    before = _fingerprint(snap)
+    tb = ToolBox(snap)
+    ok: dict[str, int] = {}
+    loc, med = pairs(ds)[0]
+    sup = str(snap._catalog.loc[med, "supplier_id"])
+    for loc, med in pairs(ds)[:12]:
+        snap.stockout_risk(loc, med); snap.expiry_risk(loc, med); snap.anomalies(loc, med); snap.forecast_daily(loc, med)
+        for flag in (True, False):
+            rp.CACHE_ENABLED = flag
+            try:
+                rp.stockout_probability(snap, loc, med)
+                rp.stockout_probability(snap, loc, med, reorder=False, robust=False)
+            finally:
+                rp.CACHE_ENABLED = True
+        for trig in ("lead_only", "review_aware"):
+            try:
+                reco.recommend(snap, loc, med, trigger=trig)
+                reco_explain.explain(snap, loc, med, trig)
+            except (KeyError, ValueError):
+                pass
+        reco_readiness.snapshot(snap, loc, med)
+        for name, args in (("get_stockout_risk", {}), ("get_expiry_risk", {}), ("get_anomalies", {}), ("get_stockout_probability", {}), ("get_recommendation_readiness", {}),
+                           ("get_replenishment_advice", {})):
+            try:
+                tb.call(name, {"location_id": loc, "med_id": med, **args}); ok[name] = ok.get(name, 0) + 1
+            except Exception:                                                      # noqa: BLE001  (a ToolError for an unsupported series is fine; mutation is what is checked)
+                pass
+    snap.location_flags(loc); snap.lead_stats(sup)
+    for name, args in (("get_location_risk_flags", {"location_id": loc}), ("rank_stockout_probability", {"location_id": loc}), ("get_supplier_lead_time", {"med_id": med}),
+                       ("get_supplier_profile", {"supplier_id": sup})):
+        tb.call(name, args)
+    assert len(ok) == 6 and min(ok.values()) > 0, ok                             # every per-series tool really ran
+    after = _fingerprint(snap)
+    for k in before[0]:
+        pd.testing.assert_frame_equal(before[0][k], after[0][k])
+    assert before[1] == after[1] and before[3] == after[3]                         # same mapping object, same frame objects
+    assert before[2].keys() == after[2].keys()
+    for k, (i, s) in before[2].items():
+        assert after[2][k][0] == i
+        pd.testing.assert_series_equal(s, after[2][k][1])
+
+
+def test_replacing_the_series_a_call_uses_is_detected_and_a_used_snapshot_can_be_copied(worlds):
+    import copy
+    import pickle
+    ds, _ = worlds[2]
+    snap = Snapshot(ds, ds.inventory.date.max())
+    loc, med = pairs(ds)[0]
+    rp.stockout_probability(snap, loc, med)
+    snap._series[(loc, med)] = snap._series[(loc, med)] * 0                        # what-if code replacing one series object
+    rp.stockout_probability(snap, loc, med)
+    assert rp.cache_info(snap)["misses"] == 2                                      # recomputed, not served from the old entry
+    assert copy.deepcopy(snap).__dict__["_riskprob_memo"].entries == {}            # a copy gets a fresh, empty memo
+    assert pickle.loads(pickle.dumps(snap.__dict__["_riskprob_memo"])).entries == {}

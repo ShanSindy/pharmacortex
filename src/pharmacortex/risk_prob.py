@@ -64,7 +64,7 @@ def _vectorised_positions(po: pd.DataFrame, inv: pd.Series) -> tuple[list[float]
     qo, qr = po.qty_ordered, po.qty_received
     if not (pd.api.types.is_integer_dtype(qo) and pd.api.types.is_integer_dtype(qr)) or not inv.index.is_unique:
         return None
-    if qo.isna().any() or qr.isna().any() or len(po) > MAX_VECTORISED_ORDERS:       # nullable integers with missing values, or an n x n matrix that would be large: the original scan
+    if qo.isna().any() or qr.isna().any() or inv.isna().any() or len(po) > MAX_VECTORISED_ORDERS:       # nullable integers with missing values, or an n x n matrix that would be large: the original scan
         return None
     od = po.order_date.to_numpy("datetime64[ns]")
     rd = po.receipt_date.to_numpy("datetime64[ns]")
@@ -75,8 +75,6 @@ def _vectorised_positions(po: pd.DataFrame, inv: pd.Series) -> tuple[list[float]
     out_q = (live * contrib[None, :]).sum(axis=1)
     on_hand = inv.reindex(po.order_date).to_numpy(float)
     keep = ~np.isnan(on_hand)
-    if inv.isna().any():
-        return None
     pos = on_hand[keep] + out_q[keep]
     return pos.tolist(), (pos + qo.to_numpy(float)[keep]).tolist()
 
@@ -173,7 +171,9 @@ class _Memo:
     a deep copy, so nobody can alter a stored result. Failed calculations are never stored.
 
     Limit: a change of a frame's *contents* in place (as opposed to replacing the frame on the snapshot) is not detected. The application builds a snapshot once and never
-    mutates it. The memo holds a lock, so a snapshot that has been used cannot be pickled or deep-copied (nothing in the code base does either)."""
+    mutates it (`tests/test_stockout_probability_memo.py::test_supported_read_paths_never_modify_a_snapshot` enforces that for every read path). Also not detected: replacing
+    an item inside the `_series` dict other than the one a call uses, and monkeypatching `Snapshot.on_hand`/`pipeline` or module constants such as `RECENT_DAYS`.
+    Copying: a memo is never copied or pickled with its snapshot (`__deepcopy__`/`__reduce__` give a copy a fresh, empty memo)."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -181,9 +181,15 @@ class _Memo:
         self.inflight: dict[tuple, tuple[tuple, threading.Event]] = {}
         self.hits = self.misses = self.evictions = 0
 
+    def __deepcopy__(self, memo: dict) -> _Memo:
+        return _Memo()
 
-def _inputs(snap: Snapshot) -> tuple:
-    return (snap._inv, snap._inv_hist, snap._po, snap._series, snap._catalog, snap.as_of)
+    def __reduce__(self) -> tuple:
+        return (_Memo, ())
+
+
+def _inputs(snap: Snapshot, loc: str, med: str) -> tuple:
+    return (snap._inv, snap._inv_hist, snap._po, snap._series, snap._catalog, snap._series.get((loc, med)), snap.as_of)     # includes the series object actually used
 
 
 def _same_inputs(a: tuple, b: tuple) -> bool:
@@ -198,7 +204,7 @@ def stockout_probability(snap: Snapshot, loc: str, med: str, horizon: int = HORI
         return _compute_stockout_probability(snap, loc, med, horizon, n_sims, reorder, robust)
     memo: _Memo = snap.__dict__.setdefault("_riskprob_memo", _Memo())
     key = (loc, med, horizon, n_sims, reorder, robust)
-    inputs = _inputs(snap)
+    inputs = _inputs(snap, loc, med)
     while True:
         with memo.lock:
             got = memo.entries.get(key)
