@@ -10,6 +10,7 @@ import { Badge, ErrorBanner, Loading } from "../components/States";
 import { ExplanationPanel, explanationOf } from "../components/ExplanationPanel";
 import { ReadinessPanel, readinessKey, readinessSummary } from "../components/ReadinessPanel";
 
+const when = (iso?: string | null) => (iso ? `${iso.slice(0, 16).replace("T", " ")} UTC` : "\u2014");
 const tone = (s: string) => (s === "accepted" ? "ok" : s === "rejected" ? "critical" : "warning");
 
 function ReviewForm({ rec, onDone, onCancel, onConflict }: { rec: Recommendation; onDone: (msg: string) => void; onCancel: () => void; onConflict: (msg: string) => void }) {
@@ -100,6 +101,8 @@ export default function RecommendationsPage() {
             { key: "readiness", header: "Readiness", render: (r) => { const s = readinessSummary(r.readiness); return <Badge tone={s.tone}>{s.text}</Badge>; } },
             { key: "status", header: "Status", render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
             { key: "reviewed_by", header: "Reviewer", render: (r) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },
+            { key: "created_at", header: "Created", render: (r) => when(r.created_at) },
+            { key: "reviewed_at", header: "Reviewed", render: (r) => when(r.reviewed_at) },
             { key: "review_note", header: "Review note", render: (r) => r.review_note ?? "—" },
             ...(analyst ? [{ key: "act", header: "Action", render: (r: Recommendation) => r.status === "pending"
               ? <button type="button" className="btn btn-small" aria-label={`Review ${r.med_id} at ${r.location_id}`} onClick={() => { setMsg(null); setActive(r); }}>Review</button> : "—" }] : []),

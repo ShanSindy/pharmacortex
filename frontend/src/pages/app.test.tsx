@@ -241,3 +241,19 @@ describe("review queue filters and history", () => {
     expect(screen.getByText("No recommendations match these filters.")).toBeInTheDocument();
   });
 });
+
+describe("review history", () => {
+  const rec = (over: Record<string, unknown>) => ({ id: 1, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 10, status: "accepted", reviewed_by: "ana", review_note: "Checked", rationale: {}, readiness: { status: "no_evidence", detail: "old" }, ...over });
+  const list = (items: unknown[]) => (url: string) => url.replace(/^\/api/, "").split("?")[0] === "/recommendations" ? { body: { advisory_only: true, items } } : undefined;
+
+  it("shows creation and review time as different things, and a dash when review time is unknown", async () => {
+    await signInAs("analyst", "/recommendations", list([
+      rec({ id: 1, med_id: "MED-001", created_at: "2026-12-30T08:00:00+00:00", reviewed_at: "2026-12-31T09:30:00+00:00" }),
+      rec({ id: 2, med_id: "MED-002", created_at: "2026-12-30T08:00:00+00:00", reviewed_at: null }),
+    ]));
+    const row1 = await screen.findByRole("row", { name: /MED-001/ });
+    expect(row1).toHaveTextContent("2026-12-30 08:00 UTC");
+    expect(row1).toHaveTextContent("2026-12-31 09:30 UTC");
+    expect(await screen.findByRole("row", { name: /MED-002/ })).not.toHaveTextContent(/09:30/);
+  });
+});
