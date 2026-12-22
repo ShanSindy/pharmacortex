@@ -169,3 +169,25 @@ def test_a_readiness_failure_does_not_stop_generation_and_is_visible(client, tok
     with db.session() as s:
         rows = list(s.scalars(select(m.Recommendation).where(m.Recommendation.as_of == as_of)))
     assert rows and all(r.rationale["readiness"]["status"] == "not_assessed" for r in rows) and all(r.advised_qty > 0 for r in rows)
+
+
+@pytest.mark.parametrize("bad", [
+    {"state": ["x"], "checks": [{"check": "a", "status": "ok", "detail": "d", "effect": "e"}]},
+    {"state": "ready", "checks": [{"check": "a", "status": ["ok"], "detail": "d", "effect": "e"}]},
+    {"state": "ready", "checks": [{"check": "a", "status": {"k": 1}, "detail": "d", "effect": "e"}]},
+    {"state": {"k": 1}, "checks": [{}]}, {"state": "ready", "checks": "text"}, {"state": "ready", "checks": [None]},
+])
+def test_unhashable_or_wrongly_typed_fields_are_malformed_not_an_error(bad):
+    assert RR.read_snapshot({"readiness": {"schema_version": 1, "status": "assessed", **bad}})["status"] == "malformed"
+
+
+@pytest.mark.parametrize("assumptions", [5, "text", {"a": 1}, None, [1, None, "kept"]])
+def test_odd_assumptions_never_raise(assumptions):
+    good = {"schema_version": 1, "status": "assessed", "state": "ready", "checks": [{"check": "a", "status": "ok", "detail": "d", "effect": "e"}], "assumptions": assumptions}
+    v = RR.read_snapshot({"readiness": good})
+    assert v["status"] == "assessed" and all(isinstance(a, str) for a in v["assumptions"])
+
+
+@pytest.mark.parametrize("schema_version", [[1], {"a": 1}, None, "1", 1.0])
+def test_odd_schema_versions_never_raise(schema_version):
+    assert RR.read_snapshot({"readiness": {"schema_version": schema_version, "status": "assessed"}})["status"] in ("unsupported_version", "malformed")

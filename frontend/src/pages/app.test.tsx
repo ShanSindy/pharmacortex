@@ -241,3 +241,37 @@ describe("review queue filters and history", () => {
     expect(screen.getByText("No recommendations match these filters.")).toBeInTheDocument();
   });
 });
+
+describe("overview review queue", () => {
+  const ov = (queue: unknown, extra: Record<string, unknown> = {}) => (url: string) => url.replace(/^\/api/, "") === "/overview"
+    ? { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [], review_queue: queue, ...extra } } : undefined;
+
+  it("groups pending recommendations by stored readiness, in words, and links to the queue", async () => {
+    await signInAs("viewer", "/");
+    const card = await screen.findByRole("region", { name: /waiting for review/i });
+    expect(card).toHaveTextContent(/3.*pending/);
+    expect(within(card).getByText("Ready with limitations")).toBeInTheDocument();
+    expect(within(card).getByText("No readiness evidence")).toBeInTheDocument();
+    expect(within(card).queryByText("Not ready")).not.toBeInTheDocument();           // zero buckets are not listed
+    expect(card).toHaveTextContent(/not assumed to be ready/i);
+    expect(within(card).getByRole("link", { name: /open the review queue/i })).toHaveAttribute("href", "/recommendations");
+    expect(screen.getByRole("group", { name: /open purchase orders/i })).toHaveTextContent(/120 units; 1 past expected date/);
+  });
+
+  it("says plainly when nothing is waiting", async () => {
+    await signInAs("viewer", "/", ov({ pending: 0, truncated: false, by_readiness: {} }));
+    expect(await screen.findByText("Nothing is waiting for review.")).toBeInTheDocument();
+  });
+
+  it("marks a capped count as a lower bound", async () => {
+    await signInAs("viewer", "/", ov({ pending: 2000, truncated: true, by_readiness: { ready: 2000 } }));
+    const stat = await screen.findByRole("group", { name: /pending review/i });
+    expect(stat).toHaveTextContent("2000+");
+  });
+
+  it("still renders when an older API does not send the queue", async () => {
+    await signInAs("viewer", "/", ov(undefined));
+    expect(await screen.findByRole("group", { name: /stockout alerts/i })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /waiting for review/i })).not.toBeInTheDocument();
+  });
+});
