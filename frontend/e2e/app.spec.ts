@@ -104,6 +104,15 @@ test.describe("real server", () => {
     const row = page.getByRole("row").filter({ hasText: med }).filter({ hasText: "Decided first in another session" });
     await expect(row.first()).toBeVisible();
     await expect(page.getByText("This note must not be saved")).toHaveCount(0);
+
+    // Authorization: a viewer token is refused by the server (not only hidden in the UI) and cannot alter the stored decision.
+    const vlogin = await request.post("/api/auth/login", { data: { username: "demo_viewer", password: c.demo_viewer } });
+    expect(vlogin.ok()).toBeTruthy();
+    const vheaders = { Authorization: `Bearer ${(await vlogin.json()).access_token}` };
+    const denied = await request.post(`/api/recommendations/${target.id}/review`, { headers: vheaders, data: { decision: "accepted", note: "A viewer must not be able to decide" } });
+    expect(denied.status()).toBe(403);
+    const after = await (await request.get("/api/recommendations?status=rejected", { headers: vheaders })).json();
+    expect(after.items.find((r: { id: number }) => r.id === target.id)?.review_note).toBe("Decided first in another session");
   });
 
   test("viewer cannot see review or generation controls", async ({ page }) => {
