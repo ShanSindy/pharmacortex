@@ -215,6 +215,33 @@ describe("forecast uncertainty", () => {
   });
 });
 
+describe("review queue filters and history", () => {
+  const item = (id: number, med: string, readiness: unknown, over: Record<string, unknown> = {}) => ({ id, as_of: "2026-12-31", location_id: "LOC-A", med_id: med, advised_qty: 10 + id, status: "pending", reviewed_by: null, review_note: null, rationale: {}, readiness, ...over });
+  const checks = [{ check: "inventory_observation", status: "ok", detail: "d", effect: "e" }];
+  const assessed = (state: string) => ({ status: "assessed", state, checks, assumptions: [] });
+  const list = (items: unknown[]) => (url: string) => url.replace(/^\/api/, "").split("?")[0] === "/recommendations" ? { body: { advisory_only: true, items } } : undefined;
+
+  it("filters the pending queue by stored readiness, including recommendations without evidence", async () => {
+    const items = [item(1, "MED-001", assessed("ready")), item(2, "MED-002", assessed("not_ready")), item(3, "MED-003", { status: "no_evidence", detail: "old" })];
+    const { user } = await signInAs("analyst", "/recommendations", list(items));
+    expect(await screen.findByRole("row", { name: /MED-001/ })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Data readiness"), "no_evidence");
+    expect(screen.getByRole("row", { name: /MED-003/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /MED-001/ })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Data readiness"), "not_ready");
+    expect(screen.getByRole("row", { name: /MED-002/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /MED-003/ })).not.toBeInTheDocument();
+  });
+
+  it("says when no recommendation matches the filters, and shows the note of a reviewed one", async () => {
+    const items = [item(1, "MED-001", assessed("ready"), { status: "accepted", reviewed_by: "ana", review_note: "Checked with the buyer" })];
+    const { user } = await signInAs("analyst", "/recommendations", list(items));
+    expect(await screen.findByRole("row", { name: /MED-001/ })).toHaveTextContent("Checked with the buyer");
+    await user.selectOptions(screen.getByLabelText("Data readiness"), "not_ready");
+    expect(screen.getByText("No recommendations match these filters.")).toBeInTheDocument();
+  });
+});
+
 describe("overview review queue", () => {
   const ov = (queue: unknown, extra: Record<string, unknown> = {}) => (url: string) => url.replace(/^\/api/, "") === "/overview"
     ? { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [], review_queue: queue, ...extra } } : undefined;
