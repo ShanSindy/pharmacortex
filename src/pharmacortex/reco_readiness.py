@@ -8,8 +8,10 @@ Check statuses: ok / warning (usable, weaker evidence) / blocking (the recommend
 `ready`, `ready_with_warnings`, `not_ready`. Each check says how its finding affects reliability."""
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
@@ -17,6 +19,9 @@ import pandas as pd
 from .risk import Snapshot
 
 READINESS_VERSION = 1
+SNAPSHOT_VERSION = 1             # layout of the readiness snapshot stored with a recommendation
+SNAPSHOT_KEY = "readiness"       # key inside Recommendation.rationale; no table or column was added for it
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -143,3 +148,59 @@ def assess(snap: Snapshot, loc: str, med: str, config: ReadinessConfig | None = 
     return {"version": READINESS_VERSION, "loc": loc, "med": med, "as_of": str(as_of.date()), "state": state, "checks": checks,
             "config": vars(cfg) | {}, "requires_human_review": True,
             "note": "Readiness is a report on the inputs; it does not change or approve the recommendation. Limits are configurable assumptions."}
+
+
+# ---- evidence stored with a recommendation -------------------------------------------------------------------------------------------------------------------
+# The snapshot is the assessment that was true when the recommendation was created. It is stored in the same row and commit as the recommendation, never recomputed
+# for old rows, and it is report-only: it does not change the advised quantity, and a recommendation without a snapshot is "no evidence", never "ready".
+_STATES = {"ready", "ready_with_warnings", "not_ready"}
+_STATUSES = {"ok", "warning", "blocking", "unknown"}
+_SNAPSHOT_ASSUMPTIONS = ["Readiness describes the inputs the recommendation was built from; it does not change or approve the advised quantity.",
+                         "The limits used are configurable assumptions with conservative defaults, not pharmacy standards, and were fixed when the recommendation was created.",
+                         "A warning means weaker evidence, not a clinical finding; a person decides."]
+
+
+def _stamp(now: datetime | None) -> str:
+    return (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
+
+
+def not_assessed(reason: str, now: datetime | None = None) -> dict[str, Any]:
+    return {"schema_version": SNAPSHOT_VERSION, "status": "not_assessed", "reason": reason, "assessed_at": _stamp(now), "report_only": True, "requires_human_review": True}
+
+
+def snapshot(snap: Snapshot, loc: str, med: str, config: ReadinessConfig | None = None, now: datetime | None = None) -> dict[str, Any]:
+    """The readiness assessment as stored with a recommendation. Uses `assess` unchanged; if the assessment itself fails, that is recorded as `not_assessed`
+    (the failure is logged) so that creating the recommendation is not blocked and the gap is visible rather than silent."""
+    try:
+        r = assess(snap, loc, med, config)
+    except Exception as exc:   # noqa: BLE001 - report-only evidence must not stop the recommendation; the failure is stored and logged
+        log.exception("readiness assessment failed for %s/%s", loc, med)
+        return not_assessed(f"the readiness assessment failed ({type(exc).__name__})", now)
+    return {"schema_version": SNAPSHOT_VERSION, "status": "assessed", "state": r["state"], "assessed_at": _stamp(now), "as_of": r["as_of"],
+            "readiness_version": r["version"], "checks": r["checks"], "limitations": [c for c in r["checks"] if c["status"] != "ok"],
+            "thresholds": r["config"], "assumptions": list(_SNAPSHOT_ASSUMPTIONS), "report_only": True, "requires_human_review": True}
+
+
+def read_snapshot(rationale: Any) -> dict[str, Any]:
+    """Validated view of the stored snapshot for API output. Statuses: assessed, not_assessed, no_evidence (created before snapshots existed),
+    unsupported_version, malformed. Nothing is recomputed from current data, so an old recommendation is never shown with today's readiness."""
+    if not isinstance(rationale, dict) or SNAPSHOT_KEY not in rationale:
+        return {"status": "no_evidence", "detail": "This recommendation was created before readiness evidence was stored. Its readiness is unknown; it is not assumed to be ready and has not been re-assessed."}
+    s = rationale[SNAPSHOT_KEY]
+    if not isinstance(s, dict):
+        return {"status": "malformed", "detail": "The stored readiness evidence could not be read."}
+    v = s.get("schema_version")
+    if isinstance(v, bool) or v != SNAPSHOT_VERSION:
+        return {"status": "unsupported_version", "schema_version": v if isinstance(v, (int, str)) and not isinstance(v, bool) else None,
+                "detail": "The stored readiness evidence uses a layout this version cannot display."}
+    if s.get("status") == "not_assessed":
+        return {"status": "not_assessed", "schema_version": v, "reason": str(s.get("reason", ""))[:300], "assessed_at": s.get("assessed_at")}
+    checks = s.get("checks")
+    state = s.get("state")
+    ok = (s.get("status") == "assessed" and isinstance(state, str) and state in _STATES and isinstance(checks, list) and checks
+          and all(isinstance(c, dict) and isinstance(c.get("status"), str) and c.get("status") in _STATUSES and isinstance(c.get("check"), str) and isinstance(c.get("detail"), str) and isinstance(c.get("effect"), str) for c in checks))
+    if not ok or not isinstance(checks, list):
+        return {"status": "malformed", "detail": "The stored readiness evidence could not be read."}
+    return {"status": "assessed", "schema_version": v, "state": s["state"], "assessed_at": s.get("assessed_at"), "as_of": s.get("as_of"), "readiness_version": s.get("readiness_version"),
+            "checks": [{k: c[k] for k in ("check", "status", "detail", "effect")} for c in checks], "assumptions": [a for a in s["assumptions"] if isinstance(a, str)] if isinstance(s.get("assumptions"), list) else [],
+            "thresholds": s.get("thresholds") if isinstance(s.get("thresholds"), dict) else {}, "report_only": True, "requires_human_review": True}

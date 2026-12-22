@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import assistant, lifecycle
 from ..assistant_metrics import METRICS
+from ..reco_readiness import read_snapshot
 from . import audit, db, evaluation, repo, security, services, settings, throttle
 from . import models as m
 
@@ -280,7 +281,8 @@ def create_app() -> FastAPI:
             stmt = stmt.where(m.Recommendation.status == status)
         rows = session.scalars(stmt).all()
         return {"advisory_only": True, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
-                                                   "reviewed_by": r.reviewed_by, "review_note": r.review_note, "rationale": r.rationale} for r in rows]}
+                                                   "reviewed_by": r.reviewed_by, "review_note": r.review_note, "created_at": r.created_at.isoformat() if r.created_at else None, "rationale": r.rationale,
+                                                   "readiness": read_snapshot(r.rationale)} for r in rows]}
 
     @app.post("/recommendations/generate")
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
