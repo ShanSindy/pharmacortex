@@ -123,7 +123,7 @@
    "step": "backup written",
    "ok": true,
    "evidence": {
-    "bytes": 119462
+    "bytes": 119455
    }
   },
   {
@@ -140,12 +140,12 @@
    "ok": true,
    "evidence": {
     "source": {
-     "recommendations": "33897f6597983de5",
+     "recommendations": "b46689f32ab28277",
      "audit": "f06877b4ffc008df",
      "users": "0583865f61f09a30"
     },
     "restored": {
-     "recommendations": "33897f6597983de5",
+     "recommendations": "b46689f32ab28277",
      "audit": "f06877b4ffc008df",
      "users": "0583865f61f09a30"
     }
@@ -172,7 +172,7 @@
  ],
  "all_passed": true,
  "scratch_databases_dropped": [
-  "pharmacortex_test_drillc0ba0fd0",
-  "pharmacortex_test_drillrestoreecf274"
+  "pharmacortex_test_drill44d28154",
+  "pharmacortex_test_drillrestored9451c"
  ]
 }

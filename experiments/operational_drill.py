@@ -23,6 +23,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "src"))
 import dev_db  # noqa: E402
 
+
+def require_scratch(name: str) -> str:
+    """Destructive steps (migration downgrade, tamper probes, drops) may only ever touch a disposable database named pharmacortex_test[_suffix]; anything else, including the operational database, is refused."""
+    if not dev_db.is_test_database(name) or name in dev_db.PROTECTED:
+        raise SystemExit(f"refusing to use {name!r}: scratch databases must be named pharmacortex_test[_suffix]")
+    return name
+
 RESULTS: list[dict] = []
 
 
@@ -61,6 +68,8 @@ def main() -> int:
     dev_db.start()
     src = f"pharmacortex_test_drill{uuid.uuid4().hex[:8]}"
     dst = f"pharmacortex_test_drillrestore{uuid.uuid4().hex[:6]}"
+    require_scratch(src)
+    require_scratch(dst)
     dev_db.ensure_database(src)
     env = {**os.environ, "PHARMACORTEX_DATABASE_URL": dev_db.uri(src), "PHARMACORTEX_MIGRATION_DATABASE_URL": dev_db.uri(src, owner=True)}
     os.environ.update({k: env[k] for k in ("PHARMACORTEX_DATABASE_URL", "PHARMACORTEX_MIGRATION_DATABASE_URL")})
@@ -182,7 +191,7 @@ def main() -> int:
                 pass
         for name in (src, dst):
             try:
-                dev_db.drop_database(name)
+                dev_db.drop_test_database(name)
             except SystemExit:
                 pass
         if not was_running:

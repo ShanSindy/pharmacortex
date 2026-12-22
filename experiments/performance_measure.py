@@ -22,6 +22,13 @@ sys.path.insert(0, str(ROOT / "src"))
 import dev_db  # noqa: E402
 
 
+def require_scratch(name: str) -> str:
+    """Destructive steps (migration downgrade, tamper probes, drops) may only ever touch a disposable database named pharmacortex_test[_suffix]; anything else, including the operational database, is refused."""
+    if not dev_db.is_test_database(name) or name in dev_db.PROTECTED:
+        raise SystemExit(f"refusing to use {name!r}: scratch databases must be named pharmacortex_test[_suffix]")
+    return name
+
+
 def hardware() -> dict:
     out = {"platform": platform.platform(), "python": platform.python_version(), "logical_cpus": os.cpu_count()}
     try:
@@ -42,6 +49,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default="docs/results/performance_measurements.json"); ap.add_argument("--reps", type=int, default=15); a = ap.parse_args()
     dev_db.start()
     name = f"pharmacortex_test_perf{uuid.uuid4().hex[:8]}"
+    require_scratch(name)
     dev_db.ensure_database(name)
     env = {**os.environ, "PHARMACORTEX_DATABASE_URL": dev_db.uri(name), "PHARMACORTEX_MIGRATION_DATABASE_URL": dev_db.uri(name, owner=True)}
     os.environ.update({k: env[k] for k in ("PHARMACORTEX_DATABASE_URL", "PHARMACORTEX_MIGRATION_DATABASE_URL")})
@@ -120,14 +128,14 @@ def main() -> int:
         t = time.perf_counter(); dump = dev_db.backup(name); t_backup = time.perf_counter() - t
         target = f"pharmacortex_test_perfrestore{uuid.uuid4().hex[:6]}"
         t = time.perf_counter(); dev_db.restore(dump, target); t_restore = time.perf_counter() - t
-        dev_db.drop_database(target); dump.unlink(missing_ok=True)
+        dev_db.drop_test_database(target); dump.unlink(missing_ok=True)
         rows.append({"workload": "backup (pg_dump custom format) / restore into a new database", "reps": 1, "ms_p50": round(t_backup * 1000, 0), "ms_p95": round(t_restore * 1000, 0),
                      "sql_statements_per_call": None, "note": f"ms_p50 = backup, ms_p95 column = restore (single run); dump {dump.name if False else ''}"})
         print(f"backup {t_backup:.1f}s  restore {t_restore:.1f}s")
         sizes["recommendations_at_measurement"] = n_rec
     finally:
         db.engine().dispose()
-        dev_db.drop_database(name)
+        dev_db.drop_test_database(name)
     res = {"role": "measurement only; no index or setting was changed", "hardware": hardware(), "dataset": {"medications": 36, "locations": 3, "days": 730, "rows": sizes}, "generation_profile": profile, "measurements": rows}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
