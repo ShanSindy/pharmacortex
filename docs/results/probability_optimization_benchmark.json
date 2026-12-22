@@ -1,0 +1,166 @@
+{
+ "role": "measurement; synthetic data; same machine and datasets for before and after",
+ "machine": {
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.10"
+ },
+ "reps": 5,
+ "workloads": [
+  {
+   "workload": "48 series",
+   "series": 48,
+   "seed": 7,
+   "before_per_generation": {
+    "n": 3,
+    "median_s": 1.881,
+    "min_s": 1.818,
+    "max_s": 1.886
+   },
+   "before_cpu_s_first": 1.5,
+   "equivalent_to_before": true,
+   "cache_after_cold_generation": {
+    "hits": 0,
+    "misses": 48,
+    "evictions": 0,
+    "entries": 48,
+    "memo_tracemalloc_peak_kib": 1105,
+    "rss_growth_mib": 0.1
+   },
+   "after_cold_memo": {
+    "n": 5,
+    "median_s": 0.453,
+    "min_s": 0.434,
+    "max_s": 0.889
+   },
+   "after_warm_memo": {
+    "n": 5,
+    "median_s": 0.11,
+    "min_s": 0.099,
+    "max_s": 0.116
+   },
+   "after_cpu_s_cold_first": 0.89,
+   "cache_after_repeats": {
+    "hits": 240,
+    "misses": 48,
+    "evictions": 0,
+    "entries": 48
+   },
+   "after_4_concurrent_generations_on_one_snapshot": {
+    "wall_s": 0.87,
+    "all_equal_to_before": true,
+    "cache": {
+     "hits": 144,
+     "misses": 48,
+     "evictions": 0,
+     "entries": 48
+    }
+   },
+   "speedup_median_cold_vs_before": 4.2,
+   "speedup_median_warm_vs_before": 17.1
+  },
+  {
+   "workload": "108 series (reported baseline)",
+   "series": 108,
+   "seed": 2026,
+   "before_per_generation": {
+    "n": 3,
+    "median_s": 4.642,
+    "min_s": 4.523,
+    "max_s": 4.672
+   },
+   "before_cpu_s_first": 4.27,
+   "equivalent_to_before": true,
+   "cache_after_cold_generation": {
+    "hits": 0,
+    "misses": 108,
+    "evictions": 0,
+    "entries": 108,
+    "memo_tracemalloc_peak_kib": 2043,
+    "rss_growth_mib": 3.3
+   },
+   "after_cold_memo": {
+    "n": 5,
+    "median_s": 1.342,
+    "min_s": 1.305,
+    "max_s": 2.281
+   },
+   "after_warm_memo": {
+    "n": 5,
+    "median_s": 0.261,
+    "min_s": 0.26,
+    "max_s": 0.279
+   },
+   "after_cpu_s_cold_first": 2.19,
+   "cache_after_repeats": {
+    "hits": 540,
+    "misses": 108,
+    "evictions": 0,
+    "entries": 108
+   },
+   "after_4_concurrent_generations_on_one_snapshot": {
+    "wall_s": 2.305,
+    "all_equal_to_before": true,
+    "cache": {
+     "hits": 324,
+     "misses": 108,
+     "evictions": 0,
+     "entries": 108
+    }
+   },
+   "speedup_median_cold_vs_before": 3.5,
+   "speedup_median_warm_vs_before": 17.8
+  },
+  {
+   "workload": "216 series (bounded larger)",
+   "series": 216,
+   "seed": 11,
+   "before_per_generation": {
+    "n": 3,
+    "median_s": 10.451,
+    "min_s": 10.31,
+    "max_s": 10.599
+   },
+   "before_cpu_s_first": 9.47,
+   "equivalent_to_before": true,
+   "cache_after_cold_generation": {
+    "hits": 0,
+    "misses": 216,
+    "evictions": 0,
+    "entries": 216,
+    "memo_tracemalloc_peak_kib": 3601,
+    "rss_growth_mib": 1.2
+   },
+   "after_cold_memo": {
+    "n": 5,
+    "median_s": 3.921,
+    "min_s": 3.842,
+    "max_s": 5.782
+   },
+   "after_warm_memo": {
+    "n": 5,
+    "median_s": 0.595,
+    "min_s": 0.591,
+    "max_s": 0.615
+   },
+   "after_cpu_s_cold_first": 5.19,
+   "cache_after_repeats": {
+    "hits": 1080,
+    "misses": 216,
+    "evictions": 0,
+    "entries": 216
+   },
+   "after_4_concurrent_generations_on_one_snapshot": {
+    "wall_s": 6.278,
+    "all_equal_to_before": true,
+    "cache": {
+     "hits": 648,
+     "misses": 216,
+     "evictions": 0,
+     "entries": 216
+    }
+   },
+   "speedup_median_cold_vs_before": 2.7,
+   "speedup_median_warm_vs_before": 17.6
+  }
+ ]
+}
