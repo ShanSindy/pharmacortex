@@ -161,3 +161,4 @@ th.num .th-sort { justify-content: flex-end; }
   .navlink { min-height: 44px; display: flex; align-items: center; }
   summary { display: flex; align-items: center; }
 }
+.plain { list-style: none; padding: 0; margin: 0 0 var(--s2); }

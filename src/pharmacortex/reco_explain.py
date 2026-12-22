@@ -36,6 +36,11 @@ def explain_calc(c: dict[str, Any]) -> dict[str, Any]:
     if c["history_days"] < MIN_HISTORY_DAYS:
         missing.append({"input": "demand history", "detail": f"{c['history_days']} observed days; the policy's trailing window is {MIN_HISTORY_DAYS} days",
                         "effect": "the demand estimate and its variability are less reliable; treat the quantity as weaker evidence"})
+    if c["history_first"] is not None and c["history_last"] is not None:
+        span = int((c["history_last"] - c["history_first"]).days) + 1
+        if span > c["history_days"] and c["history_days"] >= MIN_HISTORY_DAYS:
+            missing.append({"input": "demand history", "detail": f"the {c['history_days']} most recent recorded days span {span} calendar days; {span - c['history_days']} days have no record (not treated as zero demand)",
+                            "effect": "the demand estimate averages recorded days only and reaches further back in time than the policy's trailing window"})
     if not c["lead_p90_from_history"]:
         missing.append({"input": "supplier lead time", "detail": f"{c['lead_receipts']} completed receipts for {c['supplier']} (at least 3 needed); {c['lead_p90']:.0f} days assumed",
                         "effect": "the cover horizon rests on an assumed lead time, not on observed supplier behaviour"})

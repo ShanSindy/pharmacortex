@@ -214,3 +214,64 @@ describe("forecast uncertainty", () => {
     expect(screen.getByText(/too narrow/i)).toBeInTheDocument();
   });
 });
+
+describe("review queue filters and history", () => {
+  const item = (id: number, med: string, readiness: unknown, over: Record<string, unknown> = {}) => ({ id, as_of: "2026-12-31", location_id: "LOC-A", med_id: med, advised_qty: 10 + id, status: "pending", reviewed_by: null, review_note: null, rationale: {}, readiness, ...over });
+  const checks = [{ check: "inventory_observation", status: "ok", detail: "d", effect: "e" }];
+  const assessed = (state: string) => ({ status: "assessed", state, checks, assumptions: [] });
+  const list = (items: unknown[]) => (url: string) => url.replace(/^\/api/, "").split("?")[0] === "/recommendations" ? { body: { advisory_only: true, items } } : undefined;
+
+  it("filters the pending queue by stored readiness, including recommendations without evidence", async () => {
+    const items = [item(1, "MED-001", assessed("ready")), item(2, "MED-002", assessed("not_ready")), item(3, "MED-003", { status: "no_evidence", detail: "old" })];
+    const { user } = await signInAs("analyst", "/recommendations", list(items));
+    expect(await screen.findByRole("row", { name: /MED-001/ })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Data readiness"), "no_evidence");
+    expect(screen.getByRole("row", { name: /MED-003/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /MED-001/ })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Data readiness"), "not_ready");
+    expect(screen.getByRole("row", { name: /MED-002/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /MED-003/ })).not.toBeInTheDocument();
+  });
+
+  it("says when no recommendation matches the filters, and shows the note of a reviewed one", async () => {
+    const items = [item(1, "MED-001", assessed("ready"), { status: "accepted", reviewed_by: "ana", review_note: "Checked with the buyer" })];
+    const { user } = await signInAs("analyst", "/recommendations", list(items));
+    expect(await screen.findByRole("row", { name: /MED-001/ })).toHaveTextContent("Checked with the buyer");
+    await user.selectOptions(screen.getByLabelText("Data readiness"), "not_ready");
+    expect(screen.getByText("No recommendations match these filters.")).toBeInTheDocument();
+  });
+});
+
+describe("overview review queue", () => {
+  const ov = (queue: unknown, extra: Record<string, unknown> = {}) => (url: string) => url.replace(/^\/api/, "") === "/overview"
+    ? { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [], review_queue: queue, ...extra } } : undefined;
+
+  it("groups pending recommendations by stored readiness, in words, and links to the queue", async () => {
+    await signInAs("viewer", "/");
+    const card = await screen.findByRole("region", { name: /waiting for review/i });
+    expect(card).toHaveTextContent(/3.*pending/);
+    expect(within(card).getByText("Ready with limitations")).toBeInTheDocument();
+    expect(within(card).getByText("No readiness evidence")).toBeInTheDocument();
+    expect(within(card).queryByText("Not ready")).not.toBeInTheDocument();           // zero buckets are not listed
+    expect(card).toHaveTextContent(/not assumed to be ready/i);
+    expect(within(card).getByRole("link", { name: /open the review queue/i })).toHaveAttribute("href", "/recommendations");
+    expect(screen.getByRole("group", { name: /open purchase orders/i })).toHaveTextContent(/120 units; 1 past expected date/);
+  });
+
+  it("says plainly when nothing is waiting", async () => {
+    await signInAs("viewer", "/", ov({ pending: 0, truncated: false, by_readiness: {} }));
+    expect(await screen.findByText("Nothing is waiting for review.")).toBeInTheDocument();
+  });
+
+  it("marks a capped count as a lower bound", async () => {
+    await signInAs("viewer", "/", ov({ pending: 2000, truncated: true, by_readiness: { ready: 2000 } }));
+    const stat = await screen.findByRole("group", { name: /pending review/i });
+    expect(stat).toHaveTextContent("2000+");
+  });
+
+  it("still renders when an older API does not send the queue", async () => {
+    await signInAs("viewer", "/", ov(undefined));
+    expect(await screen.findByRole("group", { name: /stockout alerts/i })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /waiting for review/i })).not.toBeInTheDocument();
+  });
+});
