@@ -18,3 +18,8 @@ Whitelist and argument validation, historical wording, counts and bounds, every 
 - The verifier checks that a cited value occurs in the cited result, not that it is the right field: a count of 3 passes if any number in the result is 3. This is the existing verifier's limit, unchanged.
 - Digits inside check text (for example "9 observed days") are not numeric fields, so the model cannot state them; the system prompt tells it to quote check names and statuses instead.
 - Frozen assistant hold-outs were not run or edited; they predate this tool.
+
+## Review follow-ups (independent security and architecture review)
+- Evidence is the latest stored view of **every** series (one row per location and medication, via the highest recommendation id), not the newest 600 recommendations, so repeated generation for one location cannot hide other series.
+- It is read **lazily and once**, only if the model calls the tool; a refused or guard-answered question never touches it. If reading fails (for example a database error) the tool reports `found: unknown` ("not available right now"), which is different from `found: no` ("no stored recommendation"); the answer does not fail.
+- `recommendation_id` is returned as the text `recommendation_ref` (`rec-<id>`), so it cannot be cited as a figure. `assessed_at` is cut to 40 characters, and a `checks` value that is not a list is treated as no checks.

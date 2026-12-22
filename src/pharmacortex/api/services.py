@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import threading
+from collections import Counter
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import forecast as fc
@@ -93,7 +94,7 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
     hist = W[key].iloc[-history_days:]
     return {"location_id": loc, "med_id": med, "category": cls, "as_of": str(W.index[-1].date()), "horizon_days": h, "unit": "units per day (mean over horizon)",
             "forecast": round(p, 2), "interval_80": [round(lo, 2), round(hi, 2)], "method": route["method"], "model_version_id": model_id,
-            "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": int(v)} for d, v in hist.items()],
+            "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": None if pd.isna(v) else int(v)} for d, v in hist.items()],
             "limitations": ["Intervals are empirical: residual quantiles from all history before the evaluation window (fixed, uncalibrated bounds for the built-in fallback); coverage differs by category.", "Synthetic data: not evidence of real-world accuracy."],
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
@@ -140,6 +141,31 @@ def anomalies(location: str | None = None) -> list[dict[str, Any]]:
     return out
 
 
+QUEUE_SCAN_LIMIT = 2000
+QUEUE_BUCKETS = ("ready", "ready_with_warnings", "not_ready", "not_assessed", "no_evidence", "unreadable")
+
+
+def review_queue(session: Session) -> dict[str, Any]:
+    """Pending recommendations grouped by the readiness evidence stored with them. Reads only what was stored: nothing is re-assessed, and a recommendation without
+    usable evidence is counted as such, never as ready."""
+    rows = session.scalars(select(m.Recommendation.rationale).where(m.Recommendation.status == "pending").order_by(m.Recommendation.id.desc()).limit(QUEUE_SCAN_LIMIT + 1)).all()
+    shown = rows[:QUEUE_SCAN_LIMIT]
+    counts: Counter[str] = Counter()
+    for r in shown:
+        v = read_snapshot(r)
+        counts["ready" if v["status"] == "assessed" and v["state"] == "ready" else v["state"] if v["status"] == "assessed" else
+               "not_assessed" if v["status"] == "not_assessed" else "no_evidence" if v["status"] == "no_evidence" else "unreadable"] += 1
+    return {"pending": len(shown), "truncated": len(rows) > QUEUE_SCAN_LIMIT, "by_readiness": {k: counts.get(k, 0) for k in QUEUE_BUCKETS}}
+
+
+def outstanding_orders() -> dict[str, Any]:
+    """Purchase orders without a receipt date as of the data date (units on order are counted once; overdue means past the expected date)."""
+    snap = STATE.snap
+    po = snap._po[snap._po.receipt_date.isna()]
+    valid = po[po.qty_ordered.notna() & (po.qty_ordered >= 0)]
+    return {"open_orders": int(len(po)), "open_units": int(valid.qty_ordered.sum()), "overdue_orders": int((po.expected_date < snap.as_of).sum()), "invalid_quantity_orders": int(len(po) - len(valid))}
+
+
 def overview(session: Session) -> dict[str, Any]:
     snap = STATE.snap
     so = stockout_risks(min_p=P_THRESHOLD)
@@ -147,17 +173,28 @@ def overview(session: Session) -> dict[str, Any]:
     an = anomalies()
     return {"as_of": str(snap.as_of.date()), "medications": int(len(snap._catalog)), "locations": int(len(snap.ds.locations)),  # type: ignore[attr-defined]
             "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
-            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD,
+            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
 
-def readiness_evidence(session: Session, limit: int = 600) -> dict[tuple[str, str], dict[str, Any]]:
-    """Stored readiness view of the latest recommendation per (location, medication), read once for the assistant (bounded to the newest `limit` recommendations).
-    The view is validated by `read_snapshot`; nothing is recomputed."""
-    out: dict[tuple[str, str], dict[str, Any]] = {}
-    for r in session.scalars(select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(limit)):
-        out.setdefault((r.location_id, r.med_id), {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)})
-    return out
+def readiness_evidence(session: Session) -> dict[tuple[str, str], dict[str, Any]]:
+    """Stored readiness view of the LATEST recommendation of every (location, medication), read once (one row per series, so the size is bounded by the catalog,
+    not by how many recommendations were generated). The view is validated by `read_snapshot`; nothing is recomputed."""
+    latest = select(func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id).scalar_subquery()
+    return {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
+            for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
+
+
+def review_times(session: Session, recs: list[m.Recommendation]) -> dict[int, str]:
+    """When each decided recommendation was reviewed, taken from the audit row written in the same transaction as the decision (there is no review-time column).
+    The time is the audit row's server timestamp, i.e. when the review transaction began (PostgreSQL now()); it is not a guaranteed commit order, and a review that waited on the row lock is stamped with its start, not its commit. One query for the whole page, bounded by the ts index (only audit rows newer than the oldest of these recommendations); a recommendation whose audit row is not found simply has no time."""
+    ids = {str(r.id): r.id for r in recs}
+    created = [r.created_at for r in recs if r.created_at is not None]
+    if not ids or not created:
+        return {}
+    rows = session.execute(select(m.AuditLog.entity_id, func.max(m.AuditLog.ts)).where(
+        m.AuditLog.action == "recommendation.review", m.AuditLog.entity == "recommendation", m.AuditLog.outcome == "ok", m.AuditLog.ts >= min(created), m.AuditLog.entity_id.in_(list(ids))).group_by(m.AuditLog.entity_id)).all()
+    return {ids[e]: t.isoformat() for e, t in rows if e in ids and t is not None}
 
 
 def make_recommendations(session: Session, location: str | None = None, only_nonzero: bool = True) -> list[dict[str, Any]]:

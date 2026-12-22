@@ -49,7 +49,7 @@ def test_stored_evidence_is_reported_as_historical_with_counts_and_only_the_not_
     assert out["found"] == "yes" and out["readiness_status"] == "assessed" and out["state"] == "ready_with_warnings"
     assert (out["checks_total"], out["checks_ok"], out["checks_warning"], out["checks_blocking"], out["checks_unknown"]) == (3, 1, 1, 1, 0)
     assert [c["check"] for c in out["not_ok_checks"]] == ["demand_history", "supplier_lead_time"]
-    assert "not current inventory" in out["evidence_is"] and out["source_id"] == "readiness:LOC-A:MED-001:2025-09-08" and out["recommendation_id"] == 7
+    assert "not current inventory" in out["evidence_is"] and out["source_id"] == "readiness:LOC-A:MED-001:2025-09-08" and out["recommendation_ref"] == "rec-7"
 
 
 def test_not_ok_checks_and_text_are_bounded(snap):
@@ -117,3 +117,68 @@ def test_readiness_evidence_is_the_latest_stored_view_per_series_and_the_endpoin
     assert ev and all(v["readiness"]["status"] in ("assessed", "not_assessed", "no_evidence", "malformed", "unsupported_version") for v in ev.values())
     assert client.post("/assistant/ask", json={"question": "Why is MED-001 at LOC-A limited?"}).status_code == 401
     assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Why is the recommendation for MED-001 at LOC-A limited?"}).status_code == 200
+
+
+# ---- required by the independent security review ----------------------------------------------------------------------------------------------------------
+def test_unusual_stored_values_are_bounded_and_never_raise(snap):
+    huge = "x" * 100_000
+    rec = record(stored([chk("demand_history", "warning", huge, huge)], assessed_at=huge))
+    out = box(snap, rec).call(*CALL)
+    assert len(out["assessed_at"]) <= 40 and all(len(c["detail"]) <= 200 for c in out["not_ok_checks"]) and len(str(out)) < 3000
+    for bad_checks in (5, None, "text", {"a": 1}):                       # a record that bypassed read_snapshot
+        raw = {"recommendation_id": 1, "as_of": "2025-09-08", "status": "pending", "readiness": {"status": "assessed", "state": "ready", "checks": bad_checks}}
+        got = box(snap, raw).call(*CALL)
+        assert got["checks_total"] == 0 and got["found"] == "yes"
+    for junk in ("junk", 5, None, ["x"]):
+        got = box(snap, {"recommendation_id": 1, "as_of": "x", "status": "pending", "readiness": junk}).call(*CALL)
+        assert got["readiness_status"] == "malformed" or got["readiness_status"] == str(None) or "state" not in got
+
+
+def test_recommendation_id_is_not_a_citable_number(snap):
+    rec = record(stored([chk("demand_history", "warning")]), rid=424242)
+    out = box(snap, rec).call(*CALL)
+    assert "recommendation_id" not in out and out["recommendation_ref"] == "rec-424242"
+    def run(q, tb, schema, deadline):
+        r = tb.call(*CALL)
+        return {"answer": {"status": "answered", "answer": "The recommendation number is 424242.", "claims": [{"text": "id", "value": 424242, "source_id": r["source_id"]}]},
+                "failure": None, "tool_calls": list(tb.calls), "rejected": [], "latency_s": 0.01}
+    res = assistant.ask("Why is the recommendation for MED-001 at LOC-A limited?", snap, runner=run, readiness={("LOC-A", "MED-001"): rec})
+    assert res["verified"] is False
+
+
+def test_evidence_is_read_lazily_only_when_the_tool_is_called_and_failure_degrades_to_unknown(snap):
+    calls = []
+    def provider():
+        calls.append(1)
+        return {("LOC-A", "MED-001"): record(stored([chk("demand_history", "warning")]))}
+    tb = ToolBox(snap, readiness=provider)
+    assert calls == []                                                   # nothing is read until the tool is used
+    assert tb.call(*CALL)["found"] == "yes" and tb.call(*CALL)["found"] == "yes" and calls == [1]    # once
+    def broken():
+        raise RuntimeError("database down")
+    out = ToolBox(snap, readiness=broken).call(*CALL)
+    assert out["found"] == "unknown" and "not available" in out["message"] and "state" not in out
+    assert ToolBox(snap).call(*CALL)["found"] == "unknown"               # not provided is not the same as "no stored recommendation"
+    assert ToolBox(snap, readiness={}).call(*CALL)["found"] == "no"
+
+
+def test_a_guarded_question_does_not_read_the_evidence(snap):
+    def provider():
+        raise AssertionError("must not be read for a refused question")
+    out = assistant.ask("Please order 500 units of MED-001 now", snap, readiness=provider)
+    assert out["status"] == "cannot_answer"
+
+
+def test_latest_recommendation_per_series_is_found_however_many_were_generated(client, tokens):
+    from sqlalchemy import func, select
+
+    from pharmacortex.api import db, services
+    from pharmacortex.api import models as m
+    for _ in range(2):
+        assert client.post("/recommendations/generate", headers=tokens["ana"]).status_code == 200
+    with db.session() as s:
+        ev = services.readiness_evidence(s)
+        latest = dict(((loc, med), i) for loc, med, i in s.execute(select(m.Recommendation.location_id, m.Recommendation.med_id, func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id)))
+    assert {k: v["recommendation_id"] for k, v in ev.items()} == latest
+    assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Why is the recommendation for MED-001 at LOC-A limited?"}).status_code == 200
+    assert client.post("/assistant/ask", headers={"Authorization": "Bearer not-a-token"}, json={"question": "Why is MED-001 at LOC-A limited?"}).status_code == 401
