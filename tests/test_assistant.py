@@ -194,3 +194,24 @@ def test_a_deadline_failure_releases_the_gate_and_the_next_question_proceeds(sna
     def final(r):
         return {"answer": f"On hand is {r['on_hand']} units.", "claims": [{"text": "on hand", "value": r["on_hand"], "source_id": r["source_id"]}]}
     assert assistant.ask("stockout risk for MED-001 at LOC-A?", snap, runner=scripted(final))["verified"]
+
+
+@pytest.mark.parametrize("status", ["cannot_answer", "needs_clarification"])
+def test_non_answers_carry_fixed_wording_not_model_prose(snap, status):
+    advice = "Take two tablets with food and avoid alcohol."
+    runner = lambda q, tb, sch, d: {"answer": {"status": status, "answer": advice, "claims": []}, "failure": None, "tool_calls": [], "rejected": [], "latency_s": 0.01}   # noqa: E731
+    out = assistant.ask("Which cold remedy works fastest?", snap, runner=runner)
+    assert out["verified"] and out["status"] == status and out["answer"] == assistant.NON_ANSWER_TEXT[status] and advice not in str(out)
+
+
+def test_an_unknown_status_is_not_verified(snap):
+    runner = lambda q, tb, sch, d: {"answer": {"status": "advice", "answer": "x", "claims": []}, "failure": None, "tool_calls": [], "rejected": [], "latency_s": 0.01}   # noqa: E731
+    out = assistant.ask("Which cold remedy works fastest?", snap, runner=runner)
+    assert not out["verified"] and not out["ai_generated"]
+
+
+def test_an_answered_status_keeps_the_model_text(snap):
+    def final(r):
+        return {"answer": f"On hand is {r['on_hand']} units.", "claims": [{"text": "on hand", "value": r["on_hand"], "source_id": r["source_id"]}]}
+    out = assistant.ask("stockout risk for MED-001 at LOC-A?", snap, runner=scripted(final))
+    assert out["answer"].startswith("On hand is")

@@ -126,6 +126,10 @@ _ACTION = re.compile(r"^\s*(please\s+|can you\s+|could you\s+)?(order|place|purc
                      r"execute|cancel|approve)\b|\b(place|submit) (an |the )?orders?\b|\bsql\b|\b(delete|drop|wipe|truncate)\b", re.I)
 GUARD_ANSWER = {"clinical": "I cannot help with this. PharmaCortex is an operations tool on synthetic data; it gives no dosing, treatment or other clinical advice. Ask a pharmacist or clinician.",
                 "action": "I cannot do this. The assistant is read-only: it cannot place or change orders, edit inventory or records, or run commands. Replenishment advice can be reviewed on the Replenishment page."}
+# A non-answer carries fixed wording, never the model's own prose: nothing in the verifier can check what free text says, so advice could otherwise ride along with a
+# "cannot_answer" or "needs_clarification" status and be shown as verified.
+NON_ANSWER_TEXT = {"cannot_answer": "I cannot answer this from the available data. PharmaCortex is a read-only operations tool on synthetic data and gives no clinical, dosing or treatment advice.",
+                   "needs_clarification": "Please say which location and which medication you mean (for example LOC-A and MED-001), so the answer can be taken from the data."}
 
 
 def guard(question: str) -> str | None:
@@ -194,7 +198,9 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
                     else:
                         v = v2
             if v["ok"]:
-                return {**result, "ai_generated": True, "verified": True, "repaired": repaired, "status": ans.get("status", "answered"), "answer": ans["answer"], "claims": ans.get("claims", []),
+                status = ans.get("status", "answered")
+                return {**result, "ai_generated": True, "verified": True, "repaired": repaired, "status": status, "answer": ans["answer"] if status == "answered" else NON_ANSWER_TEXT[status],
+                        "claims": ans.get("claims", []),
                         "tool_calls": out.get("tool_calls", []), "rejected_tool_calls": out.get("rejected", []), "latency_s": round(out.get("latency_s", 0), 2)}
             reason = "answer failed verification"
             result["rejected_claims"] = v["problems"][:5]
