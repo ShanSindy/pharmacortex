@@ -23,6 +23,9 @@ Design
 * Aggregation: cases of one series (location x medication x seed) are correlated, and series within a seed share a world, so the unit of resampling is the series
   cluster; 95 % intervals come from a cluster bootstrap (1000 resamples, fixed seed). These are intervals over simulated series, not over pharmacies.
 
+Reading notes: complete and censored_sales contain no unknown values, so old and new are identical there by construction; sba/tsb in dates10 are identical by construction; dates10 measures #72 and #73 together;
+the 95 % intervals are conditional on three worlds with one corruption draw each. See docs/downstream-missing-data-evaluation.md.
+
     python experiments/downstream_missing_data.py [--out docs/results/downstream_missing_data_development.json] [--seeds 9201 9202 9203]
 
 Only development seeds. No validation, hold-out or fresh seeds, and no method or policy is selected or promoted from these results."""
@@ -88,7 +91,7 @@ def forecasts(scn: str, W: pd.DataFrame, method: str) -> tuple[np.ndarray, np.nd
     return old.to_numpy(float), new_fn(W).to_numpy(float)
 
 
-def run_case(case, col: int, Wobs: np.ndarray, F: np.ndarray, start: pd.Timestamp, series_known: bool = True) -> dict:
+def run_case(case, col: int, Wobs: np.ndarray, F: np.ndarray, start: pd.Timestamp, fallback: bool = False) -> dict:
     stat = {"dec": 0, "avail": 0, "abs_err": 0.0, "err": 0.0, "target": 0.0}
     true_demand = np.array(case.demand, float)
 
@@ -98,10 +101,17 @@ def run_case(case, col: int, Wobs: np.ndarray, F: np.ndarray, start: pd.Timestam
         f = F[pos, col]
         win = Wobs[max(pos - 27, 0):pos + 1, col]
         known = win[~np.isnan(win)]
-        if np.isnan(f) or len(known) < 14:
-            return 0                                                  # no forecast or too little known history: no recommendation
-        stat["avail"] += 1
-        if obs.day + H <= len(true_demand):
+        if len(known) < 14:
+            return 0                                                  # too little known history: no recommendation
+        scored = True
+        if np.isnan(f):
+            if not fallback:
+                return 0                                              # no forecast: no recommendation (primary rule)
+            f = float(known.mean())                                   # sensitivity rule: a buyer falls back to the mean of the known last 28 days
+            scored = False                                            # a fallback level is not a forecast of the method: not scored, not counted as available
+        else:
+            stat["avail"] += 1
+        if scored and obs.day + H <= len(true_demand):
             y = float(true_demand[obs.day:obs.day + H].mean())
             stat["abs_err"] += abs(f - y); stat["err"] += f - y; stat["target"] += y
         sd = float(known.std(ddof=1)) if len(known) > 1 else 0.0
@@ -120,7 +130,7 @@ def run_case(case, col: int, Wobs: np.ndarray, F: np.ndarray, start: pd.Timestam
     return out
 
 
-def evaluate(seed: int, n_meds: int = 12, slow_movers: int = 4, n_case_dates: int = N_CASE_DATES) -> list[dict]:
+def evaluate(seed: int, n_meds: int = 12, slow_movers: int = 4, n_case_dates: int = N_CASE_DATES, fallback: bool = False) -> list[dict]:
     ds = generate(seed=seed, n_meds=n_meds, days=730, slow_movers=slow_movers)
     clean = fc.wide_demand(ds.demand)
     start = clean.index[0]
@@ -144,9 +154,9 @@ def evaluate(seed: int, n_meds: int = 12, slow_movers: int = 4, n_case_dates: in
             Fold, Fnew = forecasts(scn, W, method)
             for impl, F in (("old", Fold), ("new", Fnew)):
                 for j, c in cases:
-                    r = run_case(c, j, Wobs, F, start)
+                    r = run_case(c, j, Wobs, F, start, fallback)
                     rows.append({"seed": seed, "scenario": scn, "method": method, "impl": impl, "series": f"{seed}:{c.loc}:{c.med}", "t0": str(c.t0.date()),
-                                 "med_class": c.med_class, "shelf_life_days": c.shelf_life_days, "lead_sd": c.lead_sd, "lead_mean": c.lead_mean,
+                                 "fallback": fallback, "med_class": c.med_class, "shelf_life_days": c.shelf_life_days, "lead_sd": c.lead_sd, "lead_mean": c.lead_mean,
                                  "disrupted_share": len(c.disrupted_days) / (HORIZON + 1), "rising": bool(cat.loc[c.med, "trend_per_year"] >= rising_cut), **r})
     return rows
 
@@ -219,6 +229,20 @@ def summarise(rows: list[dict]) -> list[dict]:
     return out
 
 
+def per_seed(rows: list[dict]) -> list[dict]:
+    """new minus old for the whole-population slice, one line per seed: are the signs the same in every world?"""
+    df = pd.DataFrame(rows)
+    out = []
+    for (seed, scn, method), d in df.groupby(["seed", "scenario", "method"], sort=False):
+        a, b = cluster_sums(d[d.impl == "old"]).sum(), cluster_sums(d[d.impl == "new"]).sum()
+        row = {"seed": int(seed), "scenario": scn, "method": method}
+        for m in ("fill_rate", "mean_inventory_units", "expired_from_replenishment_per_case", "forecast_mae"):
+            va, vb = MEASURES[m](a), MEASURES[m](b)
+            row[m] = {"old": round(va, 4), "new": round(vb, 4), "diff": round(vb - va, 4)}
+        out.append(row)
+    return out
+
+
 def versus_complete(summary: list[dict]) -> list[dict]:
     """How far each implementation's outcome is from its own complete-data outcome (same method, same slice): the corrected code should stay close to it."""
     base = {(r["method"], r["slice"]): r for r in summary if r["scenario"] == "complete"}
@@ -241,8 +265,10 @@ if __name__ == "__main__":
     a = ap.parse_args()
     assert set(a.seeds) <= {9201, 9202, 9203}, "development seeds only"
     rows = [r for s in a.seeds for r in evaluate(s)]
+    sens = [r for s in a.seeds for r in evaluate(s, fallback=True)]
     res = {"protocol": __doc__.split("\n\n")[0], "role": "development", "seeds": a.seeds, "horizon_days": HORIZON, "review_days": REVIEW, "service_z": Z, "case_dates_per_seed": N_CASE_DATES,
-           "n_case_runs": len(rows), "summary": (summ := summarise(rows)), "versus_complete_data": versus_complete(summ)}
+           "n_case_runs": len(rows), "summary": (summ := summarise(rows)), "versus_complete_data": versus_complete(summ), "per_seed": per_seed(rows),
+           "sensitivity_known_mean_fallback": {"rule": "when the method gives no forecast but at least 14 of the last 28 days are known, order from the mean of the known days", "summary": [x for x in summarise(sens) if x["slice"] in ("all", "specialty")], "per_seed": per_seed(sens)}}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
     s = [r for r in res["summary"] if r["slice"] == "all"]

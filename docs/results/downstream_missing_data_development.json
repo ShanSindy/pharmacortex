@@ -18466,5 +18466,7614 @@
     "new_minus_complete": 0.0
    }
   }
- ]
+ ],
+ "per_seed": [
+  {
+   "seed": 9201,
+   "scenario": "complete",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9677,
+    "new": 0.9677,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 62.7412,
+    "new": 62.7412,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0903,
+    "new": 0.0903,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2101,
+    "new": 1.2101,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "complete",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9677,
+    "new": 0.9677,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 63.2415,
+    "new": 63.2415,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2502,
+    "new": 1.2502,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "complete",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9619,
+    "new": 0.9619,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 60.1488,
+    "new": 60.1488,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2566,
+    "new": 1.2566,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "complete",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9682,
+    "new": 0.9682,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 63.6403,
+    "new": 63.6403,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.236,
+    "new": 1.236,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "random10",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9834,
+    "new": 0.9674,
+    "diff": -0.016
+   },
+   "mean_inventory_units": {
+    "old": 79.5618,
+    "new": 62.6046,
+    "diff": -16.9572
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.2014,
+    "new": 0.0972,
+    "diff": -0.1042
+   },
+   "forecast_mae": {
+    "old": 2.2929,
+    "new": 1.2233,
+    "diff": -1.0696
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "random10",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9107,
+    "new": 0.9674,
+    "diff": 0.0566
+   },
+   "mean_inventory_units": {
+    "old": 62.2699,
+    "new": 63.0737,
+    "diff": 0.8037
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.1875,
+    "new": 0.0694,
+    "diff": -0.1181
+   },
+   "forecast_mae": {
+    "old": 1.6526,
+    "new": 1.262,
+    "diff": -0.3905
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "random10",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9441,
+    "new": 0.9616,
+    "diff": 0.0175
+   },
+   "mean_inventory_units": {
+    "old": 54.1886,
+    "new": 59.9276,
+    "diff": 5.739
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0764,
+    "diff": 0.0069
+   },
+   "forecast_mae": {
+    "old": 1.613,
+    "new": 1.2741,
+    "diff": -0.3389
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "random10",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.952,
+    "new": 0.9679,
+    "diff": 0.0159
+   },
+   "mean_inventory_units": {
+    "old": 56.9012,
+    "new": 63.4039,
+    "diff": 6.5027
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0729,
+    "diff": 0.0035
+   },
+   "forecast_mae": {
+    "old": 1.4729,
+    "new": 1.2529,
+    "diff": -0.2201
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "gaps14x3",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9676,
+    "new": 0.961,
+    "diff": -0.0066
+   },
+   "mean_inventory_units": {
+    "old": 71.6357,
+    "new": 62.4065,
+    "diff": -9.2292
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.5347,
+    "new": 0.0799,
+    "diff": -0.4549
+   },
+   "forecast_mae": {
+    "old": 1.9783,
+    "new": 1.2115,
+    "diff": -0.7667
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "gaps14x3",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.937,
+    "new": 0.9637,
+    "diff": 0.0267
+   },
+   "mean_inventory_units": {
+    "old": 61.503,
+    "new": 63.0234,
+    "diff": 1.5205
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0833,
+    "diff": 0.0139
+   },
+   "forecast_mae": {
+    "old": 1.2793,
+    "new": 1.2581,
+    "diff": -0.0211
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "gaps14x3",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9511,
+    "new": 0.9579,
+    "diff": 0.0068
+   },
+   "mean_inventory_units": {
+    "old": 58.448,
+    "new": 59.9812,
+    "diff": 1.5331
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.4054,
+    "new": 1.2623,
+    "diff": -0.1431
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "gaps14x3",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9506,
+    "new": 0.9642,
+    "diff": 0.0136
+   },
+   "mean_inventory_units": {
+    "old": 61.0841,
+    "new": 63.454,
+    "diff": 2.3699
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.4479,
+    "new": 1.2447,
+    "diff": -0.2032
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "dates10",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9667,
+    "new": 0.9673,
+    "diff": 0.0006
+   },
+   "mean_inventory_units": {
+    "old": 62.581,
+    "new": 62.8374,
+    "diff": 0.2564
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.1042,
+    "new": 0.1007,
+    "diff": -0.0035
+   },
+   "forecast_mae": {
+    "old": 1.2487,
+    "new": 1.2399,
+    "diff": -0.0088
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "dates10",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9674,
+    "new": 0.9671,
+    "diff": -0.0003
+   },
+   "mean_inventory_units": {
+    "old": 63.2178,
+    "new": 63.1026,
+    "diff": -0.1152
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2562,
+    "new": 1.2655,
+    "diff": 0.0093
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "dates10",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9615,
+    "new": 0.9615,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 60.1346,
+    "new": 60.1346,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0729,
+    "new": 0.0729,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2737,
+    "new": 1.2737,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "dates10",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9678,
+    "new": 0.9678,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 63.6403,
+    "new": 63.6403,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0729,
+    "new": 0.0729,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2591,
+    "new": 1.2591,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "censored_sales",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9666,
+    "new": 0.9666,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 61.7273,
+    "new": 61.7273,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0799,
+    "new": 0.0799,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2284,
+    "new": 1.2284,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "censored_sales",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9665,
+    "new": 0.9665,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 62.2645,
+    "new": 62.2645,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2687,
+    "new": 1.2687,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "censored_sales",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9608,
+    "new": 0.9608,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 59.2548,
+    "new": 59.2548,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2805,
+    "new": 1.2805,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9201,
+   "scenario": "censored_sales",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9671,
+    "new": 0.9671,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 62.6634,
+    "new": 62.6634,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0694,
+    "new": 0.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2537,
+    "new": 1.2537,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "complete",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9553,
+    "new": 0.9553,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 73.7801,
+    "new": 73.7801,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.059,
+    "new": 0.059,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2909,
+    "new": 1.2909,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "complete",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9553,
+    "new": 0.9553,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 74.3259,
+    "new": 74.3259,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0833,
+    "new": 0.0833,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3195,
+    "new": 1.3195,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "complete",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9497,
+    "new": 0.9497,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 71.4413,
+    "new": 71.4413,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0312,
+    "new": 0.0312,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.34,
+    "new": 1.34,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "complete",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9561,
+    "new": 0.9561,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 74.8495,
+    "new": 74.8495,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0556,
+    "new": 0.0556,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3187,
+    "new": 1.3187,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "random10",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9714,
+    "new": 0.9557,
+    "diff": -0.0157
+   },
+   "mean_inventory_units": {
+    "old": 89.9787,
+    "new": 73.7199,
+    "diff": -16.2587
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.2639,
+    "new": 0.059,
+    "diff": -0.2049
+   },
+   "forecast_mae": {
+    "old": 2.3552,
+    "new": 1.3027,
+    "diff": -1.0526
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "random10",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9095,
+    "new": 0.9551,
+    "diff": 0.0456
+   },
+   "mean_inventory_units": {
+    "old": 74.5473,
+    "new": 74.295,
+    "diff": -0.2523
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.1632,
+    "new": 0.0833,
+    "diff": -0.0799
+   },
+   "forecast_mae": {
+    "old": 1.8214,
+    "new": 1.3389,
+    "diff": -0.4825
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "random10",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9317,
+    "new": 0.9498,
+    "diff": 0.0181
+   },
+   "mean_inventory_units": {
+    "old": 66.032,
+    "new": 71.3475,
+    "diff": 5.3154
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0312,
+    "new": 0.0347,
+    "diff": 0.0035
+   },
+   "forecast_mae": {
+    "old": 1.7202,
+    "new": 1.3559,
+    "diff": -0.3642
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "random10",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9396,
+    "new": 0.9563,
+    "diff": 0.0167
+   },
+   "mean_inventory_units": {
+    "old": 68.7094,
+    "new": 74.7295,
+    "diff": 6.02
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.059,
+    "new": 0.066,
+    "diff": 0.0069
+   },
+   "forecast_mae": {
+    "old": 1.5616,
+    "new": 1.3341,
+    "diff": -0.2276
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "gaps14x3",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9518,
+    "new": 0.9429,
+    "diff": -0.0089
+   },
+   "mean_inventory_units": {
+    "old": 82.2283,
+    "new": 72.8637,
+    "diff": -9.3646
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.4722,
+    "new": 0.059,
+    "diff": -0.4132
+   },
+   "forecast_mae": {
+    "old": 2.1471,
+    "new": 1.3061,
+    "diff": -0.841
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "gaps14x3",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9102,
+    "new": 0.9455,
+    "diff": 0.0353
+   },
+   "mean_inventory_units": {
+    "old": 71.4587,
+    "new": 73.4969,
+    "diff": 2.0383
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0799,
+    "new": 0.0833,
+    "diff": 0.0035
+   },
+   "forecast_mae": {
+    "old": 1.3434,
+    "new": 1.3367,
+    "diff": -0.0068
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "gaps14x3",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9314,
+    "new": 0.9396,
+    "diff": 0.0082
+   },
+   "mean_inventory_units": {
+    "old": 69.2227,
+    "new": 70.6728,
+    "diff": 1.4501
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0347,
+    "new": 0.0347,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.5318,
+    "new": 1.3584,
+    "diff": -0.1734
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "gaps14x3",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9291,
+    "new": 0.9462,
+    "diff": 0.017
+   },
+   "mean_inventory_units": {
+    "old": 71.3017,
+    "new": 73.9949,
+    "diff": 2.6932
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.059,
+    "new": 0.0625,
+    "diff": 0.0035
+   },
+   "forecast_mae": {
+    "old": 1.6201,
+    "new": 1.3343,
+    "diff": -0.2858
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "dates10",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9545,
+    "new": 0.9546,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 73.4992,
+    "new": 73.296,
+    "diff": -0.2031
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0625,
+    "new": 0.0625,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3336,
+    "new": 1.3142,
+    "diff": -0.0194
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "dates10",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9563,
+    "new": 0.9558,
+    "diff": -0.0005
+   },
+   "mean_inventory_units": {
+    "old": 74.4253,
+    "new": 74.3274,
+    "diff": -0.0979
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0486,
+    "new": 0.0521,
+    "diff": 0.0035
+   },
+   "forecast_mae": {
+    "old": 1.3321,
+    "new": 1.3436,
+    "diff": 0.0114
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "dates10",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9487,
+    "new": 0.9487,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 70.856,
+    "new": 70.856,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0347,
+    "new": 0.0347,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3811,
+    "new": 1.3811,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "dates10",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9554,
+    "new": 0.9554,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 74.2032,
+    "new": 74.2032,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0521,
+    "new": 0.0521,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3434,
+    "new": 1.3434,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "censored_sales",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.954,
+    "new": 0.954,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 73.1497,
+    "new": 73.1497,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0139,
+    "new": 0.0139,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3052,
+    "new": 1.3052,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "censored_sales",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9541,
+    "new": 0.9541,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 73.7083,
+    "new": 73.7083,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0521,
+    "new": 0.0521,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3391,
+    "new": 1.3391,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "censored_sales",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9483,
+    "new": 0.9483,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 70.8483,
+    "new": 70.8483,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0,
+    "new": 0.0,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3607,
+    "new": 1.3607,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9202,
+   "scenario": "censored_sales",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.955,
+    "new": 0.955,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 74.2293,
+    "new": 74.2293,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 0.0243,
+    "new": 0.0243,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3362,
+    "new": 1.3362,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "complete",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9442,
+    "new": 0.9442,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 63.3565,
+    "new": 63.3565,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1042,
+    "new": 1.1042,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.1986,
+    "new": 1.1986,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "complete",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.945,
+    "new": 0.945,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 64.156,
+    "new": 64.156,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1111,
+    "new": 1.1111,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2309,
+    "new": 1.2309,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "complete",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9381,
+    "new": 0.9381,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 61.2399,
+    "new": 61.2399,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.0972,
+    "new": 1.0972,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2407,
+    "new": 1.2407,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "complete",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9459,
+    "new": 0.9459,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 64.5221,
+    "new": 64.5221,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1076,
+    "new": 1.1076,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2286,
+    "new": 1.2286,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "random10",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9669,
+    "new": 0.9441,
+    "diff": -0.0228
+   },
+   "mean_inventory_units": {
+    "old": 80.7064,
+    "new": 63.5762,
+    "diff": -17.1302
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.4236,
+    "new": 1.1215,
+    "diff": -0.3021
+   },
+   "forecast_mae": {
+    "old": 2.2476,
+    "new": 1.2273,
+    "diff": -1.0203
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "random10",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9024,
+    "new": 0.9448,
+    "diff": 0.0424
+   },
+   "mean_inventory_units": {
+    "old": 65.6751,
+    "new": 64.0751,
+    "diff": -1.6
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.3785,
+    "new": 1.1181,
+    "diff": -0.2604
+   },
+   "forecast_mae": {
+    "old": 1.6783,
+    "new": 1.2542,
+    "diff": -0.424
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "random10",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9151,
+    "new": 0.9382,
+    "diff": 0.023
+   },
+   "mean_inventory_units": {
+    "old": 56.0024,
+    "new": 61.3946,
+    "diff": 5.3921
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1042,
+    "new": 1.1076,
+    "diff": 0.0035
+   },
+   "forecast_mae": {
+    "old": 1.5522,
+    "new": 1.2693,
+    "diff": -0.2829
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "random10",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9239,
+    "new": 0.9458,
+    "diff": 0.0219
+   },
+   "mean_inventory_units": {
+    "old": 58.5736,
+    "new": 64.6377,
+    "diff": 6.0641
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1146,
+    "new": 1.1215,
+    "diff": 0.0069
+   },
+   "forecast_mae": {
+    "old": 1.434,
+    "new": 1.2624,
+    "diff": -0.1716
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "gaps14x3",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9422,
+    "new": 0.9336,
+    "diff": -0.0086
+   },
+   "mean_inventory_units": {
+    "old": 72.8363,
+    "new": 62.7629,
+    "diff": -10.0735
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.6806,
+    "new": 1.1042,
+    "diff": -0.5764
+   },
+   "forecast_mae": {
+    "old": 1.9861,
+    "new": 1.2059,
+    "diff": -0.7801
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "gaps14x3",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9124,
+    "new": 0.9396,
+    "diff": 0.0271
+   },
+   "mean_inventory_units": {
+    "old": 62.404,
+    "new": 63.7762,
+    "diff": 1.3722
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1458,
+    "new": 1.1146,
+    "diff": -0.0312
+   },
+   "forecast_mae": {
+    "old": 1.2637,
+    "new": 1.2395,
+    "diff": -0.0243
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "gaps14x3",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9215,
+    "new": 0.9327,
+    "diff": 0.0112
+   },
+   "mean_inventory_units": {
+    "old": 59.5218,
+    "new": 60.9437,
+    "diff": 1.4218
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.0972,
+    "new": 1.0972,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.3883,
+    "new": 1.2531,
+    "diff": -0.1351
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "gaps14x3",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9211,
+    "new": 0.9404,
+    "diff": 0.0193
+   },
+   "mean_inventory_units": {
+    "old": 61.6654,
+    "new": 64.1542,
+    "diff": 2.4888
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1076,
+    "new": 1.1111,
+    "diff": 0.0035
+   },
+   "forecast_mae": {
+    "old": 1.4714,
+    "new": 1.2385,
+    "diff": -0.2329
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "dates10",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9432,
+    "new": 0.9428,
+    "diff": -0.0004
+   },
+   "mean_inventory_units": {
+    "old": 63.2741,
+    "new": 63.3632,
+    "diff": 0.0891
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1146,
+    "new": 1.1111,
+    "diff": -0.0035
+   },
+   "forecast_mae": {
+    "old": 1.2193,
+    "new": 1.2105,
+    "diff": -0.0088
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "dates10",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9445,
+    "new": 0.9443,
+    "diff": -0.0002
+   },
+   "mean_inventory_units": {
+    "old": 64.3971,
+    "new": 64.2746,
+    "diff": -0.1225
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1146,
+    "new": 1.1146,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2431,
+    "new": 1.2499,
+    "diff": 0.0068
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "dates10",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9364,
+    "new": 0.9364,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 61.2561,
+    "new": 61.2561,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.0972,
+    "new": 1.0972,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.256,
+    "new": 1.256,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "dates10",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9446,
+    "new": 0.9446,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 64.498,
+    "new": 64.498,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.1111,
+    "new": 1.1111,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2433,
+    "new": 1.2433,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "censored_sales",
+   "method": "robust_ma28",
+   "fill_rate": {
+    "old": 0.9414,
+    "new": 0.9414,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 62.2152,
+    "new": 62.2152,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.0625,
+    "new": 1.0625,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2272,
+    "new": 1.2272,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "censored_sales",
+   "method": "ets_a0.1",
+   "fill_rate": {
+    "old": 0.9424,
+    "new": 0.9424,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 63.0408,
+    "new": 63.0408,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.0729,
+    "new": 1.0729,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2613,
+    "new": 1.2613,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "censored_sales",
+   "method": "sba_a0.1",
+   "fill_rate": {
+    "old": 0.9354,
+    "new": 0.9354,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 60.2573,
+    "new": 60.2573,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.0625,
+    "new": 1.0625,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.2743,
+    "new": 1.2743,
+    "diff": 0.0
+   }
+  },
+  {
+   "seed": 9203,
+   "scenario": "censored_sales",
+   "method": "tsb_a0.1",
+   "fill_rate": {
+    "old": 0.9432,
+    "new": 0.9432,
+    "diff": 0.0
+   },
+   "mean_inventory_units": {
+    "old": 63.406,
+    "new": 63.406,
+    "diff": 0.0
+   },
+   "expired_from_replenishment_per_case": {
+    "old": 1.0694,
+    "new": 1.0694,
+    "diff": 0.0
+   },
+   "forecast_mae": {
+    "old": 1.254,
+    "new": 1.254,
+    "diff": 0.0
+   }
+  }
+ ],
+ "sensitivity_known_mean_fallback": {
+  "rule": "when the method gives no forecast but at least 14 of the last 28 days are known, order from the mean of the known days",
+  "summary": [
+   {
+    "scenario": "complete",
+    "method": "robust_ma28",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.956,
+     "new": 0.956,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 30.6296,
+     "new": 30.6296,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.1215,
+     "new": 3.1215,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 66.6259,
+     "new": 66.6259,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0567,
+     "new": 9.0567,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 144.769,
+     "new": 144.769,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4178,
+     "new": 0.4178,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.4769,
+     "new": 9.4769,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 576.412,
+     "new": 576.412,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2332,
+     "new": 1.2332,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0167,
+     "new": -0.0167,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "complete",
+    "method": "robust_ma28",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9205,
+     "new": 0.9205,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.7685,
+     "new": 3.7685,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.5833,
+     "new": 1.5833,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.1978,
+     "new": 10.1978,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1667,
+     "new": 0.1667,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 22.3645,
+     "new": 22.3645,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1574,
+     "new": 0.1574,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.1481,
+     "new": 7.1481,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 47.3194,
+     "new": 47.3194,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4182,
+     "new": 0.4182,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.012,
+     "new": -0.012,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "complete",
+    "method": "ets_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9563,
+     "new": 0.9563,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 30.4317,
+     "new": 30.4317,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.0949,
+     "new": 3.0949,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 67.2411,
+     "new": 67.2411,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0637,
+     "new": 9.0637,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 146.4009,
+     "new": 146.4009,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4213,
+     "new": 0.4213,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.2859,
+     "new": 9.2859,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 577.0903,
+     "new": 577.0903,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2669,
+     "new": 1.2669,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0095,
+     "new": -0.0095,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "complete",
+    "method": "ets_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9244,
+     "new": 0.9244,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.5833,
+     "new": 3.5833,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.4954,
+     "new": 1.4954,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.4921,
+     "new": 10.4921,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.2037,
+     "new": 0.2037,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 29.056,
+     "new": 29.056,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1806,
+     "new": 0.1806,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.4352,
+     "new": 6.4352,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 48.0417,
+     "new": 48.0417,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4241,
+     "new": 0.4241,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0166,
+     "new": -0.0166,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "complete",
+    "method": "sba_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9502,
+     "new": 0.9502,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 34.6771,
+     "new": 34.6771,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.5475,
+     "new": 3.5475,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 64.2767,
+     "new": 64.2767,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0428,
+     "new": 9.0428,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 143.548,
+     "new": 143.548,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.3993,
+     "new": 0.3993,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.5081,
+     "new": 9.5081,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 568.8079,
+     "new": 568.8079,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2791,
+     "new": 1.2791,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.052,
+     "new": -0.052,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "complete",
+    "method": "sba_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9204,
+     "new": 0.9204,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.7731,
+     "new": 3.7731,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.6528,
+     "new": 1.6528,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 9.6169,
+     "new": 9.6169,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.125,
+     "new": 0.125,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 17.6477,
+     "new": 17.6477,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0972,
+     "new": 0.0972,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.5417,
+     "new": 7.5417,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 46.4167,
+     "new": 46.4167,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.3952,
+     "new": 0.3952,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.009,
+     "new": -0.009,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "complete",
+    "method": "tsb_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.957,
+     "new": 0.957,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 29.9306,
+     "new": 29.9306,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.0752,
+     "new": 3.0752,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 67.6706,
+     "new": 67.6706,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0544,
+     "new": 9.0544,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 145.337,
+     "new": 145.337,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4109,
+     "new": 0.4109,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.353,
+     "new": 9.353,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 578.1771,
+     "new": 578.1771,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2611,
+     "new": 1.2611,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0028,
+     "new": -0.0028,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "complete",
+    "method": "tsb_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9277,
+     "new": 0.9277,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.4259,
+     "new": 3.4259,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.4676,
+     "new": 1.4676,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.4368,
+     "new": 10.4368,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1713,
+     "new": 0.1713,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 24.8036,
+     "new": 24.8036,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1435,
+     "new": 0.1435,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.7639,
+     "new": 6.7639,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 47.8981,
+     "new": 47.8981,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4179,
+     "new": 0.4179,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": 0.0064,
+     "new": 0.0064,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "random10",
+    "method": "robust_ma28",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.974,
+     "new": 0.956,
+     "diff": -0.018,
+     "ci95": [
+      -0.0204,
+      -0.0159
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 18.0671,
+     "new": 30.61,
+     "diff": 12.5428,
+     "ci95": [
+      10.1183,
+      15.0699
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.64,
+     "new": 3.1412,
+     "diff": 1.5012,
+     "ci95": [
+      1.3877,
+      1.6273
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 83.4156,
+     "new": 66.6336,
+     "diff": -16.782,
+     "ci95": [
+      -18.5153,
+      -15.2079
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.2859,
+     "new": 9.066,
+     "diff": -0.2199,
+     "ci95": [
+      -0.3507,
+      -0.1099
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 167.1312,
+     "new": 145.4055,
+     "diff": -21.7257,
+     "ci95": [
+      -38.1909,
+      -8.3956
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.6296,
+     "new": 0.4259,
+     "diff": -0.2037,
+     "ci95": [
+      -0.3206,
+      -0.1041
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.6331,
+     "new": 9.4537,
+     "diff": -0.1794,
+     "ci95": [
+      -0.2477,
+      -0.1134
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 610.8449,
+     "new": 576.4988,
+     "diff": -34.3461,
+     "ci95": [
+      -39.1416,
+      -30.0206
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 2.2986,
+     "new": 1.2511,
+     "diff": -1.0475,
+     "ci95": [
+      -1.1784,
+      -0.9308
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": 0.219,
+     "new": -0.0159,
+     "diff": -0.2349,
+     "ci95": [
+      -0.2498,
+      -0.223
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "random10",
+    "method": "robust_ma28",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9806,
+     "new": 0.9165,
+     "diff": -0.0641,
+     "ci95": [
+      -0.0776,
+      -0.0535
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 0.9213,
+     "new": 3.9583,
+     "diff": 3.037,
+     "ci95": [
+      2.6758,
+      3.3704
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 0.3611,
+     "new": 1.6435,
+     "diff": 1.2824,
+     "ci95": [
+      1.1157,
+      1.4491
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 18.0968,
+     "new": 10.2189,
+     "diff": -7.878,
+     "ci95": [
+      -8.3076,
+      -7.3979
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.8935,
+     "new": 0.1991,
+     "diff": -0.6944,
+     "ci95": [
+      -1.162,
+      -0.3148
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 109.678,
+     "new": 24.8552,
+     "diff": -84.8228,
+     "ci95": [
+      -150.349,
+      -36.0111
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.8148,
+     "new": 0.1852,
+     "diff": -0.6296,
+     "ci95": [
+      -1.0372,
+      -0.2917
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.088,
+     "new": 7.1111,
+     "diff": 0.0231,
+     "ci95": [
+      -0.1713,
+      0.2363
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 59.7361,
+     "new": 47.2269,
+     "diff": -12.5093,
+     "ci95": [
+      -13.352,
+      -11.685
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.8638,
+     "new": 0.4242,
+     "diff": -0.4396,
+     "ci95": [
+      -0.4779,
+      -0.4049
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": 1.2824,
+     "new": -0.0123,
+     "diff": -1.2947,
+     "ci95": [
+      -1.5659,
+      -1.0984
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "random10",
+    "method": "ets_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9488,
+     "new": 0.956,
+     "diff": 0.0072,
+     "ci95": [
+      0.0052,
+      0.0091
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 35.6447,
+     "new": 30.6273,
+     "diff": -5.0174,
+     "ci95": [
+      -6.3947,
+      -3.664
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.8414,
+     "new": 3.1308,
+     "diff": -0.7106,
+     "ci95": [
+      -0.8473,
+      -0.5775
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 69.8246,
+     "new": 67.1479,
+     "diff": -2.6766,
+     "ci95": [
+      -3.7917,
+      -1.7478
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.2083,
+     "new": 9.0671,
+     "diff": -0.1412,
+     "ci95": [
+      -0.3021,
+      -0.0197
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 155.8909,
+     "new": 147.028,
+     "diff": -8.8629,
+     "ci95": [
+      -20.8592,
+      0.5028
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.5706,
+     "new": 0.4236,
+     "diff": -0.147,
+     "ci95": [
+      -0.3103,
+      -0.0255
+     ]
+    },
+    "orders_per_case": {
+     "old": 8.6539,
+     "new": 9.287,
+     "diff": 0.6331,
+     "ci95": [
+      0.5417,
+      0.728
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 574.4838,
+     "new": 576.7326,
+     "diff": 2.2488,
+     "ci95": [
+      -0.4069,
+      4.5383
+     ]
+    },
+    "decision_availability": {
+     "old": 0.9021,
+     "new": 1.0,
+     "diff": 0.0979,
+     "ci95": [
+      0.0923,
+      0.1038
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.7176,
+     "new": 1.2851,
+     "diff": -0.4325,
+     "ci95": [
+      -0.4893,
+      -0.3783
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0069,
+     "new": -0.0094,
+     "diff": -0.0025,
+     "ci95": [
+      -0.0087,
+      0.0032
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "random10",
+    "method": "ets_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.916,
+     "new": 0.9185,
+     "diff": 0.0025,
+     "ci95": [
+      -0.0072,
+      0.0125
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.9815,
+     "new": 3.8611,
+     "diff": -0.1204,
+     "ci95": [
+      -0.5975,
+      0.3427
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.6481,
+     "new": 1.5972,
+     "diff": -0.0509,
+     "ci95": [
+      -0.2407,
+      0.1296
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 13.3062,
+     "new": 10.3531,
+     "diff": -2.9531,
+     "ci95": [
+      -3.8942,
+      -2.1411
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.6343,
+     "new": 0.2222,
+     "diff": -0.412,
+     "ci95": [
+      -1.0001,
+      -0.0091
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 65.2891,
+     "new": 31.5674,
+     "diff": -33.7217,
+     "ci95": [
+      -80.1058,
+      4.3968
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.6296,
+     "new": 0.1944,
+     "diff": -0.4352,
+     "ci95": [
+      -1.0278,
+      -0.0324
+     ]
+    },
+    "orders_per_case": {
+     "old": 5.4259,
+     "new": 6.5093,
+     "diff": 1.0833,
+     "ci95": [
+      0.8795,
+      1.2963
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 52.6204,
+     "new": 47.5046,
+     "diff": -5.1157,
+     "ci95": [
+      -6.7457,
+      -3.5462
+     ]
+    },
+    "decision_availability": {
+     "old": 0.8997,
+     "new": 1.0,
+     "diff": 0.1003,
+     "ci95": [
+      0.0887,
+      0.113
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.5763,
+     "new": 0.4259,
+     "diff": -0.1505,
+     "ci95": [
+      -0.1868,
+      -0.1175
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0216,
+     "new": -0.022,
+     "diff": -0.0004,
+     "ci95": [
+      -0.0622,
+      0.0557
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "random10",
+    "method": "sba_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9307,
+     "new": 0.9502,
+     "diff": 0.0195,
+     "ci95": [
+      0.0174,
+      0.0215
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 48.2176,
+     "new": 34.6817,
+     "diff": -13.5359,
+     "ci95": [
+      -16.6294,
+      -10.7795
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 4.8692,
+     "new": 3.559,
+     "diff": -1.3102,
+     "ci95": [
+      -1.4641,
+      -1.1597
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 58.741,
+     "new": 64.2232,
+     "diff": 5.4822,
+     "ci95": [
+      4.6762,
+      6.3455
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0451,
+     "new": 9.0498,
+     "diff": 0.0046,
+     "ci95": [
+      0.0012,
+      0.0093
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 143.664,
+     "new": 143.9803,
+     "diff": 0.3163,
+     "ci95": [
+      0.0139,
+      0.7988
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4016,
+     "new": 0.4062,
+     "diff": 0.0046,
+     "ci95": [
+      0.0012,
+      0.0093
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.456,
+     "new": 9.5463,
+     "diff": 0.0903,
+     "ci95": [
+      0.0602,
+      0.1192
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 547.7535,
+     "new": 568.8738,
+     "diff": 21.1204,
+     "ci95": [
+      17.147,
+      25.2806
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.6284,
+     "new": 1.2998,
+     "diff": -0.3287,
+     "ci95": [
+      -0.3986,
+      -0.2609
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.1426,
+     "new": -0.0517,
+     "diff": 0.0909,
+     "ci95": [
+      0.0885,
+      0.093
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "random10",
+    "method": "sba_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9065,
+     "new": 0.918,
+     "diff": 0.0115,
+     "ci95": [
+      0.0101,
+      0.013
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.4306,
+     "new": 3.8843,
+     "diff": -0.5463,
+     "ci95": [
+      -0.6528,
+      -0.4398
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.9306,
+     "new": 1.6713,
+     "diff": -0.2593,
+     "ci95": [
+      -0.3287,
+      -0.1898
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 9.0495,
+     "new": 9.5938,
+     "diff": 0.5442,
+     "ci95": [
+      0.4523,
+      0.6431
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1343,
+     "new": 0.1481,
+     "diff": 0.0139,
+     "ci95": [
+      0.0,
+      0.0324
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 18.1114,
+     "new": 19.321,
+     "diff": 1.2096,
+     "ci95": [
+      0.0,
+      3.2241
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1065,
+     "new": 0.1204,
+     "diff": 0.0139,
+     "ci95": [
+      0.0,
+      0.0324
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.662,
+     "new": 7.6944,
+     "diff": 0.0324,
+     "ci95": [
+      -0.0556,
+      0.1296
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 45.1204,
+     "new": 46.3704,
+     "diff": 1.25,
+     "ci95": [
+      1.037,
+      1.4491
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.386,
+     "new": 0.3961,
+     "diff": 0.0101,
+     "ci95": [
+      0.0081,
+      0.0122
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.1035,
+     "new": -0.0085,
+     "diff": 0.095,
+     "ci95": [
+      0.0906,
+      0.0996
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "random10",
+    "method": "tsb_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9388,
+     "new": 0.9569,
+     "diff": 0.0181,
+     "ci95": [
+      0.0163,
+      0.02
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 42.5498,
+     "new": 29.9815,
+     "diff": -12.5683,
+     "ci95": [
+      -15.4942,
+      -10.0258
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 4.294,
+     "new": 3.0903,
+     "diff": -1.2037,
+     "ci95": [
+      -1.36,
+      -1.0486
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 61.3947,
+     "new": 67.5904,
+     "diff": 6.1956,
+     "ci95": [
+      5.2259,
+      7.1951
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0567,
+     "new": 9.0637,
+     "diff": 0.0069,
+     "ci95": [
+      0.0012,
+      0.0139
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 145.453,
+     "new": 146.2894,
+     "diff": 0.8365,
+     "ci95": [
+      0.1086,
+      1.8671
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4144,
+     "new": 0.4201,
+     "diff": 0.0058,
+     "ci95": [
+      0.0012,
+      0.0116
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.272,
+     "new": 9.3646,
+     "diff": 0.0926,
+     "ci95": [
+      0.059,
+      0.125
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 556.9745,
+     "new": 578.11,
+     "diff": 21.1354,
+     "ci95": [
+      17.2958,
+      25.4749
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.4895,
+     "new": 1.2831,
+     "diff": -0.2064,
+     "ci95": [
+      -0.2561,
+      -0.1636
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.1018,
+     "new": -0.0025,
+     "diff": 0.0992,
+     "ci95": [
+      0.0968,
+      0.1021
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "random10",
+    "method": "tsb_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9133,
+     "new": 0.9236,
+     "diff": 0.0104,
+     "ci95": [
+      0.0084,
+      0.0124
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.1111,
+     "new": 3.6204,
+     "diff": -0.4907,
+     "ci95": [
+      -0.625,
+      -0.3704
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.7454,
+     "new": 1.5463,
+     "diff": -0.1991,
+     "ci95": [
+      -0.2639,
+      -0.1341
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 9.7758,
+     "new": 10.363,
+     "diff": 0.5871,
+     "ci95": [
+      0.4924,
+      0.687
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1806,
+     "new": 0.2083,
+     "diff": 0.0278,
+     "ci95": [
+      0.0093,
+      0.0509
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 25.2673,
+     "new": 28.6131,
+     "diff": 3.3458,
+     "ci95": [
+      0.6126,
+      7.1294
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1574,
+     "new": 0.1806,
+     "diff": 0.0231,
+     "ci95": [
+      0.0046,
+      0.0417
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.8333,
+     "new": 6.8194,
+     "diff": -0.0139,
+     "ci95": [
+      -0.0788,
+      0.0557
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 46.4213,
+     "new": 47.6481,
+     "diff": 1.2269,
+     "ci95": [
+      0.9907,
+      1.4954
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4068,
+     "new": 0.4191,
+     "diff": 0.0123,
+     "ci95": [
+      0.0098,
+      0.015
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0892,
+     "new": 0.0086,
+     "diff": 0.0978,
+     "ci95": [
+      0.0934,
+      0.1024
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "robust_ma28",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9573,
+     "new": 0.9495,
+     "diff": -0.0078,
+     "ci95": [
+      -0.0096,
+      -0.0061
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 29.6782,
+     "new": 35.1053,
+     "diff": 5.4271,
+     "ci95": [
+      4.0946,
+      6.9576
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 2.897,
+     "new": 3.522,
+     "diff": 0.625,
+     "ci95": [
+      0.5162,
+      0.7512
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 75.7645,
+     "new": 66.2338,
+     "diff": -9.5307,
+     "ci95": [
+      -10.5396,
+      -8.5359
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.5394,
+     "new": 9.0532,
+     "diff": -0.4861,
+     "ci95": [
+      -0.853,
+      -0.2037
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 172.5964,
+     "new": 144.7273,
+     "diff": -27.8691,
+     "ci95": [
+      -46.9818,
+      -13.1968
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.8958,
+     "new": 0.4144,
+     "diff": -0.4815,
+     "ci95": [
+      -0.8485,
+      -0.2002
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.2049,
+     "new": 9.3773,
+     "diff": 0.1725,
+     "ci95": [
+      0.1018,
+      0.2547
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 590.3113,
+     "new": 570.809,
+     "diff": -19.5023,
+     "ci95": [
+      -22.8506,
+      -16.389
+     ]
+    },
+    "decision_availability": {
+     "old": 0.9874,
+     "new": 0.987,
+     "diff": -0.0004,
+     "ci95": [
+      -0.001,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 2.037,
+     "new": 1.2411,
+     "diff": -0.7959,
+     "ci95": [
+      -0.8923,
+      -0.7082
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": 0.1009,
+     "new": -0.0166,
+     "diff": -0.1175,
+     "ci95": [
+      -0.1321,
+      -0.1045
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "robust_ma28",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9389,
+     "new": 0.9158,
+     "diff": -0.0232,
+     "ci95": [
+      -0.0318,
+      -0.0165
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 2.8935,
+     "new": 3.9907,
+     "diff": 1.0972,
+     "ci95": [
+      0.7731,
+      1.4815
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.1991,
+     "new": 1.6667,
+     "diff": 0.4676,
+     "ci95": [
+      0.3194,
+      0.6435
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 16.7377,
+     "new": 10.2711,
+     "diff": -6.4665,
+     "ci95": [
+      -7.4831,
+      -5.4817
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 1.2824,
+     "new": 0.1667,
+     "diff": -1.1157,
+     "ci95": [
+      -1.8337,
+      -0.4907
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 125.541,
+     "new": 22.3645,
+     "diff": -103.1765,
+     "ci95": [
+      -175.3294,
+      -48.5677
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.2546,
+     "new": 0.1574,
+     "diff": -1.0972,
+     "ci95": [
+      -1.8287,
+      -0.4814
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.6481,
+     "new": 7.0602,
+     "diff": 0.412,
+     "ci95": [
+      0.2175,
+      0.6065
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 58.8981,
+     "new": 47.213,
+     "diff": -11.6852,
+     "ci95": [
+      -13.0558,
+      -10.3238
+     ]
+    },
+    "decision_availability": {
+     "old": 0.9931,
+     "new": 0.9931,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.7712,
+     "new": 0.4233,
+     "diff": -0.348,
+     "ci95": [
+      -0.3859,
+      -0.3097
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": 0.7397,
+     "new": -0.0104,
+     "diff": -0.7501,
+     "ci95": [
+      -0.9045,
+      -0.631
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "ets_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9494,
+     "new": 0.9497,
+     "diff": 0.0004,
+     "ci95": [
+      -0.0,
+      0.0008
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 35.2396,
+     "new": 34.9757,
+     "diff": -0.2639,
+     "ci95": [
+      -0.5775,
+      0.0255
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.5382,
+     "new": 3.5,
+     "diff": -0.0382,
+     "ci95": [
+      -0.0822,
+      0.007
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 66.824,
+     "new": 66.7655,
+     "diff": -0.0585,
+     "ci95": [
+      -0.1599,
+      0.0467
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0625,
+     "new": 9.0694,
+     "diff": 0.0069,
+     "ci95": [
+      -0.0012,
+      0.0174
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 146.2658,
+     "new": 146.4573,
+     "diff": 0.1915,
+     "ci95": [
+      -0.1176,
+      0.6266
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4201,
+     "new": 0.4271,
+     "diff": 0.0069,
+     "ci95": [
+      -0.0012,
+      0.0174
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.184,
+     "new": 9.228,
+     "diff": 0.044,
+     "ci95": [
+      0.0197,
+      0.0695
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 571.265,
+     "new": 571.5081,
+     "diff": 0.2431,
+     "ci95": [
+      -0.1701,
+      0.6876
+     ]
+    },
+    "decision_availability": {
+     "old": 0.9371,
+     "new": 0.992,
+     "diff": 0.0549,
+     "ci95": [
+      0.0516,
+      0.0583
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2954,
+     "new": 1.278,
+     "diff": -0.0173,
+     "ci95": [
+      -0.029,
+      -0.0037
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0115,
+     "new": -0.0097,
+     "diff": 0.0018,
+     "ci95": [
+      -0.0002,
+      0.0038
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "ets_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9177,
+     "new": 0.9188,
+     "diff": 0.0012,
+     "ci95": [
+      -0.0027,
+      0.0044
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.9028,
+     "new": 3.8472,
+     "diff": -0.0556,
+     "ci95": [
+      -0.2177,
+      0.1206
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.6296,
+     "new": 1.625,
+     "diff": -0.0046,
+     "ci95": [
+      -0.0787,
+      0.0833
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.5707,
+     "new": 10.4357,
+     "diff": -0.135,
+     "ci95": [
+      -0.3317,
+      0.0197
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.2037,
+     "new": 0.2037,
+     "diff": 0.0,
+     "ci95": [
+      -0.0139,
+      0.0139
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 28.5188,
+     "new": 29.056,
+     "diff": 0.5371,
+     "ci95": [
+      -0.7147,
+      2.3261
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1806,
+     "new": 0.1806,
+     "diff": 0.0,
+     "ci95": [
+      -0.0139,
+      0.0139
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.3657,
+     "new": 6.4861,
+     "diff": 0.1204,
+     "ci95": [
+      0.037,
+      0.2083
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 47.8287,
+     "new": 47.7083,
+     "diff": -0.1204,
+     "ci95": [
+      -0.8659,
+      0.3287
+     ]
+    },
+    "decision_availability": {
+     "old": 0.934,
+     "new": 0.9958,
+     "diff": 0.0617,
+     "ci95": [
+      0.054,
+      0.0687
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4344,
+     "new": 0.4237,
+     "diff": -0.0107,
+     "ci95": [
+      -0.0253,
+      -0.0013
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0185,
+     "new": -0.0175,
+     "diff": 0.0011,
+     "ci95": [
+      -0.0346,
+      0.0234
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "sba_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9349,
+     "new": 0.9436,
+     "diff": 0.0087,
+     "ci95": [
+      0.0071,
+      0.0104
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 45.3009,
+     "new": 39.2685,
+     "diff": -6.0324,
+     "ci95": [
+      -7.4461,
+      -4.7439
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 4.5752,
+     "new": 3.9537,
+     "diff": -0.6215,
+     "ci95": [
+      -0.7292,
+      -0.5231
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 62.3975,
+     "new": 63.8659,
+     "diff": 1.4684,
+     "ci95": [
+      1.235,
+      1.7339
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0428,
+     "new": 9.044,
+     "diff": 0.0012,
+     "ci95": [
+      0.0,
+      0.0035
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 143.548,
+     "new": 143.7419,
+     "diff": 0.1938,
+     "ci95": [
+      0.0,
+      0.5815
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4005,
+     "new": 0.4005,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.4144,
+     "new": 9.4653,
+     "diff": 0.0509,
+     "ci95": [
+      0.0255,
+      0.0764
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 555.1285,
+     "new": 563.2708,
+     "diff": 8.1424,
+     "ci95": [
+      6.5773,
+      9.8741
+     ]
+    },
+    "decision_availability": {
+     "old": 0.992,
+     "new": 0.992,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.4417,
+     "new": 1.2912,
+     "diff": -0.1505,
+     "ci95": [
+      -0.1809,
+      -0.1233
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0822,
+     "new": -0.0522,
+     "diff": 0.03,
+     "ci95": [
+      0.0271,
+      0.033
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "sba_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9122,
+     "new": 0.9178,
+     "diff": 0.0057,
+     "ci95": [
+      0.004,
+      0.0074
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.162,
+     "new": 3.8935,
+     "diff": -0.2685,
+     "ci95": [
+      -0.3611,
+      -0.1852
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.8056,
+     "new": 1.7037,
+     "diff": -0.1019,
+     "ci95": [
+      -0.1575,
+      -0.0556
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 9.3263,
+     "new": 9.6236,
+     "diff": 0.2973,
+     "ci95": [
+      0.2385,
+      0.3664
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.125,
+     "new": 0.1296,
+     "diff": 0.0046,
+     "ci95": [
+      0.0,
+      0.0139
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 17.6477,
+     "new": 18.4231,
+     "diff": 0.7754,
+     "ci95": [
+      0.0,
+      2.3261
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1019,
+     "new": 0.1019,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.6713,
+     "new": 7.6157,
+     "diff": -0.0556,
+     "ci95": [
+      -0.1204,
+      0.0093
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 45.7269,
+     "new": 46.3009,
+     "diff": 0.5741,
+     "ci95": [
+      0.4444,
+      0.7132
+     ]
+    },
+    "decision_availability": {
+     "old": 0.9958,
+     "new": 0.9958,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.392,
+     "new": 0.3963,
+     "diff": 0.0043,
+     "ci95": [
+      0.0028,
+      0.0058
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0566,
+     "new": -0.0072,
+     "diff": 0.0494,
+     "ci95": [
+      0.0441,
+      0.0542
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "tsb_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9338,
+     "new": 0.9504,
+     "diff": 0.0166,
+     "ci95": [
+      0.0138,
+      0.0196
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 46.0405,
+     "new": 34.4942,
+     "diff": -11.5463,
+     "ci95": [
+      -14.0972,
+      -9.0992
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 4.6088,
+     "new": 3.4907,
+     "diff": -1.1181,
+     "ci95": [
+      -1.2812,
+      -0.9525
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 64.6838,
+     "new": 67.2011,
+     "diff": 2.5173,
+     "ci95": [
+      2.069,
+      2.9758
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0556,
+     "new": 9.0579,
+     "diff": 0.0023,
+     "ci95": [
+      0.0,
+      0.0058
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 145.5309,
+     "new": 145.7255,
+     "diff": 0.1946,
+     "ci95": [
+      0.0,
+      0.5831
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.412,
+     "new": 0.4144,
+     "diff": 0.0023,
+     "ci95": [
+      0.0,
+      0.0058
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.1979,
+     "new": 9.2812,
+     "diff": 0.0833,
+     "ci95": [
+      0.059,
+      0.1111
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 556.86,
+     "new": 572.5949,
+     "diff": 15.735,
+     "ci95": [
+      12.7729,
+      19.0429
+     ]
+    },
+    "decision_availability": {
+     "old": 0.992,
+     "new": 0.992,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.513,
+     "new": 1.2724,
+     "diff": -0.2406,
+     "ci95": [
+      -0.2913,
+      -0.1925
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0528,
+     "new": -0.0032,
+     "diff": 0.0497,
+     "ci95": [
+      0.0451,
+      0.0546
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "gaps14x3",
+    "method": "tsb_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9144,
+     "new": 0.9227,
+     "diff": 0.0083,
+     "ci95": [
+      0.0048,
+      0.0123
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.0556,
+     "new": 3.662,
+     "diff": -0.3935,
+     "ci95": [
+      -0.6205,
+      -0.213
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.7222,
+     "new": 1.5741,
+     "diff": -0.1481,
+     "ci95": [
+      -0.2315,
+      -0.0833
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.0821,
+     "new": 10.3828,
+     "diff": 0.3007,
+     "ci95": [
+      0.2086,
+      0.3938
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1759,
+     "new": 0.1806,
+     "diff": 0.0046,
+     "ci95": [
+      0.0,
+      0.0139
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 25.579,
+     "new": 26.3544,
+     "diff": 0.7754,
+     "ci95": [
+      0.0,
+      2.3261
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1481,
+     "new": 0.1528,
+     "diff": 0.0046,
+     "ci95": [
+      0.0,
+      0.0139
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.6852,
+     "new": 6.7593,
+     "diff": 0.0741,
+     "ci95": [
+      0.0093,
+      0.1435
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 46.7639,
+     "new": 47.6157,
+     "diff": 0.8519,
+     "ci95": [
+      0.5322,
+      1.2363
+     ]
+    },
+    "decision_availability": {
+     "old": 0.9958,
+     "new": 0.9958,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4187,
+     "new": 0.4191,
+     "diff": 0.0004,
+     "ci95": [
+      -0.0034,
+      0.0043
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0548,
+     "new": 0.0058,
+     "diff": 0.0606,
+     "ci95": [
+      0.0519,
+      0.0677
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "dates10",
+    "method": "robust_ma28",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9551,
+     "new": 0.9552,
+     "diff": 0.0001,
+     "ci95": [
+      -0.0002,
+      0.0004
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 31.2535,
+     "new": 31.1991,
+     "diff": -0.0544,
+     "ci95": [
+      -0.2396,
+      0.1331
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.2014,
+     "new": 3.2083,
+     "diff": 0.0069,
+     "ci95": [
+      -0.0231,
+      0.037
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 66.4514,
+     "new": 66.4989,
+     "diff": 0.0474,
+     "ci95": [
+      -0.0131,
+      0.1088
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0648,
+     "new": 9.0625,
+     "diff": -0.0023,
+     "ci95": [
+      -0.0093,
+      0.0035
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 145.2077,
+     "new": 145.102,
+     "diff": -0.1058,
+     "ci95": [
+      -1.0083,
+      0.7139
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4271,
+     "new": 0.4248,
+     "diff": -0.0023,
+     "ci95": [
+      -0.0081,
+      0.0035
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.4954,
+     "new": 9.4479,
+     "diff": -0.0475,
+     "ci95": [
+      -0.0833,
+      -0.0162
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 575.6111,
+     "new": 575.8993,
+     "diff": 0.2882,
+     "ci95": [
+      0.0567,
+      0.5313
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2672,
+     "new": 1.2548,
+     "diff": -0.0123,
+     "ci95": [
+      -0.0232,
+      -0.0031
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0185,
+     "new": -0.0188,
+     "diff": -0.0004,
+     "ci95": [
+      -0.0011,
+      0.0003
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "dates10",
+    "method": "robust_ma28",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9152,
+     "new": 0.9145,
+     "diff": -0.0007,
+     "ci95": [
+      -0.003,
+      0.0015
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.0185,
+     "new": 4.0509,
+     "diff": 0.0324,
+     "ci95": [
+      -0.0694,
+      0.1389
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.6852,
+     "new": 1.6991,
+     "diff": 0.0139,
+     "ci95": [
+      -0.0324,
+      0.0602
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.0908,
+     "new": 10.2821,
+     "diff": 0.1914,
+     "ci95": [
+      0.1366,
+      0.2477
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1898,
+     "new": 0.1852,
+     "diff": -0.0046,
+     "ci95": [
+      -0.0324,
+      0.0185
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 24.0084,
+     "new": 23.6409,
+     "diff": -0.3675,
+     "ci95": [
+      -4.4894,
+      2.7217
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1852,
+     "new": 0.1806,
+     "diff": -0.0046,
+     "ci95": [
+      -0.0278,
+      0.0139
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.162,
+     "new": 7.0324,
+     "diff": -0.1296,
+     "ci95": [
+      -0.2546,
+      -0.0093
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 47.0139,
+     "new": 47.1944,
+     "diff": 0.1806,
+     "ci95": [
+      0.0139,
+      0.338
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4193,
+     "new": 0.4253,
+     "diff": 0.0061,
+     "ci95": [
+      0.0032,
+      0.0094
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0088,
+     "new": -0.0089,
+     "diff": -0.0,
+     "ci95": [
+      -0.0042,
+      0.0045
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "dates10",
+    "method": "ets_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9563,
+     "new": 0.956,
+     "diff": -0.0003,
+     "ci95": [
+      -0.0005,
+      -0.0001
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 30.3924,
+     "new": 30.6157,
+     "diff": 0.2234,
+     "ci95": [
+      0.0984,
+      0.3623
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.0833,
+     "new": 3.1019,
+     "diff": 0.0185,
+     "ci95": [
+      -0.007,
+      0.0463
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 67.3467,
+     "new": 67.2349,
+     "diff": -0.1119,
+     "ci95": [
+      -0.1561,
+      -0.0729
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0521,
+     "new": 9.0532,
+     "diff": 0.0012,
+     "ci95": [
+      -0.0058,
+      0.0104
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 144.0199,
+     "new": 144.3836,
+     "diff": 0.3636,
+     "ci95": [
+      -0.7148,
+      1.7985
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4109,
+     "new": 0.412,
+     "diff": 0.0012,
+     "ci95": [
+      -0.0058,
+      0.0104
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.2905,
+     "new": 9.2951,
+     "diff": 0.0046,
+     "ci95": [
+      -0.0197,
+      0.0278
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 577.4606,
+     "new": 577.0324,
+     "diff": -0.4282,
+     "ci95": [
+      -0.654,
+      -0.2164
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2771,
+     "new": 1.2863,
+     "diff": 0.0092,
+     "ci95": [
+      0.0043,
+      0.0148
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0079,
+     "new": -0.0095,
+     "diff": -0.0016,
+     "ci95": [
+      -0.0023,
+      -0.001
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "dates10",
+    "method": "ets_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9207,
+     "new": 0.921,
+     "diff": 0.0003,
+     "ci95": [
+      -0.0022,
+      0.0027
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.7593,
+     "new": 3.7454,
+     "diff": -0.0139,
+     "ci95": [
+      -0.1389,
+      0.1019
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.5324,
+     "new": 1.537,
+     "diff": 0.0046,
+     "ci95": [
+      -0.0556,
+      0.0648
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.4032,
+     "new": 10.3485,
+     "diff": -0.0546,
+     "ci95": [
+      -0.1246,
+      0.0192
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1528,
+     "new": 0.1574,
+     "diff": 0.0046,
+     "ci95": [
+      -0.0231,
+      0.0417
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 19.529,
+     "new": 20.9835,
+     "diff": 1.4545,
+     "ci95": [
+      -2.7766,
+      7.414
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1343,
+     "new": 0.1389,
+     "diff": 0.0046,
+     "ci95": [
+      -0.0231,
+      0.0417
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.4213,
+     "new": 6.4537,
+     "diff": 0.0324,
+     "ci95": [
+      -0.0648,
+      0.1157
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 47.7222,
+     "new": 47.5833,
+     "diff": -0.1389,
+     "ci95": [
+      -0.3241,
+      0.0602
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4272,
+     "new": 0.4256,
+     "diff": -0.0017,
+     "ci95": [
+      -0.0051,
+      0.0018
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0176,
+     "new": -0.0237,
+     "diff": -0.0062,
+     "ci95": [
+      -0.0157,
+      0.0021
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "dates10",
+    "method": "sba_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9492,
+     "new": 0.9492,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 35.3738,
+     "new": 35.3738,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.6354,
+     "new": 3.6354,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 64.0822,
+     "new": 64.0822,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0451,
+     "new": 9.0451,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 143.5343,
+     "new": 143.5343,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4016,
+     "new": 0.4016,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.5486,
+     "new": 9.5486,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 568.375,
+     "new": 568.375,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.3036,
+     "new": 1.3036,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0549,
+     "new": -0.0549,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "dates10",
+    "method": "sba_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9164,
+     "new": 0.9164,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.963,
+     "new": 3.963,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.7269,
+     "new": 1.7269,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 9.5799,
+     "new": 9.5799,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1343,
+     "new": 0.1343,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 17.5927,
+     "new": 17.5927,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1065,
+     "new": 0.1065,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.6296,
+     "new": 7.6296,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 46.2407,
+     "new": 46.2407,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.396,
+     "new": 0.396,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.006,
+     "new": -0.006,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "dates10",
+    "method": "tsb_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9562,
+     "new": 0.9562,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 30.4688,
+     "new": 30.4688,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.1204,
+     "new": 3.1204,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 67.4472,
+     "new": 67.4472,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0532,
+     "new": 9.0532,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 144.7078,
+     "new": 144.7078,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.412,
+     "new": 0.412,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.3553,
+     "new": 9.3553,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 577.8148,
+     "new": 577.8148,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2819,
+     "new": 1.2819,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0058,
+     "new": -0.0058,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "dates10",
+    "method": "tsb_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9234,
+     "new": 0.9234,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 3.6296,
+     "new": 3.6296,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.5046,
+     "new": 1.5046,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 10.3885,
+     "new": 10.3885,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.1667,
+     "new": 0.1667,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 22.2869,
+     "new": 22.2869,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1481,
+     "new": 0.1481,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.6898,
+     "new": 6.6898,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 47.5694,
+     "new": 47.5694,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4187,
+     "new": 0.4187,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": 0.0092,
+     "new": 0.0092,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "robust_ma28",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9543,
+     "new": 0.9543,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 31.7894,
+     "new": 31.7894,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.3472,
+     "new": 3.3472,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 65.6974,
+     "new": 65.6974,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0243,
+     "new": 9.0243,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 140.4503,
+     "new": 140.4503,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.3854,
+     "new": 0.3854,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.5417,
+     "new": 9.5417,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 573.7072,
+     "new": 573.7072,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2536,
+     "new": 1.2536,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0279,
+     "new": -0.0279,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "robust_ma28",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9036,
+     "new": 0.9036,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.5694,
+     "new": 4.5694,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.9167,
+     "new": 1.9167,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 8.6545,
+     "new": 8.6545,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.037,
+     "new": 0.037,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 5.0897,
+     "new": 5.0897,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0278,
+     "new": 0.0278,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.4259,
+     "new": 7.4259,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 44.3472,
+     "new": 44.3472,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.3967,
+     "new": 0.3967,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.1007,
+     "new": -0.1007,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "ets_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9546,
+     "new": 0.9546,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 31.5729,
+     "new": 31.5729,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.3299,
+     "new": 3.3299,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 66.3379,
+     "new": 66.3379,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0359,
+     "new": 9.0359,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 142.8316,
+     "new": 142.8316,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.3981,
+     "new": 0.3981,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.3681,
+     "new": 9.3681,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 574.2593,
+     "new": 574.2593,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2897,
+     "new": 1.2897,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0213,
+     "new": -0.0213,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "ets_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9062,
+     "new": 0.9062,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.4444,
+     "new": 4.4444,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.875,
+     "new": 1.875,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 8.8932,
+     "new": 8.8932,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.0972,
+     "new": 0.0972,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 14.782,
+     "new": 14.782,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0926,
+     "new": 0.0926,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 6.7917,
+     "new": 6.7917,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 45.0185,
+     "new": 45.0185,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.4068,
+     "new": 0.4068,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.108,
+     "new": -0.108,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "sba_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9485,
+     "new": 0.9485,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 35.8449,
+     "new": 35.8449,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.7685,
+     "new": 3.7685,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 63.4534,
+     "new": 63.4534,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0162,
+     "new": 9.0162,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 139.7553,
+     "new": 139.7553,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.3773,
+     "new": 0.3773,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.5972,
+     "new": 9.5972,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 566.4271,
+     "new": 566.4271,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.3051,
+     "new": 1.3051,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0619,
+     "new": -0.0619,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "sba_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9008,
+     "new": 0.9008,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.6991,
+     "new": 4.6991,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 2.0324,
+     "new": 2.0324,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 8.2192,
+     "new": 8.2192,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.0185,
+     "new": 0.0185,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 2.4766,
+     "new": 2.4766,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0093,
+     "new": 0.0093,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.8704,
+     "new": 7.8704,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 43.5602,
+     "new": 43.5602,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.3813,
+     "new": 0.3813,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0986,
+     "new": -0.0986,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "tsb_a0.1",
+    "slice": "all",
+    "fill_rate": {
+     "old": 0.9554,
+     "new": 0.9554,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 31.0428,
+     "new": 31.0428,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 3.2905,
+     "new": 3.2905,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 66.7662,
+     "new": 66.7662,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 9.0266,
+     "new": 9.0266,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 141.4456,
+     "new": 141.4456,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.3877,
+     "new": 0.3877,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 9.4271,
+     "new": 9.4271,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 575.4236,
+     "new": 575.4236,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 1.2813,
+     "new": 1.2813,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0146,
+     "new": -0.0146,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 144,
+    "n_cases": 864
+   },
+   {
+    "scenario": "censored_sales",
+    "method": "tsb_a0.1",
+    "slice": "specialty",
+    "fill_rate": {
+     "old": 0.9107,
+     "new": 0.9107,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "unmet_units_per_case": {
+     "old": 4.2315,
+     "new": 4.2315,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "stockout_days_per_case": {
+     "old": 1.7963,
+     "new": 1.7963,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "mean_inventory_units": {
+     "old": 8.8456,
+     "new": 8.8456,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_units_per_case": {
+     "old": 0.0602,
+     "new": 0.0602,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_value_per_case": {
+     "old": 9.2379,
+     "new": 9.2379,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0509,
+     "new": 0.0509,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "orders_per_case": {
+     "old": 7.0648,
+     "new": 7.0648,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "units_ordered_per_case": {
+     "old": 44.9398,
+     "new": 44.9398,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "decision_availability": {
+     "old": 1.0,
+     "new": 1.0,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_mae": {
+     "old": 0.3987,
+     "new": 0.3987,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "forecast_relative_bias": {
+     "old": -0.0885,
+     "new": -0.0885,
+     "diff": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "n_series": 36,
+    "n_cases": 216
+   }
+  ],
+  "per_seed": [
+   {
+    "seed": 9201,
+    "scenario": "complete",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9677,
+     "new": 0.9677,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 62.7412,
+     "new": 62.7412,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0903,
+     "new": 0.0903,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2101,
+     "new": 1.2101,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "complete",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9677,
+     "new": 0.9677,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 63.2415,
+     "new": 63.2415,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2502,
+     "new": 1.2502,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "complete",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9619,
+     "new": 0.9619,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 60.1488,
+     "new": 60.1488,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2566,
+     "new": 1.2566,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "complete",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9682,
+     "new": 0.9682,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 63.6403,
+     "new": 63.6403,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.236,
+     "new": 1.236,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "random10",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9834,
+     "new": 0.9674,
+     "diff": -0.016
+    },
+    "mean_inventory_units": {
+     "old": 79.5618,
+     "new": 62.6046,
+     "diff": -16.9572
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.2014,
+     "new": 0.0972,
+     "diff": -0.1042
+    },
+    "forecast_mae": {
+     "old": 2.2929,
+     "new": 1.2233,
+     "diff": -1.0696
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "random10",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9586,
+     "new": 0.9674,
+     "diff": 0.0088
+    },
+    "mean_inventory_units": {
+     "old": 64.9323,
+     "new": 63.0737,
+     "diff": -1.8586
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1875,
+     "new": 0.0694,
+     "diff": -0.1181
+    },
+    "forecast_mae": {
+     "old": 1.6526,
+     "new": 1.262,
+     "diff": -0.3905
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "random10",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9441,
+     "new": 0.9616,
+     "diff": 0.0175
+    },
+    "mean_inventory_units": {
+     "old": 54.1886,
+     "new": 59.9276,
+     "diff": 5.739
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0764,
+     "diff": 0.0069
+    },
+    "forecast_mae": {
+     "old": 1.613,
+     "new": 1.2741,
+     "diff": -0.3389
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "random10",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.952,
+     "new": 0.9679,
+     "diff": 0.0159
+    },
+    "mean_inventory_units": {
+     "old": 56.9012,
+     "new": 63.4039,
+     "diff": 6.5027
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0729,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.4729,
+     "new": 1.2529,
+     "diff": -0.2201
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "gaps14x3",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9705,
+     "new": 0.964,
+     "diff": -0.0065
+    },
+    "mean_inventory_units": {
+     "old": 71.8583,
+     "new": 62.6384,
+     "diff": -9.2199
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.5347,
+     "new": 0.0799,
+     "diff": -0.4549
+    },
+    "forecast_mae": {
+     "old": 1.9783,
+     "new": 1.2115,
+     "diff": -0.7667
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "gaps14x3",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9639,
+     "new": 0.9637,
+     "diff": -0.0001
+    },
+    "mean_inventory_units": {
+     "old": 63.1468,
+     "new": 63.0234,
+     "diff": -0.1234
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0833,
+     "diff": 0.0139
+    },
+    "forecast_mae": {
+     "old": 1.2793,
+     "new": 1.2581,
+     "diff": -0.0211
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "gaps14x3",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9511,
+     "new": 0.9579,
+     "diff": 0.0068
+    },
+    "mean_inventory_units": {
+     "old": 58.448,
+     "new": 59.9812,
+     "diff": 1.5331
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.4054,
+     "new": 1.2623,
+     "diff": -0.1431
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "gaps14x3",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9506,
+     "new": 0.9642,
+     "diff": 0.0136
+    },
+    "mean_inventory_units": {
+     "old": 61.0841,
+     "new": 63.454,
+     "diff": 2.3699
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.4479,
+     "new": 1.2447,
+     "diff": -0.2032
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "dates10",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9667,
+     "new": 0.9673,
+     "diff": 0.0006
+    },
+    "mean_inventory_units": {
+     "old": 62.581,
+     "new": 62.8374,
+     "diff": 0.2564
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1042,
+     "new": 0.1007,
+     "diff": -0.0035
+    },
+    "forecast_mae": {
+     "old": 1.2487,
+     "new": 1.2399,
+     "diff": -0.0088
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "dates10",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9674,
+     "new": 0.9671,
+     "diff": -0.0003
+    },
+    "mean_inventory_units": {
+     "old": 63.2178,
+     "new": 63.1026,
+     "diff": -0.1152
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2562,
+     "new": 1.2655,
+     "diff": 0.0093
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "dates10",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9615,
+     "new": 0.9615,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 60.1346,
+     "new": 60.1346,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0729,
+     "new": 0.0729,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2737,
+     "new": 1.2737,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "dates10",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9678,
+     "new": 0.9678,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 63.6403,
+     "new": 63.6403,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0729,
+     "new": 0.0729,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2591,
+     "new": 1.2591,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "censored_sales",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9666,
+     "new": 0.9666,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 61.7273,
+     "new": 61.7273,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0799,
+     "new": 0.0799,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2284,
+     "new": 1.2284,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "censored_sales",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9665,
+     "new": 0.9665,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 62.2645,
+     "new": 62.2645,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2687,
+     "new": 1.2687,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "censored_sales",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9608,
+     "new": 0.9608,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 59.2548,
+     "new": 59.2548,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2805,
+     "new": 1.2805,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9201,
+    "scenario": "censored_sales",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9671,
+     "new": 0.9671,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 62.6634,
+     "new": 62.6634,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0694,
+     "new": 0.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2537,
+     "new": 1.2537,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "complete",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9553,
+     "new": 0.9553,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 73.7801,
+     "new": 73.7801,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.059,
+     "new": 0.059,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2909,
+     "new": 1.2909,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "complete",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9553,
+     "new": 0.9553,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 74.3259,
+     "new": 74.3259,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0833,
+     "new": 0.0833,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3195,
+     "new": 1.3195,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "complete",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9497,
+     "new": 0.9497,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 71.4413,
+     "new": 71.4413,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0312,
+     "new": 0.0312,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.34,
+     "new": 1.34,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "complete",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9561,
+     "new": 0.9561,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 74.8495,
+     "new": 74.8495,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0556,
+     "new": 0.0556,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3187,
+     "new": 1.3187,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "random10",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9714,
+     "new": 0.9557,
+     "diff": -0.0157
+    },
+    "mean_inventory_units": {
+     "old": 89.9787,
+     "new": 73.7199,
+     "diff": -16.2587
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.2639,
+     "new": 0.059,
+     "diff": -0.2049
+    },
+    "forecast_mae": {
+     "old": 2.3552,
+     "new": 1.3027,
+     "diff": -1.0526
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "random10",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9474,
+     "new": 0.9551,
+     "diff": 0.0077
+    },
+    "mean_inventory_units": {
+     "old": 76.9618,
+     "new": 74.295,
+     "diff": -2.6667
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.1562,
+     "new": 0.0833,
+     "diff": -0.0729
+    },
+    "forecast_mae": {
+     "old": 1.8214,
+     "new": 1.3389,
+     "diff": -0.4825
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "random10",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9317,
+     "new": 0.9498,
+     "diff": 0.0181
+    },
+    "mean_inventory_units": {
+     "old": 66.032,
+     "new": 71.3475,
+     "diff": 5.3154
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0312,
+     "new": 0.0347,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.7202,
+     "new": 1.3559,
+     "diff": -0.3642
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "random10",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9396,
+     "new": 0.9563,
+     "diff": 0.0167
+    },
+    "mean_inventory_units": {
+     "old": 68.7094,
+     "new": 74.7295,
+     "diff": 6.02
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.059,
+     "new": 0.066,
+     "diff": 0.0069
+    },
+    "forecast_mae": {
+     "old": 1.5616,
+     "new": 1.3341,
+     "diff": -0.2276
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "gaps14x3",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9542,
+     "new": 0.9456,
+     "diff": -0.0086
+    },
+    "mean_inventory_units": {
+     "old": 82.3755,
+     "new": 73.0483,
+     "diff": -9.3273
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.4722,
+     "new": 0.059,
+     "diff": -0.4132
+    },
+    "forecast_mae": {
+     "old": 2.1471,
+     "new": 1.3061,
+     "diff": -0.841
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "gaps14x3",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9447,
+     "new": 0.9455,
+     "diff": 0.0008
+    },
+    "mean_inventory_units": {
+     "old": 73.4124,
+     "new": 73.4969,
+     "diff": 0.0845
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0799,
+     "new": 0.0833,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.3434,
+     "new": 1.3367,
+     "diff": -0.0068
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "gaps14x3",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9314,
+     "new": 0.9396,
+     "diff": 0.0082
+    },
+    "mean_inventory_units": {
+     "old": 69.2227,
+     "new": 70.6728,
+     "diff": 1.4501
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0347,
+     "new": 0.0347,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.5318,
+     "new": 1.3584,
+     "diff": -0.1734
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "gaps14x3",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9291,
+     "new": 0.9462,
+     "diff": 0.017
+    },
+    "mean_inventory_units": {
+     "old": 71.3017,
+     "new": 73.9949,
+     "diff": 2.6932
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.059,
+     "new": 0.0625,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.6201,
+     "new": 1.3343,
+     "diff": -0.2858
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "dates10",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9545,
+     "new": 0.9546,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 73.4992,
+     "new": 73.296,
+     "diff": -0.2031
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0625,
+     "new": 0.0625,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3336,
+     "new": 1.3142,
+     "diff": -0.0194
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "dates10",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9563,
+     "new": 0.9558,
+     "diff": -0.0005
+    },
+    "mean_inventory_units": {
+     "old": 74.4253,
+     "new": 74.3274,
+     "diff": -0.0979
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0486,
+     "new": 0.0521,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.3321,
+     "new": 1.3436,
+     "diff": 0.0114
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "dates10",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9487,
+     "new": 0.9487,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 70.856,
+     "new": 70.856,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0347,
+     "new": 0.0347,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3811,
+     "new": 1.3811,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "dates10",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9554,
+     "new": 0.9554,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 74.2032,
+     "new": 74.2032,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0521,
+     "new": 0.0521,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3434,
+     "new": 1.3434,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "censored_sales",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.954,
+     "new": 0.954,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 73.1497,
+     "new": 73.1497,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0139,
+     "new": 0.0139,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3052,
+     "new": 1.3052,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "censored_sales",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9541,
+     "new": 0.9541,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 73.7083,
+     "new": 73.7083,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0521,
+     "new": 0.0521,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3391,
+     "new": 1.3391,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "censored_sales",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9483,
+     "new": 0.9483,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 70.8483,
+     "new": 70.8483,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0,
+     "new": 0.0,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3607,
+     "new": 1.3607,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9202,
+    "scenario": "censored_sales",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.955,
+     "new": 0.955,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 74.2293,
+     "new": 74.2293,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 0.0243,
+     "new": 0.0243,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3362,
+     "new": 1.3362,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "complete",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9442,
+     "new": 0.9442,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 63.3565,
+     "new": 63.3565,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1042,
+     "new": 1.1042,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.1986,
+     "new": 1.1986,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "complete",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.945,
+     "new": 0.945,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 64.156,
+     "new": 64.156,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1111,
+     "new": 1.1111,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2309,
+     "new": 1.2309,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "complete",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9381,
+     "new": 0.9381,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 61.2399,
+     "new": 61.2399,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.0972,
+     "new": 1.0972,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2407,
+     "new": 1.2407,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "complete",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9459,
+     "new": 0.9459,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 64.5221,
+     "new": 64.5221,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1076,
+     "new": 1.1076,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2286,
+     "new": 1.2286,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "random10",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9669,
+     "new": 0.9441,
+     "diff": -0.0228
+    },
+    "mean_inventory_units": {
+     "old": 80.7064,
+     "new": 63.5762,
+     "diff": -17.1302
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.4236,
+     "new": 1.1215,
+     "diff": -0.3021
+    },
+    "forecast_mae": {
+     "old": 2.2476,
+     "new": 1.2273,
+     "diff": -1.0203
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "random10",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9398,
+     "new": 0.9448,
+     "diff": 0.005
+    },
+    "mean_inventory_units": {
+     "old": 67.5797,
+     "new": 64.0751,
+     "diff": -3.5045
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.3681,
+     "new": 1.1181,
+     "diff": -0.25
+    },
+    "forecast_mae": {
+     "old": 1.6783,
+     "new": 1.2542,
+     "diff": -0.424
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "random10",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9151,
+     "new": 0.9382,
+     "diff": 0.023
+    },
+    "mean_inventory_units": {
+     "old": 56.0024,
+     "new": 61.3946,
+     "diff": 5.3921
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1042,
+     "new": 1.1076,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.5522,
+     "new": 1.2693,
+     "diff": -0.2829
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "random10",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9239,
+     "new": 0.9458,
+     "diff": 0.0219
+    },
+    "mean_inventory_units": {
+     "old": 58.5736,
+     "new": 64.6377,
+     "diff": 6.0641
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1146,
+     "new": 1.1215,
+     "diff": 0.0069
+    },
+    "forecast_mae": {
+     "old": 1.434,
+     "new": 1.2624,
+     "diff": -0.1716
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "gaps14x3",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9468,
+     "new": 0.9385,
+     "diff": -0.0083
+    },
+    "mean_inventory_units": {
+     "old": 73.0596,
+     "new": 63.0146,
+     "diff": -10.045
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.6806,
+     "new": 1.1042,
+     "diff": -0.5764
+    },
+    "forecast_mae": {
+     "old": 1.9861,
+     "new": 1.2059,
+     "diff": -0.7801
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "gaps14x3",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9391,
+     "new": 0.9396,
+     "diff": 0.0005
+    },
+    "mean_inventory_units": {
+     "old": 63.9128,
+     "new": 63.7762,
+     "diff": -0.1366
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1111,
+     "new": 1.1146,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.2637,
+     "new": 1.2395,
+     "diff": -0.0243
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "gaps14x3",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9215,
+     "new": 0.9327,
+     "diff": 0.0112
+    },
+    "mean_inventory_units": {
+     "old": 59.5218,
+     "new": 60.9437,
+     "diff": 1.4218
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.0972,
+     "new": 1.0972,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.3883,
+     "new": 1.2531,
+     "diff": -0.1351
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "gaps14x3",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9211,
+     "new": 0.9404,
+     "diff": 0.0193
+    },
+    "mean_inventory_units": {
+     "old": 61.6654,
+     "new": 64.1542,
+     "diff": 2.4888
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1076,
+     "new": 1.1111,
+     "diff": 0.0035
+    },
+    "forecast_mae": {
+     "old": 1.4714,
+     "new": 1.2385,
+     "diff": -0.2329
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "dates10",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9432,
+     "new": 0.9428,
+     "diff": -0.0004
+    },
+    "mean_inventory_units": {
+     "old": 63.2741,
+     "new": 63.3632,
+     "diff": 0.0891
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1146,
+     "new": 1.1111,
+     "diff": -0.0035
+    },
+    "forecast_mae": {
+     "old": 1.2193,
+     "new": 1.2105,
+     "diff": -0.0088
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "dates10",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9445,
+     "new": 0.9443,
+     "diff": -0.0002
+    },
+    "mean_inventory_units": {
+     "old": 64.3971,
+     "new": 64.2746,
+     "diff": -0.1225
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1146,
+     "new": 1.1146,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2431,
+     "new": 1.2499,
+     "diff": 0.0068
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "dates10",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9364,
+     "new": 0.9364,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 61.2561,
+     "new": 61.2561,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.0972,
+     "new": 1.0972,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.256,
+     "new": 1.256,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "dates10",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9446,
+     "new": 0.9446,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 64.498,
+     "new": 64.498,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.1111,
+     "new": 1.1111,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2433,
+     "new": 1.2433,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "censored_sales",
+    "method": "robust_ma28",
+    "fill_rate": {
+     "old": 0.9414,
+     "new": 0.9414,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 62.2152,
+     "new": 62.2152,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.0625,
+     "new": 1.0625,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2272,
+     "new": 1.2272,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "censored_sales",
+    "method": "ets_a0.1",
+    "fill_rate": {
+     "old": 0.9424,
+     "new": 0.9424,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 63.0408,
+     "new": 63.0408,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.0729,
+     "new": 1.0729,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2613,
+     "new": 1.2613,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "censored_sales",
+    "method": "sba_a0.1",
+    "fill_rate": {
+     "old": 0.9354,
+     "new": 0.9354,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 60.2573,
+     "new": 60.2573,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.0625,
+     "new": 1.0625,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.2743,
+     "new": 1.2743,
+     "diff": 0.0
+    }
+   },
+   {
+    "seed": 9203,
+    "scenario": "censored_sales",
+    "method": "tsb_a0.1",
+    "fill_rate": {
+     "old": 0.9432,
+     "new": 0.9432,
+     "diff": 0.0
+    },
+    "mean_inventory_units": {
+     "old": 63.406,
+     "new": 63.406,
+     "diff": 0.0
+    },
+    "expired_from_replenishment_per_case": {
+     "old": 1.0694,
+     "new": 1.0694,
+     "diff": 0.0
+    },
+    "forecast_mae": {
+     "old": 1.254,
+     "new": 1.254,
+     "diff": 0.0
+    }
+   }
+  ]
+ }
 }
