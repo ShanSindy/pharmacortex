@@ -28,7 +28,7 @@ PYTHONPATH=src PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 800
 Docker Compose deployment (`deploy/`) verified on macOS/Apple Silicon on 2026-12-14 (build, roles, migrations, browser suite, registry, backup/restore, persistence, exposure); see docs/deployment.md.
 
 ## Documentation
-Architecture and security: docs/architecture.md, docs/security-review.md, docs/threat-model.md · Decisions: docs/decisions/ · Data: docs/synthetic-data.md · Database dependency: docs/postgres-assessment.md · Progress ledger: docs/progress.md � Walkthrough: docs/demo-walkthrough.md � Reproducing evaluations: docs/evaluation-reproduction.md
+Architecture and security: docs/architecture.md, docs/security-review.md, docs/threat-model.md · Decisions: docs/decisions/ · Data: docs/synthetic-data.md · Database dependency: docs/postgres-assessment.md · Progress ledger: docs/progress.md · Walkthrough: docs/demo-walkthrough.md · Reproducing evaluations: docs/evaluation-reproduction.md
 
 ## Known limitations
 Allergy-category intervals under-cover; stockout alerts have low precision at low base rates; the built-in fallback forecaster's bounds are not calibrated; the assistant's policy guard refused only 26/60 forbidden requests on its own and blocks some legitimate patient-worded questions (hold-out v2); the development PostgreSQL binaries are unsigned (dev only); no TLS, loopback only.
