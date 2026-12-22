@@ -1,0 +1,35 @@
+# Forecast robustness to missing and censored observations (development evidence)
+
+Script `experiments/forecast_robustness.py`, results `docs/results/forecast_robustness_development.json`, tests `tests/test_forecast_robustness.py`. Synthetic data, development seeds 9201-9203 only (30 medications x 3 locations, 6 slow movers, 730 days), horizon 7 days, one origin per 7 days from day 120. No validation, hold-out or fresh seeds were used, no parameter was tuned, no method was selected, and **no active forecasting or recommendation policy was changed.**
+
+## Question and design
+How do the forecasters in `forecast_methods.py` behave when the observed demand series is imperfect? Observation scenarios built from the clean `demanded` series: 10% of days unknown (NaN) and the same days set to zero; three 14-day gaps per series, unknown and as zero; the generator's own `dispensed` series (demand censored by stock-outs, 1.6% of days); and a stress case where on 10% of days only half the demand was seen. Methods are causal (a forecast at day t uses days up to t). The forecast is always scored against the **true** mean demanded over the next 7 days from the clean series, never against the corrupted series it was built from. Missing observations are unknown, never zero; the as-zero scenarios exist only to show what that mistake costs. Experiment-local NaN-aware variants of ETS and TSB are included to show that the defects below are fixable; production code is unchanged.
+
+Metrics: availability (share of origins with a forecast), mean absolute error in units/day, relative bias (sum of errors / sum of targets; negative = under-forecast), WAPE, under-forecast share. WAPE and relative bias are ratios of sums and are used descriptively; for the zero-heavy specialty group the absolute error in units is the primary number. Three seeds give a rough view of consistency (per-seed biases are in the JSON); no confidence intervals or significance tests are claimed, and the series within a seed are not independent.
+
+## Findings (regular items, 3 seeds pooled; specialty in the JSON)
+| Scenario | Method | Availability | MAE (units/day) | Relative bias |
+|---|---|---|---|---|
+| clean | ma28 | 1.00 | 1.442 | -0.005 |
+| clean | robust_ma28 | 1.00 | 1.394 | -0.013 |
+| clean | ets a=0.1 | 1.00 | 1.433 | -0.006 |
+| 10% days unknown | ma28 | 1.00 | 1.461 | -0.005 |
+| 10% days unknown | **robust_ma28** | 1.00 | **2.640** | **+0.205** |
+| 10% days unknown | **ets a=0.1** | **0.90** | **2.013** | -0.005 |
+| 10% days unknown | ets a=0.1, NaN-aware (local) | 1.00 | 1.446 | -0.006 |
+| 10% days unknown | sba / tsb | 1.00 | 1.838 / 1.681 | -0.127 / -0.085 |
+| same days filled with zero | ma28 | 1.00 | 1.709 | -0.103 |
+
+1. **Treating unknown as zero costs about 10% of demand** for every level method (relative bias -0.10 for ma28, ets and robust_ma28 at 10% missing; -0.06 to -0.08 for three 14-day gaps), consistently across the three seeds.
+2. **`robust_ma` turns unknown days into large demand (confirmed defect).** It clips with `W.where(W <= cap, cap)`; a NaN fails the comparison and is replaced by the cap (trailing median x 2.5 + 8 units). With 10% of days unknown the forecast is biased **+21%** (regular) and **+122%** (specialty: a cap of at least 8 units against typical demand under 1). This is the method that validation selected at h = 7 in the original benchmark.
+3. **`ets_weekly` loses the forecast on unknown days and resets its level (confirmed defect).** The level becomes NaN, the forecast is unavailable (90% availability), and the next known day restarts the level from a single day, which raises the error of the forecasts that remain available (MAE 2.01 vs 1.43). The NaN-aware variant removes both effects.
+4. **Croston/SBA/TSB treat unknown days as zero demand intervals** (SBA's results with unknown days are identical to the as-zero scenario), giving -9% to -13% bias. A NaN-aware TSB recovers (bias +1.4%, MAE 1.47).
+5. **`moving_average` (ma28) is the only production method that already ignores unknown days** and degrades little (MAE 1.461 vs 1.442).
+6. **Stock-out censoring** (the `dispensed` view) lowers forecasts modestly in this generator: regular bias -0.018 vs -0.005 (ma28), specialty -0.096 vs -0.002, because stock-outs are rare (1.6% of days) under the baseline policy. The stress case (10% of days halved) gives -0.056 (regular) and -0.070 (specialty) for ma28. Intermittent items are the most exposed. Note that in the application the demand series is the recorded demanded quantity, not dispensed, so censoring enters only where requests that were not served are not recorded.
+7. Clean-data accuracy differences between methods are small (regular MAE 1.39 to 1.46); this analysis is about robustness, not a method ranking.
+
+## What this does not show
+Downstream inventory consequences (fill, mean stock, expiry, unmet demand) were **not measured here**: the closed-loop replay would need each forecaster plugged into the policy, which is a separate, larger change. Lead-time variability is not part of this experiment. Missingness here is random or in fixed-length gaps; real missingness may be related to demand. Whole missing dates (rows absent from every series) do not appear as NaN in the pivot at all; the windows then span more calendar days, which is not tested. One generator, three seeds, development role only. No claim about real pharmacy data.
+
+## Recommendation (not implemented)
+Make `robust_ma`, `ets_weekly` and the Croston family explicitly NaN-aware (skip unknown days) in a separate change, with the characterization tests in `tests/test_forecast_robustness.py` flipped from "known defect" to "fixed", and decide separately whether any validation-selected method choice should be revisited. The owner should confirm that production data can contain unknown days before this is prioritised.
