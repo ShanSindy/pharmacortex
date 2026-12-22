@@ -16,3 +16,8 @@ Audit of the code as of this change; synthetic data only. "Unknown" means no usa
 
 ## Data contract question for the owner
 This audit treats an absent demand row as unknown, matching readiness ("days without a record are not treated as zero demand"). If a real feed omitted zero-demand days, absent would mean zero and the calendar reindex would then understate demand. Confirm the contract before connecting any real feed.
+
+## Review notes (independent forecasting review of this change)
+- The forecast panel `wide_demand` spans the first to the last recorded date of the whole panel. Days after the last recorded date (relative to the inventory as-of date) are not rows in it; they are visible only in the readiness calculation, which uses an as-of calendar window.
+- The `/forecast/{location}/{med}` history now reports a day with no record as `units: null` (the chart breaks the line and the table says "no record"); before this change such a day would have crashed the endpoint (`int(NaN)`), and it is never shown as zero.
+- Known limitation, not changed here: if a router configuration selects a method that returns NaN because the last days are unknown (for example `naive_7d`, which is not a built-in candidate), the endpoint's point forecast falls back to 0 as before. The built-in fallback `robust_ma28` tolerates gaps. Reporting "no forecast" instead of 0 is a separate API change.

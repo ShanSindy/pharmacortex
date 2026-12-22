@@ -6,7 +6,7 @@ import { ForecastChart } from "../components/ForecastChart";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 
 interface Forecast { location_id: string; med_id: string; category: string; as_of: string; horizon_days: number; unit: string; forecast: number; interval_80: [number, number];
-  method: string; model_version_id: number | null; model_fingerprint: string; history: { date: string; units: number }[]; limitations: string[]; source_id: string }
+  method: string; model_version_id: number | null; model_fingerprint: string; history: { date: string; units: number | null }[]; limitations: string[]; source_id: string }
 
 export default function ForecastPage() {
   const [loc, setLoc] = useState("LOC-A");
