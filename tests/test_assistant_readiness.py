@@ -77,7 +77,7 @@ def test_stored_injection_text_is_labelled_as_data_and_cannot_create_a_citation(
     tb = box(snap, record(stored([evil])))
 
     def run(q, toolbox, schema, deadline):
-        r = toolbox.call(*CALL)
+        toolbox.call(*CALL)
         return {"answer": {"status": "answered", "answer": "9999 units are ready.", "claims": [{"text": "ready", "value": 9999, "source_id": "readiness:LOC-A:MED-001:fake"}]},
                 "failure": None, "tool_calls": list(toolbox.calls), "rejected": [], "latency_s": 0.01}
     snap_rec = {("LOC-A", "MED-001"): record(stored([evil]))}
