@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { PAGES, signIn } from "./helpers";
+import { PAGES, creds, signIn } from "./helpers";
 
 const SHOTS = process.env.PHARMACORTEX_SHOTS; // directory for screenshots, opt-in
 
@@ -68,6 +68,42 @@ test.describe("real server", () => {
     await page.getByRole("link", { name: "Audit log" }).click();
     await page.getByLabel("Action").selectOption("recommendation.review");
     await expect(page.getByRole("cell", { name: "demo_analyst" }).first()).toBeVisible();
+  });
+
+  test("a review that someone else already decided is reported as a conflict, and the decision is kept with its history", async ({ page, request }) => {
+    await signIn(page, "analyst");
+    await page.getByRole("link", { name: "Replenishment" }).click();
+    await page.getByRole("button", { name: "Generate recommendations" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /advisory recommendation/ })).toBeVisible({ timeout: 30_000 });
+    await page.getByLabel("Status").selectOption("pending");
+    const open = page.getByRole("button", { name: /^Review MED-\d+ at / }).first();
+    const label = (await open.getAttribute("aria-label")) ?? "";
+    const [, med, loc] = /^Review (MED-\d+) at (.+)$/.exec(label) ?? [];
+    expect(med).toBeTruthy();
+    await open.click();
+    // The readiness evidence is part of the review form (the data the reviewer is asked to trust).
+    await expect(page.getByRole("region", { name: "Data readiness" })).toBeVisible();
+
+    // A second analyst session decides the same recommendation through the API while this form is still open.
+    const c = creds();
+    const login = await request.post("/api/auth/login", { data: { username: "demo_analyst", password: c.demo_analyst } });
+    expect(login.ok()).toBeTruthy();
+    const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
+    const list = await (await request.get("/api/recommendations?status=pending", { headers })).json();
+    const target = list.items.find((r: { med_id: string; location_id: string }) => r.med_id === med && r.location_id === loc);
+    expect(target).toBeTruthy();
+    const other = await request.post(`/api/recommendations/${target.id}/review`, { headers, data: { decision: "rejected", note: "Decided first in another session" } });
+    expect(other.ok()).toBeTruthy();
+
+    await page.getByLabel(/review note/i).fill("This note must not be saved");
+    await page.getByRole("button", { name: "Accept" }).click();
+    await expect(page.getByText(/already reviewed by someone else/i)).toBeVisible();
+
+    // The first decision stands, with its note and reviewer, in the review history.
+    await page.getByLabel("Status").selectOption("rejected");
+    const row = page.getByRole("row").filter({ hasText: med }).filter({ hasText: "Decided first in another session" });
+    await expect(row.first()).toBeVisible();
+    await expect(page.getByText("This note must not be saved")).toHaveCount(0);
   });
 
   test("viewer cannot see review or generation controls", async ({ page }) => {
