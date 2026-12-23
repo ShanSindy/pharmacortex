@@ -25,16 +25,26 @@ Standardised residual: (actual − forecast) / √forecast. Positive means deman
 
 At 28 days in Sep–Dec even the fixed interval covers only 0.55, and pooled quantiles 0.17.
 
+## Ablation: the same generator without a respiratory season
+One change: the respiratory winter amplitude set to zero (`without_season`), same seeds, same windows.
+
+| Respiratory | 7 days: with season | 7 days: without | 28 days: with season | 28 days: without |
+|---|---|---|---|---|
+| Test-window mean residual | +0.56 | +0.03 | +0.97 | +0.03 |
+| Fit-window spread | 0.83 | 0.55 | 1.04 | 0.35 |
+| Coverage, pooled quantiles | 0.61 | **0.80** | 0.33 | **0.86** |
+| Coverage, own-class quantiles | 0.74 | 0.78 | 0.72 | 0.79 |
+
+Without the season the shortfall disappears in every quarter (pooled 0.79–0.89).
+
 ## Which explanation holds
-* **Forecast bias that changes with the season: yes, the largest part.** A trailing average lags demand: it over-forecasts while respiratory demand falls and under-forecasts while it rises. Over a long fit window the two cancel, so fitted quantiles are centred near zero and then miss in one direction.
-* **Wider spread than other classes: yes, a second part.** Centring the test window recovers only some of the shortfall. Pooled quantiles are set mostly by the five less variable classes.
-* **Temporal shift: it is the same effect.** The shortfall is large in the spring fall and the autumn rise and small around the winter peak.
-* **Small subgroup sample: not the main cause.** 45 series and 1,125 test rows at 7 days, and the pattern recurs across quarters. But there are only two synthetic years, three seeds from one generator, and series on the same date move together, so the effective sample is far smaller than the row count.
-* **Model limitation: yes.** On the same test origins the mean residual is +0.56 for the fallback method, +0.54 for a 28-day average and **+0.11 for the year-on-year method** (at 28 days: +0.97, +0.94, +0.07).
+* **The season, in this generator.** Removing it removes both the changing bias and the extra spread. "Bias" and "wider spread" are therefore two faces of the same cause here, not separate shares: centring on the test window and fitting by class each recover part of the shortfall, and those parts overlap.
+* **The lag of a trailing average** is consistent with the sign of the bias (over while demand falls, under while it rises) and with the year-on-year method's much smaller bias (+0.11 against +0.56 at 7 days, +0.07 against +0.97 at 28). The quarters do not line up perfectly: at 28 days the June–September quarter has a mean residual of only −0.05 and pooled coverage of 0.47, so bias in a window's average does not explain everything (residuals of both signs inside one window also miss).
+* **Small subgroup sample: not the cause** of this shortfall, since the same sample size without the season covers normally. There are still only two synthetic years and one generator, and series on a date move together.
 
 ## What this does and does not support
-* Recalibrating the quantiles alone cannot fix a bias that changes sign. The forecast would have to account for season first.
-* The year-on-year result is **flattered by the synthetic data**, whose season repeats exactly each year with a large amplitude. It is not evidence that the method works on real demand, where timing and size of a season vary. It is already a candidate in the trained router, which goes through the promotion gate.
-* Grouping by class reduces the harm but still follows the bias (0.67 in spring).
+* Recalibrating quantiles alone cannot fix a bias that changes sign. The forecast would have to account for season first.
+* The year-on-year result is **flattered by the synthetic data**, whose season repeats exactly each year. It is not evidence that the method works on real demand. It is already a candidate in the trained router, behind the promotion gate.
+* The ablation shows what causes the effect **in this synthetic generator**. It says nothing about why any real demand series would be under-covered.
 * The fixed interval stays. It is too wide in most classes and too narrow for respiratory in the rise at long horizons: **its overall coverage should not be read as safety for any subgroup.**
 * Next step, if wanted: predefine acceptance by class **and by season**, then evaluate on seeds not yet used under separate authorization. No seed is opened here.

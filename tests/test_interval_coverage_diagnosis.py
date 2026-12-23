@@ -25,3 +25,11 @@ def test_each_rolling_window_is_fitted_only_on_earlier_targets():
     other = frame("other", [0.0] * 120, start="2024-01-01", series="MED-002")
     blocks = d.rolling_blocks(pd.concat([early, late, other]), "respiratory")
     assert len(blocks) == 4 and blocks[0]["by_class"] == 0.0          # the first window of the shift is scored with bounds that have never seen it
+
+
+def test_the_ablation_changes_only_the_named_classes_season_and_restores_the_generator():
+    from pharmacortex import synth
+    before = dict(synth.CLASSES)
+    flat = d.without_season((11,), "respiratory")[11]
+    meds = flat.catalog[flat.catalog["class"] == "respiratory"]
+    assert synth.CLASSES == before and (meds.winter_amp == 0).all() and flat.catalog[flat.catalog["class"] != "respiratory"].winter_amp.abs().sum() > 0

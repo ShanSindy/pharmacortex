@@ -99,11 +99,23 @@ def study(datasets: dict[int, Dataset], cls: str = "respiratory", horizons: tupl
     return out
 
 
+def without_season(seeds: tuple[int, ...], cls: str) -> dict[int, Dataset]:
+    """The same generator with the class's winter amplitude set to zero: the one thing changed, so a difference in the results is due to the season in this generator."""
+    from pharmacortex import synth
+    original = synth.CLASSES[cls]
+    synth.CLASSES[cls] = (0.0, original[1])
+    try:
+        return {s: generate(seed=s) for s in seeds}
+    finally:
+        synth.CLASSES[cls] = original
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     out = Path(ap.parse_args().out)
     result = study({s: generate(seed=s) for s in ic.SEEDS})
+    result["ablation_no_season"] = study(without_season(ic.SEEDS, "respiratory"))["horizons"]
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=1))
