@@ -188,6 +188,8 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
             if repairer is None:
                 from .llm import repair_answer
                 repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM, timeout=repair_budget[0])  # noqa: E731
+        deadline_s = max(0.0, deadline_s - seen["queue_wait_s"])          # waiting for the generation gate is part of the same budget
+        repair_budget[0] = deadline_s
         out = runner(question, tb, ANSWER_SCHEMA, deadline_s)
         seen["tools_s"] = float(out.get("tools_s", 0.0))
         ans = out.get("answer")
