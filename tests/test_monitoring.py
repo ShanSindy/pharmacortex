@@ -125,3 +125,55 @@ def test_the_demand_level_compares_like_weekdays_so_unrecorded_weekends_do_not_l
     gappy.loc[recent[(recent.day_of_week == 5)][1:], :] = np.nan            # most recent weekends unrecorded, one of each weekend day kept
     gappy.loc[recent[(recent.day_of_week == 6)][1:], :] = np.nan
     assert monitoring._demand_level(gappy)["ratio_quartiles"][1] == pytest.approx(1.0, abs=1e-3)
+
+
+def test_interval_width_score_and_absolute_error_match_an_independent_computation(W, ds):
+    r = report(W, ds, windows=1)
+    cls, end = classes(ds), len(W) - 1
+    y, p, lo, hi = [], [], [], []
+    for key in W.columns:
+        route = services.DEFAULT_ROUTER["routes"].get(cls[key[1]], services.DEFAULT_ROUTER["fallback"])
+        F = forecast_with(route["method"], W[[key]], 7)
+        for t in (end - 7 * k for k in range(1, 5)):
+            f = max(float(F.iloc[t, 0]), 0.0)
+            sd = np.sqrt(max(f, 0.5))
+            y.append(float(W[key].iloc[t + 1:t + 8].mean())); p.append(f); lo.append(max(f + route["z_lo"] * sd, 0.0)); hi.append(f + route["z_hi"] * sd)
+    y, p, lo, hi = map(np.array, (y, p, lo, hi))
+    score = (hi - lo) + 10 * np.maximum(lo - y, 0) + 10 * np.maximum(y - hi, 0)          # 2 / alpha with alpha = 0.2 for a nominal 80% interval
+    got = r["windows"][-1]["active"]
+    assert got["mae"] == pytest.approx(np.abs(p - y).mean(), abs=1e-4)
+    assert got["interval_width"] == pytest.approx((hi - lo).mean(), abs=1e-3) and got["interval_score"] == pytest.approx(score.mean(), abs=1e-3)
+    assert all({"interval_coverage", "interval_width", "interval_score"} <= set(v["active"]) for v in r["by_class"].values())
+
+
+def test_scaled_error_compares_with_repeating_the_last_week_and_is_undefined_where_that_never_erred(W, ds):
+    flat = W.astype(float).copy()
+    flat.iloc[:, 0] = 4.0                                                     # constant demand: the last-week forecast has no error to scale by
+    flat.iloc[-28:, 0] = 6.0
+    r = report(flat, ds, windows=1)
+    active = r["windows"][-1]["active"]
+    assert active["scaled_series"] == W.shape[1] - 1 and active["scaled_undefined"] == 1 and active["scaled_mae"] > 0
+    assert r["series"]["scale_undefined"] == 1 and list(W.columns[0]) not in [[s["location_id"], s["med_id"]] for s in r["series"]["largest_scaled_error"]]
+
+
+def test_the_scale_uses_only_demand_before_the_oldest_window(W, ds):
+    later = W.astype(float).copy()
+    later.iloc[-56:] = later.iloc[-56:] * 4                                   # inside the two windows: must not shrink or grow the scale
+    a, b = report(W, ds, windows=2), report(later, ds, windows=2)
+    assert a["series"]["scales_fingerprint"] == b["series"]["scales_fingerprint"]
+
+
+def test_per_series_errors_are_listed_largest_first_with_their_sample_size(W, ds):
+    s = report(W, ds, windows=3)["series"]
+    values = [x["scaled_mae"] for x in s["largest_scaled_error"]]
+    assert len(values) == 5 and values == sorted(values, reverse=True) and all(x["n"] == 12 for x in s["largest_scaled_error"])
+    q = s["scaled_mae_quartiles"]
+    assert q[0] <= q[1] <= q[2] <= values[0]
+
+
+def test_nothing_in_the_report_is_not_a_number(W, ds):
+    import json
+    holes = W.astype(float).copy()
+    holes.iloc[:, 0] = np.nan
+    holes.iloc[:, 1] = 0.0
+    json.dumps(report(holes, ds, windows=2), allow_nan=False)

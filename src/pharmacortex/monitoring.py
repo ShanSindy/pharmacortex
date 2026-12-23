@@ -8,6 +8,7 @@ counted separately as unforecastable; the forecast endpoint shows 0 in that case
 retrained or promoted."""
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 import numpy as np
@@ -18,6 +19,9 @@ from .forecast_eval import forecast_with
 WINDOW_DAYS = 28
 MIN_HISTORY = 56          # days before the first origin of a window, the same warm-up the evaluation uses
 REFERENCE = "ma28"
+NOMINAL_COVERAGE = 0.8    # what the served bounds are labelled as; the interval score penalises a miss by 2 / (1 - nominal) per unit
+MIN_SCALE_PAIRS = 28
+LARGEST_SERIES = 5
 LIMITATIONS = [
     "Report only: there is no threshold, alert or verdict, and nothing is retrained, promoted or changed by this view.",
     "These are not out-of-sample results. The active configuration may have been selected and its intervals calibrated on data that overlaps these windows.",
@@ -33,9 +37,35 @@ def _score(actual: np.ndarray, point: np.ndarray, lo: np.ndarray | None = None, 
     n, total = int(len(actual)), float(actual.sum()) if len(actual) else 0.0
     out: dict[str, Any] = {"n": n, "wape": round(float(np.abs(point - actual).sum() / total), 4) if total > 0 else None,
                            "bias": round(float((point - actual).sum() / total), 4) if total > 0 else None}
+    out["mae"] = round(float(np.abs(point - actual).mean()), 4) if n else None
     if lo is not None and hi is not None:
+        miss = np.maximum(lo - actual, 0) + np.maximum(actual - hi, 0)
         out["interval_coverage"] = round(float(((actual >= lo) & (actual <= hi)).mean()), 3) if n else None
+        out["interval_width"] = round(float((hi - lo).mean()), 3) if n else None
+        out["interval_score"] = round(float((hi - lo + 2 / (1 - NOMINAL_COVERAGE) * miss).mean()), 3) if n else None
     return out
+
+
+def _scales(W: pd.DataFrame, h: int, before: int) -> np.ndarray:
+    """Per series, the mean absolute error of forecasting the next h days by the mean of the last h, over targets that end before row `before`. NaN when there
+    are too few pairs or that rule never erred: a scaled error is then undefined. Fixed before the oldest window, so a change inside the windows cannot move it."""
+    past = W.rolling(h, min_periods=h).mean()
+    errors = (_targets(W, h) - past).abs().iloc[: max(before - h, 0)]
+    scale = errors.mean()
+    return np.where((errors.count() >= MIN_SCALE_PAIRS) & (scale > 1e-12), scale, np.nan)
+
+
+def _series_errors(absolute: np.ndarray, scale: np.ndarray) -> np.ndarray:
+    """Each series' mean absolute error (rows: origins, NaN where not scored) divided by its scale; NaN when either is undefined."""
+    n = np.isfinite(absolute).sum(axis=0)
+    mae = np.where(n > 0, np.nansum(absolute, axis=0) / np.maximum(n, 1), np.nan)
+    return mae / scale
+
+
+def _scaled(absolute: np.ndarray, scale: np.ndarray) -> dict[str, Any]:
+    values = _series_errors(absolute, scale)
+    ok = np.isfinite(values)
+    return {"scaled_mae": round(float(values[ok].mean()), 3) if ok.any() else None, "scaled_series": int(ok.sum()), "scaled_undefined": int((~ok).sum())}
 
 
 def _demand_level(W: pd.DataFrame) -> dict[str, Any]:
@@ -67,9 +97,9 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         if origins[0] < MIN_HISTORY:
             break
         plans.append((last, origins))
-    base = {"horizon_days": h, "window_days": WINDOW_DAYS, "reference_method": REFERENCE, "limitations": LIMITATIONS, "demand_level": _demand_level(W)}
+    base = {"horizon_days": h, "nominal_coverage": NOMINAL_COVERAGE, "window_days": WINDOW_DAYS, "reference_method": REFERENCE, "limitations": LIMITATIONS, "demand_level": _demand_level(W)}
     if not plans:
-        return {**base, "windows": [], "by_class": {}, "note": "not enough history for one window"}
+        return {**base, "windows": [], "by_class": {}, "series": None, "note": "not enough history for one window"}
 
     routes = {key: cfg["routes"].get(classes[key[1]], cfg["fallback"]) for key in W.columns}
     frames: dict[str, pd.DataFrame] = {}
@@ -88,7 +118,10 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
 
     cls = np.array([classes[k[1]] for k in W.columns])
     rows: list[dict[str, Any]] = []
-    pooled: dict[str, list[tuple[np.ndarray, np.ndarray, np.ndarray]]] = {}
+    pooled: dict[str, list[tuple[np.ndarray, ...]]] = {}
+    scale = _scales(W, h, plans[-1][1][0] + 1)                              # rows up to and including the oldest window's first origin
+    absolute: list[np.ndarray] = []
+    absolute_ref: list[np.ndarray] = []
     for last, origins in reversed(plans):                                  # oldest first
         a, p, r = actual.iloc[origins].to_numpy(dtype=float), served.iloc[origins].to_numpy(dtype=float), reference.iloc[origins].to_numpy(dtype=float)
         lo, hi = lower.iloc[origins].to_numpy(dtype=float), upper.iloc[origins].to_numpy(dtype=float)
@@ -97,20 +130,36 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         span = W.iloc[last - WINDOW_DAYS + 1:last + 1]
         expected = int(span.shape[0] * span.shape[1])
         recorded = int(span.count().sum())
+        absolute.append(np.where(use, np.abs(p - a), np.nan)); absolute_ref.append(np.where(use, np.abs(r - a), np.nan))
         inputs = W.iloc[max(last - 2 * WINDOW_DAYS + 1, 0):last - WINDOW_DAYS + 1]      # the 28 days before the first origin (some methods also read further back)
         rows.append({"first_target_day": str(span.index[0].date()), "last_target_day": str(span.index[-1].date()),
                      "data": {"completeness": round(recorded / expected, 4) if expected else None, "missing_series_days": expected - recorded,
                               "input_completeness": round(int(inputs.count().sum()) / inputs.size, 4) if inputs.size else None},
-                     "active": {**_score(a[use], p[use], lo[use], hi[use]), "excluded": int((~recorded_target).sum()), "unforecastable": int((recorded_target & ~use).sum())},
-                     "reference": _score(a[use], r[use])})
+                     "active": {**_score(a[use], p[use], lo[use], hi[use]), **_scaled(absolute[-1], scale), "excluded": int((~recorded_target).sum()), "unforecastable": int((recorded_target & ~use).sum())},
+                     "reference": {**_score(a[use], r[use]), **_scaled(absolute_ref[-1], scale)}})
         for c in np.unique(cls):
             m = use & (cls == c)[None, :]
-            pooled.setdefault(str(c), []).append((a[m], p[m], r[m]))
+            pooled.setdefault(str(c), []).append((a[m], p[m], r[m], lo[m], hi[m]))
     by_class = {}
     for c, parts in sorted(pooled.items()):
-        a, p, r = (np.concatenate([x[i] for x in parts]) for i in range(3))
-        by_class[c] = {"active": _score(a, p), "reference": _score(a, r)}
-    return {**base, "windows": rows, "by_class": by_class, "note": None}
+        a, p, r, lo, hi = (np.concatenate([x[i] for x in parts]) for i in range(5))
+        by_class[c] = {"active": _score(a, p, lo, hi), "reference": _score(a, r)}
+    return {**base, "windows": rows, "by_class": by_class, "series": _series_summary(W.columns, np.vstack(absolute), np.vstack(absolute_ref), scale), "note": None}
+
+
+def _series_summary(columns: pd.Index, absolute: np.ndarray, absolute_ref: np.ndarray, scale: np.ndarray) -> dict[str, Any]:
+    """Spread of the scaled error over series, all windows together, and the series with the largest. Descriptive: a position in this list is not a verdict."""
+    values, reference = _series_errors(absolute, scale), _series_errors(absolute_ref, scale)
+    ok = np.isfinite(values)
+    order = [i for i in np.argsort(-np.where(ok, values, -np.inf), kind="stable") if ok[i]][:LARGEST_SERIES]
+    n = np.isfinite(absolute).sum(axis=0)
+    return {"scored": int(ok.sum()), "scale_undefined": int((~np.isfinite(scale)).sum()), "no_scored_forecast": int((n == 0).sum()),
+            "scaled_mae_quartiles": [round(float(q), 3) for q in np.quantile(values[ok], [0.25, 0.5, 0.75])] if ok.any() else None,
+            "above_reference": int((values[ok] > reference[ok]).sum()),
+            "scales_fingerprint": hashlib.sha256(np.nan_to_num(scale, nan=-1.0).round(9).tobytes()).hexdigest()[:16],
+            "largest_scaled_error": [{"location_id": str(columns[i][0]), "med_id": str(columns[i][1]), "n": int(n[i]),
+                                      "scaled_mae": round(float(values[i]), 3), "reference_scaled_mae": round(float(reference[i]), 3)} for i in order],
+            "meaning": "a series' mean absolute error divided by the error of repeating its last week, measured before the oldest window; below 1 means smaller than that"}
 
 
 def _targets(W: pd.DataFrame, h: int) -> pd.DataFrame:
