@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+import pandas as pd
+
 from .tools import ToolBox
 
 
@@ -51,7 +53,7 @@ CATALOGUE: dict[str, tuple[str, dict[str, Metric]]] = {
     "supplier": ("get_supplier_profile", {**_LEAD, "nominal_lead_days": _m("nominal_lead_days", "Nominal lead time", "days", "catalogue value"),
                                           "medications_supplied": _m("medications_supplied", "Medications supplied", "medications", "catalogue value")}),
     "anomaly": ("get_anomalies", {"anomaly_events": _m("event_count", "Demand anomaly events", "events", "most recent recorded days", "", True)}),
-    "flags": ("get_location_risk_flags", {"stockout_flags": _m("stockout_flag_count", "Medications flagged for stockout", "medications", "next 7 days", "rule-based flag", True),
+    "flags": ("get_location_risk_flags", {"stockout_flags": _m("stockout_flag_count", "Medications flagged by the days-of-cover rule", "medications", "next 7 days", "a rule, not the simulated probability alert", True),
                                           "expiry_flags": _m("expiry_flag_count", "Medications flagged for expiry", "medications", "next 30 days", "rule-based flag", True),
                                           "anomaly_flags": _m("anomaly_flag_count", "Medications with demand anomalies", "medications", "each medication's 14 most recent recorded days", "", True)}),
     "reco": ("get_replenishment_advice", {"advised_qty": _m("advised_qty", "Advised order quantity (advisory only; a person decides)", "units", "computed on the data date", "policy lead_only", True),
@@ -186,6 +188,34 @@ def check_value(c: dict, e: Evidence, m: Metric, named: dict) -> str | None:
 
 CHECKS = [check_conflict, check_present, check_entity, check_relevant, check_unit, check_value]
 
+ANOMALY_LOOKBACK, MIN_BASELINE_DAYS = 14, 14
+
+
+def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | None:
+    """The tools return 0 when there is nothing to compute from. Such a zero, and an expiry figure built on stock that has since expired, is not quoted."""
+    snap, loc, med = toolbox.snap, e.entity.get("location_id"), e.entity.get("med_id")
+    if e.prefix == "expiry" and loc and med:
+        lots = snap.lots(loc, med)
+        if not lots and snap.on_hand(loc, med) > 0:
+            return "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
+        stale = snap._lot_date < snap.as_of
+        if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
+            return "the last lot snapshot holds stock that has since expired, so the figure would mislead"
+    if e.prefix == "anomaly" or m.field == "anomaly_flag_count":
+        keys = [(loc, med)] if med else [(loc, other) for other in snap._catalog.index]
+        if any(len(snap._series.get(k, [])) < ANOMALY_LOOKBACK + MIN_BASELINE_DAYS for k in keys):
+            return "too little recorded history for a baseline, so a count of anomalies is unknown (not zero)"
+    return None
+
+
+def _noise(a: Evidence, b: Evidence, m: Metric) -> str | None:
+    if m.field != "p_stockout":
+        return None
+    p, q = (float(_get(x.record, m.field)) for x in (a, b))
+    runs = [int(x.record.get("n_sims") or 400) for x in (a, b)]
+    standard_error = (p * (1 - p) / runs[0] + q * (1 - q) / runs[1]) ** 0.5
+    return f"the difference is within the noise of the simulation ({min(runs)} runs)" if p != q and abs(p - q) < 2 * standard_error else None
+
 
 def check_relation(c: dict, left: Evidence, right: Evidence, m: Metric) -> str | None:
     a, b = _get(left.record, m.field), _get(right.record, m.field)
@@ -198,10 +228,12 @@ def check_relation(c: dict, left: Evidence, right: Evidence, m: Metric) -> str |
 def _basis_notes(toolbox: ToolBox, e: Evidence, m: Metric) -> str | None:
     """What the figure was actually computed from: the tools take the most recent RECORDED rows, which can reach back further than the calendar window."""
     if e.prefix == "expiry" or m.field == "expiry_flag_count":
-        return f"lot data from {toolbox.snap._lot_date.date()}"
+        return f"lot quantities as of {toolbox.snap._lot_date.date()}, not reduced for use since"
     if not m.demand_based or not {"med_id", "location_id"} <= e.entity.keys():
         return None
     series = toolbox.snap._series.get((e.entity["location_id"], e.entity["med_id"]))
+    if m.field == "p_stockout" and e.record.get("forecast_daily") == 0:
+        return "no demand in the days used, so nothing was simulated"
     used = None if series is None else series.dropna().iloc[-(14 if e.prefix == "anomaly" else 28):]
     if used is None or not len(used):
         return "no recorded demand"
@@ -241,6 +273,8 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
             problems.append({"claim": c, "reason": "that metric is not available from the cited record"}); continue
         metrics = [x for x in entry if x is not None]
         reasons = [reason for r, m in zip(found, metrics, strict=True) for check in CHECKS if (reason := check(c, r, m, named))]
+        if not reasons:
+            reasons = [reason for r, m in zip(found, metrics, strict=True) if (reason := insufficient_evidence(r, m, toolbox))]
         if c.get("type") == "comparison" and not reasons:
             if len(found) != 2 or found[0].entity == found[1].entity or found[0].prefix != found[1].prefix:
                 reasons.append("a comparison needs the same calculation for two different items")
@@ -257,11 +291,14 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
             other = found[1]
             words = {"higher": "higher than", "lower": "lower than", "equal": "equal to"}[c["relation"]]
             first, second = (" (" + ", ".join(x for x in (_figure(r, mm), _basis_notes(toolbox, r, mm)) if x) + ")" for r, mm in zip(found, metrics, strict=True))
-            tail = "; ".join(x for x in (m.period, m.basis, f"data as of {as_of}") if x)
+            tail = "; ".join(x for x in (m.period, m.basis, _noise(e, other, m), f"data as of {as_of}") if x)
             text = f"{m.label} for {_who(e.entity)}{first} is {words} for {_who(other.entity)}{second}; {tail}."
         else:
             notes = "; ".join(x for x in (m.period, m.basis, completeness, f"data as of {as_of}") if x)
             text = f"{m.label} for {_who(e.entity)}: {_figure(e, m)} ({notes})."
+            if e.prefix == "readiness" and e.record.get("found") in ("no", "unknown"):
+                why = "there is no stored recommendation for this item" if e.record["found"] == "no" else "the stored evidence could not be read"
+                text = f"{m.label} for {_who(e.entity)}: {_figure(e, m)}; {why}."
         rendered.append({"text": text, "value": None if m.unit == "state" or c.get("type") == "comparison" else _shown(_get(e.record, m.field), m.unit), "source_id": e.source_id,
                          "claim_type": c.get("type"), "metric": c.get("metric"), "unit": m.unit, "entity": e.entity, "period": m.period, "comparison_basis": m.basis or None,
                          "source_tool": e.tool or CATALOGUE[e.prefix][0], "compared_with": found[1].source_id if len(found) > 1 else None, "data_completeness": completeness, "data_as_of": as_of})

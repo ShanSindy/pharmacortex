@@ -39,6 +39,9 @@ Costs of this choice: many reasonable phrasings are refused, and the list questi
 
 For an accepted form the application already knows which evidence answers it. It could therefore answer these questions with no model; that would change what the default (model off) shows, so it is left as a proposal.
 
+## Figures that are refused or qualified
+Some tools return 0 when there is nothing to compute from. Expiry figures are refused with no lot records for stock on hand, or when the last weekly lot snapshot holds stock that has expired since (this makes the refusal fairly common). Anomaly counts are refused without enough history for a baseline. A zero probability with no recorded demand says nothing was simulated, a probability difference smaller than the simulation's noise says so, and a missing stored recommendation is not worded as stored evidence.
+
 ## What this does not establish
 * That every rendered figure matches its record says nothing about whether the model chose the facts that answer the question. Relevance is checked separately (above), only for the supported forms; a selection can match the form and still leave out context a person would want.
 * Text answers cannot express causes, advice, or anything outside the metric catalogue. Some questions that had answers before now have none.
