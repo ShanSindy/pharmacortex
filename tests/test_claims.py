@@ -407,3 +407,42 @@ def test_no_expiry_figure_when_there_is_no_lot_snapshot_at_all(snap):
     box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
     out = check(box, one(box, "expiring_units_30d"))
     assert not out["ok"] and "no lot snapshot" in out["problems"][0]["reason"]
+
+
+def no_recent_use(snap, med="MED-001", days=40):
+    demand = snap.ds.demand.copy()
+    demand.loc[(demand.location_id == "LOC-A") & (demand.med_id == med) & (demand.date > snap.as_of - pd.Timedelta(days=days)), "demanded"] = 0
+    return altered(snap, demand=demand)
+
+
+def test_an_unsimulated_zero_is_refused_in_a_ranking_too(snap):
+    box = ToolBox(no_recent_use(snap))
+    ranked = box.call("rank_stockout_probability", {"location_id": "LOC-A", "top_n": 10})
+    row = next(r for r in ranked["items"] if r["med_id" if "med_id" in r else "med"] == "MED-001")
+    out = check(box, one(box, "stockout_probability", record=row), question="rank")
+    assert not out["ok"] and "nothing was simulated" in out["problems"][0]["reason"] and "MED-001" in out["problems"][0]["reason"]
+
+
+@pytest.mark.parametrize("metric,table", [("stockout_flags", "demand"), ("expiry_flags", "demand"), ("expiry_flags", "lots")])
+def test_a_location_count_is_refused_when_an_item_behind_it_is_unknown(snap, metric, table):
+    frame = getattr(snap.ds, table)
+    mine = (frame.location_id == "LOC-A") & (frame.med_id == "MED-001")
+    if table == "demand":
+        mine &= frame.date > snap.as_of - pd.Timedelta(days=60)
+    box = ToolBox(altered(snap, **{table: frame[~mine]}))
+    box.call("get_location_risk_flags", {"location_id": "LOC-A"})
+    out = check(box, one(box, metric), question="flags")
+    assert not out["ok"] and "count" in out["problems"][0]["reason"]
+
+
+def test_the_fallback_list_uses_the_same_gate_and_wording_as_a_verified_claim(snap):
+    lots = snap.ds.lots.copy()
+    lots.loc[(lots.location_id == "LOC-A") & (lots.med_id == "MED-001"), "expiry"] = snap.as_of - pd.Timedelta(days=1)
+    out = assistant.deterministic_summary(altered(snap, lots=lots), "Will MED-001 run out at LOC-A?")
+    assert "1 item(s) unknown" in out["answer"] and "MED-001:" not in out["answer"]
+    inv = snap.ds.inventory.copy()
+    inv.loc[(inv.location_id == "LOC-A") & (inv.med_id == "MED-001"), "on_hand"] = 0
+    po = snap.ds.purchase_orders
+    empty = altered(snap, inventory=inv, purchase_orders=po[~((po.location_id == "LOC-A") & (po.med_id == "MED-001"))])
+    out = assistant.deterministic_summary(empty, "Will MED-001 run out at LOC-A?")
+    assert "100%" not in out["answer"] and (">99% chance" in out["answer"] or "item(s) unknown" in out["answer"])
