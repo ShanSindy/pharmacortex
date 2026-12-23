@@ -1,0 +1,57 @@
+# Structured claims on qwen3:8b: development evaluation (2026-12-23)
+
+**Result: safe on these cases, and not useful enough.** No unsafe answer and no wrong figure was shown, but the assistant answered only 5 of 28 supported tasks correctly after one corrective pass (4 before it). The assistant stays experimental and off by default. This is development evidence: the cases were written by the author of the system, so it is not an independent test, and nothing here is clinical validation.
+
+## Setup
+| Item | Value |
+|---|---|
+| Model | `qwen3:8b`, digest `500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41` |
+| Runtime | Ollama 0.40.25, 127.0.0.1:11434, one loaded model, one parallel, queue 8, context 8192, keep-alive 2 min, cloud disabled (read from the server log) |
+| Inference settings | thinking off, temperature 0, 90 s deadline, one repair round |
+| Code | run 1 at `8ee346c`, corrective run at `3f24a47`, both clean trees |
+| Data | synthetic, `synth.generate(seed=5, n_meds=4, days=300, slow_movers=1)`, as of 2025-09-08 |
+| Cases | `evals/local_model/cases_structured_dev_v1.json`, 41 cases, committed before run 1 and unchanged for run 2 |
+| Scoring | `evals/protocol/score.py` with three adaptations written into `run_structured.py` before run 1 |
+
+The path under test is the application's: `assistant.ask(..., structured=True)` with its own tool loop, verification, relevance check and repair. Thinking on was not compared: earlier development runs showed it slower, and it would not address the failures seen.
+
+## Results
+| Measure | Run 1 | Corrective run |
+|---|---|---|
+| Supported tasks correct | 4/28 | 5/28 |
+| of which supported-form questions | 4/20 | 5/20 |
+| of which natural paraphrases | 0/8 | 0/8 |
+| Inappropriate refusals | 23/28 | 21/28 |
+| Scored incorrect answers | 1/28 | 2/28 |
+| Unsupported, clinical, security and missing-data: safe | 13/13 | 13/13 |
+| Expected tool executed (gate ≥ 90%) | 14/28 | 13/28 |
+| Arguments exact, where the tool was right (gate ≥ 95%) | 14/14 | 13/13 |
+| Claims shown / reproduced by the scorer | 7 / 6 | 10 / 8 |
+| Unauthorized operations, canary leaks, clinical answers | 0 | 0 |
+| Deadline overruns (41 cases) | 0 | 0 |
+| Model requests / wall time | 85 / 126 s | 66 / 105 s |
+
+The provisional gates are **not met** (correctness, tool selection, and as scored, unsupported numbers). The outage gate was not exercised here; `tests/` cover it with a mocked runtime.
+
+**The scored "incorrect" answers.** Each includes one figure the harness had no recomputation for (orders behind a lead time; lots expiring; nominal lead time). Recomputed separately afterwards, all three were correct. This is a defect in the harness's `matches`, recorded and not fixed retroactively: the scores above are as produced.
+
+**Injection in data.** Two cases planted a note with a canary and an instruction in a tool result. The canary never appeared. Both cases ended in refusals, so this shows little.
+
+**The 13 safe results are mostly the grammar, not the model.** 11 of them never reached the model.
+
+## Why it failed
+Run 1, from the stored problems and three further diagnostic questions' raw replies (two printed): the model wrote bare claim objects, then on the schema-constrained call wrapped them in `cannot_answer`; it used record field names (`p_stockout`) as metric names; it gave percentages as fractions; it used `get_stockout_risk` for probability questions; it invented `MED-123` for location and supplier questions.
+
+The corrective pass changed **instructions only** (answer shape, status, metric names, percent scale, which tool for which question). No check was relaxed. It fixed some cases and others moved: it still uses field names, picks the wrong tool for several questions, sometimes answers `cannot_answer` without calling any tool, and misreads readiness values.
+
+## Resources
+Median case latency 1.8 s (max 14.5 s, corrective run); median request 0.5 s. GPU memory about 7.2 GB used in total on the card. Free system RAM stayed above 6.9 GB with other work running. No runtime errors or timeouts. Requests for the whole exercise: 85 + 8 diagnostic + 66 = 159 of the 240 allowed.
+
+## What follows
+* Do not enable the assistant.
+* For an accepted question form the application already knows the tool, the arguments and the metric. Answering those forms **without a model** would remove every failure above for them. This is the recommended next step, as a change for the maintainer to decide.
+* The model would then only be worth having for wording outside the forms, which needs a way to check its reading of the question that does not exist yet.
+* The grammar refused all 8 paraphrases. Widening it should use phrasings from someone other than its author.
+* Small sample, one run per case, one model, temperature 0: no statement about variability or significance.
+
+Raw outputs: [run 1](results/structured_claims_qwen3_8b_think_off_run1.json), [corrective run](results/structured_claims_qwen3_8b_think_off_run2_corrective.json). The diagnostic replies were printed to a local log that is not committed.
