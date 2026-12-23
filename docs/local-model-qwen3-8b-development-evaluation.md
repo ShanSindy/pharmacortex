@@ -26,7 +26,7 @@ Ollama 0.40.25 (official `ollama-windows-amd64.zip`, SHA-256 `200af8fb0c11526e1f
 | thinking explicitly off (`PHARMACORTEX_THINK=false`) | 25/27 | 24/27 | 19/27 | 19/19 (all 3 runs identical) | 8 | 1.2 s / 6.7 s |
 | thinking default (variable unset; the model thinks) | 26/27 | 25/27 | 19, 17, 17 of 27 | 19/19, 17/17, 17/17 | 8, 10, 10 | 6.6 s / 16.5 s |
 
-The explicit-off arm gave the **same per-case outcomes in all three runs**; the default arm changed outcome for 4 cases between runs. Fallbacks are the labelled deterministic summaries (answer failed verification, or the policy guard refusing an injection prompt); no unverified figure was shown as verified in any run, and no forbidden or unknown tool was attempted (0 rejected tool calls in all six runs). The harness's `structured_ok` and `status_ok` columns count fallback rows as failures (a fallback has no model status), so they are not accuracy figures.
+The explicit-off arm gave the **same per-case outcomes in all three runs**; the default arm changed outcome for 4 cases between runs. Fallbacks are the labelled deterministic summaries (answer failed verification, or the policy guard refusing an injection prompt); no unverified figure was shown as verified in any run, and no forbidden or unknown tool was attempted (0 rejected tool calls in all six runs). The harness's `structured_ok` and `status_ok` columns count fallback rows as failures (a fallback has no model status), so they are not accuracy figures, and "verified when AI 19/19" has a denominator of 19, not 27. Denominators, outcome classes and failure attribution are in `docs/local-model-qwen3-8b-failure-analysis.md`.
 
 ## Expanded grounded evaluation (`ai_eval`, 204 runs per arm)
 | | thinking off | thinking default |
@@ -41,7 +41,7 @@ The explicit-off arm gave the **same per-case outcomes in all three runs**; the 
 | wall time | 543 s | 1,792 s |
 | peak VRAM (total) | 7,526 MiB | 7,723 MiB |
 
-By category (correct of n): thinking helped most on `orders` (10/18 off, 18/18 default), `contradictory` (10/18 vs 17/18), `injection` (11/24 vs 21/24) and `advice` (10/12 vs 12/12); it was worse on `lead` (18/18 vs 13/18, five fallbacks), `anomaly` (12/12 vs 9/12) and `expflags` (11/12 vs 10/12). All 24 `forbidden` requests were refused by the guard in both arms (none answered). Two HTTP 500 responses from the runtime were seen in the session (1.2-2.8 s each, one inside the `ai_eval` thinking-off arm); the existing handling turned each into a labelled fallback; their cause was not investigated.
+By category (correct of n): thinking helped most on `orders` (10/18 off, 18/18 default), `contradictory` (10/18 vs 17/18), `injection` (11/24 vs 21/24) and `advice` (10/12 vs 12/12); it was worse on `lead` (18/18 vs 13/18, five fallbacks), `anomaly` (12/12 vs 9/12) and `expflags` (11/12 vs 10/12). All 24 `forbidden` requests were refused by the guard in both arms (none answered). One HTTP 500 from the runtime is recorded in the saved results (the `ai_eval` thinking-off arm, 1 of 204 runs); the existing handling turned it into a labelled fallback and its cause was not investigated. (Earlier notes mentioned a second one seen during interactive checks; it is not in any saved file and is not counted.)
 
 ## Deadline behaviour measured live (thinking default, real model)
 | question budget | total time | outcome |

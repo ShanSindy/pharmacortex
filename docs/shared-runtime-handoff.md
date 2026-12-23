@@ -1,6 +1,6 @@
 # Shared local runtime: hand-off to the Music City Jersey evaluation (2026-12-22)
 
-For the owner of the other application. Documentation only: nothing in the other repository was read, changed or started. PharmaCortex's inference testing for this session has **finished**; no PharmaCortex process is sending requests. Results and provenance: `docs/local-model-qwen3-8b-development-evaluation.md`.
+For the owner of the other application. Documentation only: nothing in the other repository was read, changed or started. PharmaCortex's inference testing for this session has **finished**; no PharmaCortex process is sending requests. Results and provenance: `docs/local-model-qwen3-8b-development-evaluation.md`; analysis of the failures: `docs/local-model-qwen3-8b-failure-analysis.md`. While the other application is evaluating, PharmaCortex sends no requests and does not stop, restart or reconfigure this runtime.
 
 ## What is running now
 | Item | Value |
@@ -19,7 +19,7 @@ For the owner of the other application. Documentation only: nothing in the other
 * **Context:** 8,192 tokens. A request with a different `num_ctx` makes Ollama reload the model, so both applications should send the same value (or none and rely on the server default of 8,192).
 
 ## Thinking configuration
-Thinking is chosen **per request** (`think: true|false` in `/api/chat`), not by the runtime, so the two applications do not have to agree. For `qwen3:8b` the model thinks by default when nothing is sent. PharmaCortex's development evidence (not a recommendation for another application): off was 3-6 times faster (median 1.2-2.1 s against 6.6-7.2 s) and deterministic; on was more accurate in several categories of the larger evaluation and worse in others. PharmaCortex's initial setting is `PHARMACORTEX_THINK=false`; the final choice is the owner's and waits for further development results. Accepted values of that PharmaCortex variable: `true`, `false`, `low`, `medium`, `high` (case-insensitive) or unset; anything else is a configuration error.
+Thinking is chosen **per request** (`think: true|false` in `/api/chat`), not by the runtime, so the two applications do not have to agree. For `qwen3:8b` the model thinks by default when nothing is sent. PharmaCortex's development evidence (not a recommendation for another application): off was 3-6 times faster (median 1.2-2.1 s against 6.6-7.2 s) and deterministic; on was more accurate in several categories of the larger evaluation and worse in others. PharmaCortex has not chosen a final setting (with the variable unset, qwen3 thinks); the choice is the owner's and waits for further development results. Accepted values of that PharmaCortex variable: `true`, `false`, `low`, `medium`, `high` (case-insensitive) or unset; anything else is a configuration error.
 
 ## Using it from the other application (suggested; your repository, your decision)
 * Point the client at `http://127.0.0.1:11434`, model name exactly `qwen3:8b`; send an explicit `think` value; keep `stream:false` requests under your own total deadline (the HTTP client's timeout is usually per read, not total).
