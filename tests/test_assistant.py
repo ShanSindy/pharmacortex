@@ -246,3 +246,28 @@ def test_without_the_model_replenishment_and_readiness_questions_say_so_and_give
 def test_ordinary_risk_questions_keep_their_deterministic_summary(snap):
     for q in ["which items risk a stockout?", "expiry risks?", "any demand anomalies?"]:
         assert assistant.deterministic_summary(snap, q)["answer"] != assistant.ADVICE_FALLBACK_TEXT
+
+
+@pytest.mark.parametrize("q", ["How many units of MED-001 are on hand at LOC-A?", "What is the p90 supplier lead time in days for MED-003?", "How many purchase orders are still open for MED-002 at LOC-B?",
+                               "What is the forecast for MED-001 at LOC-A?"])
+def test_without_the_model_a_single_figure_question_gets_the_fixed_text_not_an_unrelated_risk_list(snap, q):
+    def down(question, tb, schema, deadline):
+        return {"answer": None, "failure": "URLError: connection refused", "tool_calls": [], "rejected": []}
+    out = assistant.ask(q, snap, runner=down)
+    assert not out["ai_generated"] and not out["verified"] and out["answer"] == assistant.NO_MODEL_TEXT
+    assert out["claims"] == [] and out["sources"] == [] and "chance of a stockout" not in out["answer"]
+
+
+def test_a_failed_verification_is_reported_with_the_fixed_text_and_the_problem_list(snap):
+    def wrong(question, tb, schema, deadline):
+        res = tb.call("get_stockout_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+        return {"answer": {"status": "answered", "answer": "There are 987654 units.", "claims": [{"text": "x", "value": 987654, "source_id": res["source_id"]}]},
+                "failure": None, "tool_calls": list(tb.calls), "rejected": [], "latency_s": 0.1}
+    out = assistant.ask("How many units of MED-001 are on hand at LOC-A?", snap, runner=wrong, repairer=lambda *a: None)
+    assert out["fallback_reason"] == "answer failed verification" and out["answer"] == assistant.NO_MODEL_TEXT and not out["ai_generated"]
+    assert out["rejected_claims"] and "987654" not in out["answer"]
+
+
+def test_risk_list_questions_still_get_their_deterministic_summary(snap):
+    for q in ["Which medications at LOC-C are most likely to stock out this week?", "What is at risk?", "Which items are running out?", "stockout probability for MED-001 at LOC-A"]:
+        assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT, q

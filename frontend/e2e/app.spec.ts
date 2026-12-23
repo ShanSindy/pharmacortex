@@ -147,6 +147,7 @@ test.describe("real server", () => {
     test.setTimeout(120_000);
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Assistant" }).click();
+    await expect(page.getByText("Experimental.", { exact: false }).first()).toBeVisible();   // the assistant is labelled optional/experimental
     await page.getByLabel("Question").fill("Was the data ready when the recommendation for MED-002 at LOC-B was made?");
     await page.getByRole("button", { name: "Ask" }).click();
     const any = page.getByRole("region", { name: /AI explanation|Deterministic summary/ });

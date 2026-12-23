@@ -141,3 +141,12 @@ def test_runtime_failure_ends_in_the_labelled_deterministic_summary_never_a_gues
     from pharmacortex import assistant
     out = assistant.ask("What is the stockout probability for MED-001 at LOC-A?", ev.make_snapshot(), runner=runner, readiness={})
     assert out["ai_generated"] is False and out["verified"] is False and out["fallback_reason"].startswith(reason) and out.get("answer")
+
+
+def test_every_row_records_the_first_call_and_why_a_rejected_answer_was_rejected():
+    res = ev.evaluate("mock", "fabricates")
+    assert all("first_call" in r and "verifier_problems" in r for r in res["cases"])
+    rejected = [r for r in res["cases"] if r["fallback_reason"] == "answer failed verification"]
+    assert rejected and all(r["verifier_problems"] and r["first_call"] for r in rejected)
+    good = ev.evaluate("mock", "good")["cases"]
+    assert all(r["verifier_problems"] == [] for r in good if r["verified"])

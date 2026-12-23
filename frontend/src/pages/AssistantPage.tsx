@@ -33,6 +33,7 @@ export default function AssistantPage() {
         Ask about stock, forecasts, risks, anomalies and suppliers. A local model explains results from read-only tools; every figure is checked against the deterministic results.
         If the answer cannot be verified or the model is unavailable, you get a deterministic summary instead.
       </PageHeader>
+      <div className="banner banner-info"><Icon name="info" /> <strong>Experimental.</strong> The language-model assistant is optional and measured only on synthetic data; it can decline or fall back to a deterministic summary. The rest of PharmaCortex does not depend on it.</div>
       <div className="banner banner-info"><Icon name="info" /> Not clinical advice. The assistant cannot change inventory, place orders or give dosing guidance.</div>
       <form className="card ask" onSubmit={ask} aria-busy={busy}>
         <label htmlFor="question">Question</label>

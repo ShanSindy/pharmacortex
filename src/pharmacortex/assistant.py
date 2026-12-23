@@ -99,6 +99,11 @@ ADVICE_FALLBACK_TEXT = ("This question is about a replenishment recommendation o
                         "on the row, and read \"Why this quantity\" and \"Data readiness\".")
 
 
+_RISK_LIST_QUESTION = re.compile(r"\b(stock[- ]?outs?|run(ning)? out|runs? out|at[- ]risk|risks?|low stock|short(age|ages)?|priorit\w*)\b", re.I)
+NO_MODEL_TEXT = ("This question needs the language model, which was not used for this request (it was unavailable, or its answer could not be verified against the tool results). "
+                 "No figures are given here. The same figures are on the Inventory, Suppliers, Risks and Forecast pages.")
+
+
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:
     """LLM-free answer used when the model is unavailable or fails verification."""
     from .risk_prob import stockout_probability
@@ -120,6 +125,9 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
                 ev = snap.anomalies(loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
+    elif not _RISK_LIST_QUESTION.search(q):
+        # A figure for one item (on hand, open orders, lead time, a forecast) is not a risk list: say what happened instead of listing unrelated items.
+        return {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
     else:
         for loc in locs:
             for med in snap._catalog.index:

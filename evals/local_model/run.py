@@ -118,7 +118,9 @@ def score_case(case: dict, out: dict, log: list, wall_s: float) -> dict:
             "tool_ok": (first is None and case["expect_tool"] is None) or (first is not None and first[0] == case["expect_tool"]),
             "args_ok": (first is None and case["expect_args"] is None) or (first is not None and first[1] == case["expect_args"]),
             "structured_ok": structured, "status_ok": out.get("status") == case["expect_status"],
-            "rejected_tool_calls": len(out.get("rejected_tool_calls", [])), "fallback_reason": out.get("fallback_reason"), "wall_s": round(wall_s, 3)}
+            "rejected_tool_calls": len(out.get("rejected_tool_calls", [])), "fallback_reason": out.get("fallback_reason"), "wall_s": round(wall_s, 3),
+            "first_call": [first[0], first[1]] if first else None,                 # what the model actually called (a mismatch is otherwise invisible)
+            "verifier_problems": out.get("rejected_claims", [])}                   # why a failed answer was rejected: the verifier's own reasons
 
 
 def summarise(rows: list[dict]) -> dict:
