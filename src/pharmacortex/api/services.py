@@ -37,12 +37,13 @@ class Analytics:
 
     def refresh(self, session: Session) -> None:
         with self._lock:
-            self.signature = repo.data_signature(session)     # read first: a change made while loading then shows as stale, not as current
+            signature = repo.data_signature(session)          # read before loading: a change made while loading then shows as stale, not as current
             ds = repo.load_dataset(session)
             self.ds = ds
             self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
             self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
             self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+            self.signature = signature                        # published after the snapshot, so it never vouches for an older one
 
     def stockout_prob(self, loc: str, med: str) -> dict[str, Any]:
         """Memoised per snapshot inside `stockout_probability` (the simulation is seeded, so the result only changes when the data is refreshed, which builds a new snapshot)."""

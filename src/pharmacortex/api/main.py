@@ -286,7 +286,9 @@ def create_app() -> FastAPI:
         # Today's estimate is not part of the stored recommendation; it is given only for items still awaiting a decision.
         series = {(r.location_id, r.med_id) for r in rows if r.status == "pending"}
         data_date = services.STATE.snap.as_of.date() if services.STATE.ready() else None
-        if data_date is None:
+        if not series:
+            est = {}                                              # nothing pending: skip the data check
+        elif data_date is None:
             est = {k: {"p": None, "evidence": "unavailable"} for k in series}
         elif repo.data_signature(session) != services.STATE.signature:       # the data changed after this process read it
             est = {k: {"p": None, "evidence": "stale_snapshot"} for k in series}
