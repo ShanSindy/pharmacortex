@@ -209,8 +209,14 @@ def _answers(asked: intent.Intent) -> Callable[[dict, ToolBox, str], dict[str, A
     """Verification plus relevance: every figure must be correct AND the claims must be what was asked."""
     def check(answer: dict, tb: ToolBox, question: str) -> dict[str, Any]:
         v = claims.verify(answer, tb, question)
-        if v["ok"] and v["claims"] and (problems := intent.check(asked, v["claims"], tb)):
+        if not v["ok"]:
+            return v
+        if answer.get("status") == "needs_clarification":
+            return {"ok": False, "problems": [{"reason": "the question already names the item and location"}], "answer": "", "claims": []}
+        if v["claims"] and (problems := intent.check(asked, v["claims"], tb)):
             return {"ok": False, "problems": problems, "answer": "", "claims": []}
+        if v["claims"] and (header := intent.context(asked, tb)):
+            v = {**v, "answer": f"{header}\n{v['answer']}"}
         return v
     return check
 
@@ -282,7 +288,9 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
                                                                        instructions=claims.REPAIR_INSTRUCTIONS if structured else None)
         deadline_s = max(0.0, deadline_s - seen["queue_wait_s"])          # waiting for the generation gate is part of the same budget
         repair_budget[0] = deadline_s
-        out = runner(question, tb, schema, deadline_s)
+        # the model is told the location picked beside the question; the guard and the intent were decided on the question itself
+        told = f"{question} (location: {location})" if asked is not None and location and asked.location == location and location.upper() not in question.upper() else question
+        out = runner(told, tb, schema, deadline_s)
         seen["tools_s"] = float(out.get("tools_s", 0.0))
         ans = out.get("answer")
         if ans is None:

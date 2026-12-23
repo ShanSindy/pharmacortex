@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 from .tools import ToolBox
 
+DEFAULT_RANKING = 5
+
 
 @dataclass(frozen=True)
 class Spec:
@@ -28,7 +30,7 @@ SPECS: dict[str, Spec] = {
     "stockout_probability": _spec("riskprob", "stockout_probability", "on_hand pending_orders", 7),
     "on_hand": _spec("risk riskprob", "on_hand"),
     "pending_orders": _spec("risk riskprob", "pending_orders", "overdue_orders"),
-    "forecast": _spec("risk riskprob", "forecast_daily", "", 7),
+    "forecast": _spec("risk", "forecast_daily", "", 7),          # one calculation only: the two differ, and the choice between them is not the model's
     "days_of_cover": _spec("risk", "days_of_cover", "on_hand forecast_daily"),
     "expiry": _spec("expiry", "expiring_units_30d", "lots_within_30d", 30),
     "anomalies": _spec("anomaly", "anomaly_events"),
@@ -36,7 +38,6 @@ SPECS: dict[str, Spec] = {
     "readiness": _spec("readiness", "readiness_state readiness_status evidence_found", "checks_total checks_ok checks_warning checks_blocking checks_unknown"),
     "lead_time": _spec("lead supplier", _LEAD_METRICS, "lead_time_orders_observed"),
     "ranking": _spec("riskprob", "stockout_probability", "", 7),
-    "flags": _spec("flags", "stockout_flags expiry_flags anomaly_flags", ""),
     "location_anomalies": _spec("flags", "anomaly_flags", "", None),
 }
 
@@ -96,8 +97,6 @@ def _forms() -> list[tuple[str, str, str]]:
         ("replenishment", "fact", rf"what (?:order )?quantity is (?:advised|recommended) for <m>{_AT}"),
         ("readiness", "fact", rf"was the data ready when the recommendation for <m>{_AT} was made"),
         ("location_anomalies", "flags", rf"(?:are|were) there (?:any )?demand anomalies{_AT}(?: in the last 14 days)?"),
-        ("flags", "flags", rf"what needs attention{_AT}"),
-        ("flags", "flags", rf"{_ASK}risk flags (?:at|for) <l>"),
     ]
     return out
 
@@ -143,10 +142,10 @@ def _ranking_problems(intent: Intent, rendered: list[dict], toolbox: ToolBox) ->
     if not rankings:
         return ["a ranking question needs the ranking for that location"]
     items = max((r["items"] for r in rankings), key=len)
-    wanted = min(intent.top_n, rankings[0]["series_ranked"]) if intent.top_n else None
+    wanted = min(intent.top_n or DEFAULT_RANKING, rankings[0]["series_ranked"])     # the length is the question's or the application's, never the model's
     count = len(rendered)
-    if (wanted is not None and count != wanted) or count > len(items):
-        return [f"the question asks for the top {wanted}" if wanted else "more items than the ranking returned"]
+    if count != wanted or count > len(items):
+        return [f"the answer must list the top {wanted} of the ranking"]
     chances = {i["source_id"]: i["p_stockout"] for i in items}
     given = [chances.get(c["source_id"]) for c in rendered]
     if len({c["source_id"] for c in rendered}) != count or given != [i["p_stockout"] for i in items[:count]]:
@@ -157,16 +156,27 @@ def _ranking_problems(intent: Intent, rendered: list[dict], toolbox: ToolBox) ->
 def _required_groups(intent: Intent, toolbox: ToolBox, wanted_suppliers: set[str]) -> list[frozenset[str]]:
     """Each group needs at least one claim. Where the records hold a more informative figure, a weaker true one does not stand in for it."""
     spec = SPECS[intent.kind]
-    if intent.kind in ("flags", "location_anomalies"):
-        return [frozenset({m}) for m in sorted(spec.required)]                              # one kind of flag is not "what needs attention"
     if intent.kind == "readiness":
         mine = [r for r in toolbox.results if str(r.get("source_id", "")).startswith(f"readiness:{intent.location}:{intent.meds[0]}:")]
         for field, metric in (("state", "readiness_state"), ("readiness_status", "readiness_status")):
             if any(field in r for r in mine):
-                return [frozenset({metric})]
+                qualifier = {"ready_with_warnings": "checks_warning", "not_ready": "checks_blocking"}
+                return [frozenset({metric})] + [frozenset({qualifier[r[field]]}) for r in mine if r.get(field) in qualifier]
     if intent.kind == "lead_time" and any(r.get("supplier_id") in wanted_suppliers and r.get("p90") is not None for r in toolbox.results):
         return [frozenset({"lead_time_p50_days", "lead_time_p90_days"})]
     return [spec.required]
+
+
+def context(intent: Intent, toolbox: ToolBox) -> str | None:
+    """A line the application adds so the reader knows what was left out or how the item was resolved."""
+    if intent.kind == "ranking":
+        ranked = next(r["series_ranked"] for r in toolbox.results if str(r.get("source_id", "")).startswith(f"riskrank:{intent.location}:"))
+        count = min(intent.top_n or DEFAULT_RANKING, ranked)
+        return f"The {count} highest of {ranked} medications ranked at {intent.location}; the others, some possibly with the same estimate, are not listed."
+    if intent.kind == "lead_time" and intent.meds:
+        catalog = toolbox.snap._catalog.supplier_id
+        return " ".join(f"{m} is supplied by {catalog[m]}." for m in intent.meds if m in catalog.index) or None
+    return None
 
 
 def check(intent: Intent, rendered: list[dict], toolbox: ToolBox) -> list[dict]:
@@ -189,7 +199,8 @@ def check(intent: Intent, rendered: list[dict], toolbox: ToolBox) -> list[dict]:
             problems.append(f"the question is about {', '.join(intent.meds)}")
     if not problems:
         if intent.operation == "compare":
-            problems += _comparison_problems(intent, rendered, wanted_suppliers or set(intent.meds))
+            accepted = _required_groups(intent, toolbox, wanted_suppliers)[0]              # observed figures where the records hold them
+            problems += _comparison_problems(intent, rendered, wanted_suppliers or set(intent.meds), accepted)
         elif intent.operation == "rank":
             problems += _ranking_problems(intent, rendered, toolbox)
         elif any(c["claim_type"] != "fact" for c in rendered):
@@ -200,10 +211,10 @@ def check(intent: Intent, rendered: list[dict], toolbox: ToolBox) -> list[dict]:
     return [{"reason": p} for p in dict.fromkeys(problems)]
 
 
-def _comparison_problems(intent: Intent, rendered: list[dict], wanted: set[str]) -> list[str]:
+def _comparison_problems(intent: Intent, rendered: list[dict], wanted: set[str], accepted: frozenset[str]) -> list[str]:
     """`wanted`: the two medications, or the two suppliers for a lead-time comparison. Both sides of every claim must be exactly those."""
     for c in rendered:
-        if c["claim_type"] != "comparison" or c["metric"] not in SPECS[intent.kind].required:
+        if c["claim_type"] != "comparison" or c["metric"] not in accepted:
             return ["a comparison question needs a comparison of the requested figure"]
         first, other = str(c["source_id"]).split(":"), str(c["compared_with"]).split(":")
         if intent.kind == "lead_time":

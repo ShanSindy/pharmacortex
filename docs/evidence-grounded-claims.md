@@ -23,7 +23,7 @@ Each rendered claim carries: entity, metric, value, unit, period, comparison bas
 Unchanged: the tool whitelist, read-only access, policy guard, call and repair budgets, deadlines and fallback. `tests/test_claims.py` and `tests/test_intent.py` hold the adversarial cases and mutation tests that switch a control off and show its attack then passes.
 
 ## Question relevance (`src/pharmacortex/intent.py`)
-A claim can be correct and still not answer the question. The application reads the request from the question itself, never from anything the model says about it, and only whole questions written in a small set of forms are accepted: one item's stockout probability, stock on hand, open orders, forecast, days of cover, expiry exposure, demand anomalies, replenishment advice or stored readiness; supplier lead time; a two-item comparison; a location's stockout ranking, risk flags or anomalies.
+A claim can be correct and still not answer the question. The application reads the request from the question itself, never from anything the model says about it, and only whole questions written in a small set of forms are accepted: one item's stockout probability, stock on hand, open orders, forecast, days of cover, expiry exposure, demand anomalies, replenishment advice or stored readiness; supplier lead time; a two-item comparison; a location's stockout ranking or anomalies. There is no "what needs attention" form: the location flag counts use the days-of-cover rule and name no item, so they can show none while the simulated probability is above the alert level.
 
 | Question | Result |
 |---|---|
@@ -31,7 +31,9 @@ A claim can be correct and still not answer the question. The application reads 
 | one of the forms, location missing | the application asks for it; no model call |
 | anything else (another horizon, negation, "why", two requests at once) | no model call; the deterministic list if the question is one of its forms, otherwise a plain non-answer |
 
-Where the records hold a more informative figure, a weaker true one does not stand in for it: a stored readiness state cannot be replaced by "evidence found", and "what needs attention" needs all three flag counts. A ranking answer must be the top of the ranking, in order.
+Where the records hold a more informative figure, a weaker true one does not stand in for it: a stored readiness state cannot be replaced by "evidence found", a not-ready or ready-with-warnings state comes with its check count, and an observed lead time is not replaced by the catalogue value. A ranking answer must be the top of the ranking, in order, of the length the question gives (five if it gives none), and says how many were ranked. Forecast figures come from one of the two calculations only.
+
+Figures are refused where the tool's zero means "nothing to compute from": expiry with no lot records for stock on hand, or a lot snapshot holding stock that has since expired (the weekly snapshot makes this refusal fairly common), and anomaly counts without a baseline.
 
 Costs of this choice: many reasonable phrasings are refused, and the list questions no longer call the model at all. The forms were written by someone who had seen the development cases and the page's examples, so results on those are not independent evidence of coverage. It is not language understanding.
 
