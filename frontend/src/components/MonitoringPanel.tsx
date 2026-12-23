@@ -4,7 +4,7 @@ import { ErrorBanner, Loading } from "./States";
 
 interface Score {
   n: number; wape: number | null; bias: number | null; interval_coverage?: number | null; interval_width?: number | null; interval_score?: number | null;
-  scaled_mae?: number | null; scaled_undefined?: number; excluded?: number; unforecastable?: number;
+  median_scaled_error?: number | null; scaled_undefined?: number; excluded?: number; unforecastable?: number;
 }
 interface SeriesError { location_id: string; med_id: string; n: number; scaled_mae: number; reference_scaled_mae: number }
 interface SeriesSummary { scored: number; scale_undefined: number; no_scored_forecast: number; scaled_mae_quartiles: number[] | null; above_reference: number; largest_scaled_error: SeriesError[]; meaning: string }
@@ -34,13 +34,14 @@ export function MonitoringPanel() {
           { key: "last_target_day", header: "Window ending" },
           { key: "completeness", header: "Demand records present", numeric: true, sortValue: (r) => r.data.completeness ?? -1, render: (r) => pct(r.data.completeness) },
           { key: "inputs", header: "Records present before window", numeric: true, sortValue: (r) => r.data.input_completeness ?? -1, render: (r) => pct(r.data.input_completeness) },
+          { key: "n", header: "Forecasts scored", numeric: true, sortValue: (r) => r.active.n, render: (r) => String(r.active.n) },
           { key: "wape", header: "Active model error", numeric: true, sortValue: (r) => r.active.wape ?? -1, render: (r) => pct(r.active.wape) },
           { key: "ref", header: "28-day average error", numeric: true, sortValue: (r) => r.reference.wape ?? -1, render: (r) => pct(r.reference.wape) },
           { key: "bias", header: "Bias", numeric: true, sortValue: (r) => r.active.bias ?? 0, render: (r) => pct(r.active.bias) },
           { key: "cov", header: "80% interval held", numeric: true, sortValue: (r) => r.active.interval_coverage ?? -1, render: (r) => pct(r.active.interval_coverage) },
           { key: "width", header: "Interval width (units per day)", numeric: true, sortValue: (r) => r.active.interval_width ?? -1, render: (r) => num(r.active.interval_width) },
-          { key: "score", header: "Interval score (lower is better)", numeric: true, sortValue: (r) => r.active.interval_score ?? -1, render: (r) => num(r.active.interval_score) },
-          { key: "scaled", header: "Scaled error", numeric: true, sortValue: (r) => r.active.scaled_mae ?? -1, render: (r) => num(r.active.scaled_mae) },
+          { key: "score", header: "Interval score (lower is better at similar demand)", numeric: true, sortValue: (r) => r.active.interval_score ?? -1, render: (r) => num(r.active.interval_score) },
+          { key: "scaled", header: "Median scaled error", numeric: true, sortValue: (r) => r.active.median_scaled_error ?? -1, render: (r) => num(r.active.median_scaled_error) },
           { key: "excluded", header: "Excluded (incomplete)", numeric: true, sortValue: (r) => r.active.excluded ?? 0, render: (r) => String(r.active.excluded ?? 0) },
           { key: "unforecastable", header: "Not scored (model or average had no forecast)", numeric: true, sortValue: (r) => r.active.unforecastable ?? 0, render: (r) => String(r.active.unforecastable ?? 0) },
         ]} />
@@ -62,7 +63,7 @@ export function MonitoringPanel() {
       {data?.series && data.series.largest_scaled_error.length > 0 && (
         <>
           <h3>Series with the largest scaled error</h3>
-          <p className="muted small">Scaled error is {data.series.meaning}. Median over {data.series.scored} series: {num(data.series.scaled_mae_quartiles?.[1])}. Not computable for {data.series.scale_undefined} series. A place on this list is not a verdict: some series are always last.</p>
+          <p className="muted small">Scaled error is {data.series.meaning}. Median over {data.series.scored} series: {num(data.series.scaled_mae_quartiles?.[1])}. Scale not computable for {data.series.scale_undefined} series; no scored forecast for {data.series.no_scored_forecast}. A place on this list is not a verdict: some series are always last.</p>
           <DataTable<SeriesError> caption="Series with the largest scaled forecast error" captionHidden rows={data.series.largest_scaled_error} rowKey={(r) => `${r.location_id}:${r.med_id}`} columns={[
             { key: "location_id", header: "Location" },
             { key: "med_id", header: "Medication" },

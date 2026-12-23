@@ -65,7 +65,8 @@ def _series_errors(absolute: np.ndarray, scale: np.ndarray) -> np.ndarray:
 def _scaled(absolute: np.ndarray, scale: np.ndarray) -> dict[str, Any]:
     values = _series_errors(absolute, scale)
     ok = np.isfinite(values)
-    return {"scaled_mae": round(float(values[ok].mean()), 3) if ok.any() else None, "scaled_series": int(ok.sum()), "scaled_undefined": int((~ok).sum())}
+    return {"median_scaled_error": round(float(np.median(values[ok])), 3) if ok.any() else None,   # the median: one series with a near-zero scale cannot set it
+            "scaled_series": int(ok.sum()), "scaled_undefined": int((~ok).sum())}
 
 
 def _demand_level(W: pd.DataFrame) -> dict[str, Any]:

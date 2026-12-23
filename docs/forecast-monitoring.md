@@ -14,8 +14,8 @@
 * **Demand level:** per series, the last 28 days over the 182 days before, comparing like weekdays (a series with a weekday never recorded in either period is left out); median and quartiles.
 
 ## Interval, absolute and scaled errors
-* **MAE** in units per day; **interval width**, and the **interval score** for a nominal 80% interval (width, plus 10 per unit an actual falls outside). A lower score is better; no score is a pass mark.
-* **Scaled error:** a series' mean absolute error divided by the error of forecasting each week by the week before it, measured on demand before the oldest window and fixed for all windows. No percentage of demand is taken per series, so zero demand does not divide by zero. Where that simple rule never erred, or there are fewer than 28 pairs, the scaled error is **undefined**: the series is counted (`scaled_undefined`) and left out of the average, never given 0.
+* **MAE** in units per day; **interval width**, and the **interval score** for a nominal 80% interval (width, plus 10 per unit an actual falls outside). A lower score is better between forecasts of the same demand; it is in units, so it cannot be compared across demand levels. No score is a pass mark.
+* **Scaled error** (a window shows the **median** over series, because a series with a near-zero scale can have a ratio in the tens): a series' mean absolute error divided by the error of forecasting each week by the week before it, measured on demand before the oldest window and fixed for all windows. No percentage of demand is taken per series, so zero demand does not divide by zero. Where that simple rule never erred, or there are fewer than 28 pairs, the scaled error is **undefined**: the series is counted (`scaled_undefined`) and left out of the median, never given 0.
 * **By group:** the same interval figures per medication group. **By series:** quartiles, how many are above the plain average, and the five largest. Some series are always in the top five; it is a place to look, not a finding.
 * **Not included:** separate horizons (the active configuration forecasts one, the 7-day mean) and comparison between model versions.
 

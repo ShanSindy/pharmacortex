@@ -152,7 +152,7 @@ def test_scaled_error_compares_with_repeating_the_last_week_and_is_undefined_whe
     flat.iloc[-28:, 0] = 6.0
     r = report(flat, ds, windows=1)
     active = r["windows"][-1]["active"]
-    assert active["scaled_series"] == W.shape[1] - 1 and active["scaled_undefined"] == 1 and active["scaled_mae"] > 0
+    assert active["scaled_series"] == W.shape[1] - 1 and active["scaled_undefined"] == 1 and active["median_scaled_error"] > 0
     assert r["series"]["scale_undefined"] == 1 and list(W.columns[0]) not in [[s["location_id"], s["med_id"]] for s in r["series"]["largest_scaled_error"]]
 
 
@@ -177,3 +177,12 @@ def test_nothing_in_the_report_is_not_a_number(W, ds):
     holes.iloc[:, 0] = np.nan
     holes.iloc[:, 1] = 0.0
     json.dumps(report(holes, ds, windows=2), allow_nan=False)
+
+
+def test_one_series_with_a_tiny_scale_does_not_set_the_windows_scaled_error(W, ds):
+    spiky = W.astype(float).copy()
+    spiky.iloc[:, 0] = 0.0
+    spiky.iloc[100, 0] = 1.0                        # almost no error to scale by ...
+    spiky.iloc[-20:, 0] = 5.0                       # ... then demand that the trailing forecast lags
+    active = report(spiky, ds, windows=1)["windows"][-1]["active"]
+    assert active["median_scaled_error"] < 3 and report(spiky, ds, windows=1)["series"]["largest_scaled_error"][0]["med_id"] == W.columns[0][1]

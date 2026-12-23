@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MonitoringPanel } from "./MonitoringPanel";
 
-const score = { n: 12, wape: 0.1, bias: 0.02, interval_coverage: 0.95, interval_width: 7.5, interval_score: 8.25, scaled_mae: null, scaled_undefined: 1, excluded: 0, unforecastable: 0 };
+const score = { n: 12, wape: 0.1, bias: 0.02, interval_coverage: 0.95, interval_width: 7.5, interval_score: 8.25, median_scaled_error: null, scaled_undefined: 1, excluded: 0, unforecastable: 0 };
 const report = {
   as_of: "2026-01-31", model: { model_version_id: null, fingerprint: "x" }, reference_method: "ma28", window_days: 28, note: null, limitations: ["Report only."],
   windows: [{ first_target_day: "2026-01-04", last_target_day: "2026-01-31", data: { completeness: 1, missing_series_days: 0, input_completeness: 1 }, active: score, reference: score }],
@@ -22,7 +22,7 @@ describe("forecast monitoring panel", () => {
     expect(within(groups).getByText("respiratory")).toBeInTheDocument();
     const series = screen.getByRole("group", { name: "Series with the largest scaled forecast error" });
     expect(within(series).getByText("MED-001")).toBeInTheDocument();
-    expect(screen.getByText(/Not computable for 2 series/)).toBeInTheDocument();
+    expect(screen.getByText(/Scale not computable for 2 series/)).toBeInTheDocument();
     const windows = screen.getByRole("group", { name: "Forecast error and data completeness by window" });
     expect(within(windows).getByText("—")).toBeInTheDocument();
   });
