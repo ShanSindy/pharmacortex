@@ -93,12 +93,21 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
     return {"ok": not bad, "problems": bad}
 
 
+_ADVICE_OR_READINESS = re.compile(r"\b(recommend\w*|advis\w*|readiness|data (was |is )?ready|how reliable|why (this|the) quantity)\b", re.I)
+ADVICE_FALLBACK_TEXT = ("This question is about a replenishment recommendation or the data readiness stored with it, and it can only be answered with the language model, "
+                        "which was not used for this request. No figures are given here. To see the same information without the model, open Replenishment, choose Review "
+                        "on the row, and read \"Why this quantity\" and \"Data readiness\".")
+
+
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:
     """LLM-free answer used when the model is unavailable or fails verification."""
     from .risk_prob import stockout_probability
     q = question.lower()
     locs = [location] if location else list(snap.ds.locations.location_id)  # type: ignore[attr-defined]
     lines: list[str] = []; sources: list[str] = []
+    if _ADVICE_OR_READINESS.search(q):
+        # These two question types (the replenishment tools) have no deterministic wording of their own: say so instead of answering with an unrelated risk list.
+        return {"answer": ADVICE_FALLBACK_TEXT, "claims": [], "sources": []}
     if "expir" in q or "waste" in q:
         for loc in locs:
             for med in snap._catalog.index:
@@ -179,6 +188,8 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
             if repairer is None:
                 from .llm import repair_answer
                 repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM, timeout=repair_budget[0])  # noqa: E731
+        deadline_s = max(0.0, deadline_s - seen["queue_wait_s"])          # waiting for the generation gate is part of the same budget
+        repair_budget[0] = deadline_s
         out = runner(question, tb, ANSWER_SCHEMA, deadline_s)
         seen["tools_s"] = float(out.get("tools_s", 0.0))
         ans = out.get("answer")
