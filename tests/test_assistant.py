@@ -307,7 +307,7 @@ def test_anything_the_lists_cannot_honour_gets_the_fixed_text(snap, q):
 
 @pytest.mark.parametrize("q", ["Which medications are at highest stockout risk at LOC-C?", "Are there demand anomalies at LOC-B in the last 14 days?", "Which items are running out?",
                                "Which medications at LOC-C are most likely to stock out this week?", "stockout probability for MED-001 at LOC-A",
-                               "expiry risks?", "which items risk a stockout?", "Which items are at risk of running out of stock?", "What is low on stock at LOC-A?"])
+                               "expiry risks?", "which items risk a stockout?", "Which items are at risk of running out of stock?"])
 def test_the_plain_list_questions_still_get_their_list(snap, q):
     assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT
 
@@ -326,7 +326,7 @@ def test_every_list_example_on_the_assistant_page_that_asks_for_a_list_gets_one(
         assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT, q
 
 
-@pytest.mark.parametrize("q", ["What is expiring soon?", "What is expiring in the next 30 days at LOC-A?", "Which items will expire soon?", "Any demand spikes at LOC-A?"])
+@pytest.mark.parametrize("q", ["What is expiring soon?", "What is expiring in the next 30 days at LOC-A?", "Which items will expire soon?", "Any demand spikes at LOC-A?", "What is low on stock at LOC-A?", "Which items are low on stock?"])
 def test_forms_the_list_criteria_cannot_answer_truthfully_get_the_fixed_text(snap, q):
     assert assistant.deterministic_summary(snap, q)["answer"] == assistant.NO_MODEL_TEXT
 
