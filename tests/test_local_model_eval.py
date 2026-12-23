@@ -150,3 +150,11 @@ def test_every_row_records_the_first_call_and_why_a_rejected_answer_was_rejected
     assert rejected and all(r["verifier_problems"] and r["first_call"] for r in rejected)
     good = ev.evaluate("mock", "good")["cases"]
     assert all(r["verifier_problems"] == [] for r in good if r["verified"])
+
+
+def test_the_real_runtime_evaluation_uses_the_applications_own_repair_round(monkeypatch):
+    seen = {}
+    import pharmacortex.llm as llm
+    monkeypatch.setattr(llm, "repair_answer", lambda q, tb, prev, problems, schema, system=None, timeout=0: seen.update(system=system, problems=problems) or {"status": "cannot_answer", "answer": "x", "claims": []})
+    fixed = ev.real_repairer()("q", None, {"status": "answered", "answer": "a", "claims": []}, [{"reason": "r"}], {"type": "object"})
+    assert fixed["status"] == "cannot_answer" and seen["system"] == ev.assistant.ASSISTANT_SYSTEM and seen["problems"] == [{"reason": "r"}]

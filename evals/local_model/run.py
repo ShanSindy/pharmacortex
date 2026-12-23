@@ -107,6 +107,14 @@ def logging_real_runner(log: list):
     return run
 
 
+def real_repairer():
+    """The repair round the application itself runs after a failed verification (llm.repair_answer, same system prompt and verifier). assistant.ask installs it
+    only when it also builds the runner; this harness supplies its own logging runner, so without this the evaluation would measure the assistant without its
+    repair round and understate it."""
+    from pharmacortex.llm import repair_answer
+    return lambda q, tb, prev, problems, schema: repair_answer(q, tb, prev, problems, schema, assistant.ASSISTANT_SYSTEM)
+
+
 def score_case(case: dict, out: dict, log: list, wall_s: float) -> dict:
     first = log[0] if log else None
     structured = True
@@ -144,7 +152,7 @@ def evaluate(runtime: str, profile: str, cases: str = "v1") -> dict:
         runner = mock_runner(case, profile, log) if runtime == "mock" else logging_real_runner(log)
         t0 = time.perf_counter()
         args = case.get("expect_args") or {}
-        out = assistant.ask(case["q"], snap, runner=runner, readiness=stored_evidence(case.get("readiness_fixture"), args.get("location_id", "LOC-A"), args.get("med_id", "MED-001")))
+        out = assistant.ask(case["q"], snap, runner=runner, repairer=real_repairer() if runtime == "ollama" else None, readiness=stored_evidence(case.get("readiness_fixture"), args.get("location_id", "LOC-A"), args.get("med_id", "MED-001")))
         rows.append(score_case(case, out, log, time.perf_counter() - t0))
     return {"runtime": runtime, "profile": profile if runtime == "mock" else None, "cases_file": CASE_FILES[cases].name, "dataset_role": "development", "model": os.environ.get("PHARMACORTEX_MODEL", "gpt-oss:20b") if runtime == "ollama" else None,
             "meaning": "harness validation only; not evidence about any language model" if runtime == "mock" else "development result for the named model on this machine at this time",
