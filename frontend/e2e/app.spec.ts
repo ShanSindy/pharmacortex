@@ -143,6 +143,21 @@ test.describe("real server", () => {
     await expect(page.getByRole("region", { name: "Policy refusal" })).toContainText("no dosing");
   });
 
+  test("without the language model, a readiness question gets a clear labelled fallback and no unrelated figures", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page, "viewer");
+    await page.getByRole("link", { name: "Assistant" }).click();
+    await page.getByLabel("Question").fill("Was the data ready when the recommendation for MED-002 at LOC-B was made?");
+    await page.getByRole("button", { name: "Ask" }).click();
+    const any = page.getByRole("region", { name: /AI explanation|Deterministic summary/ });
+    await expect(any).toBeVisible({ timeout: 90_000 });
+    test.skip(await page.getByRole("region", { name: "AI explanation" }).count() > 0, "a local model answered; this test covers the runtime-unavailable path (CI has no model)");
+    const fb = page.getByRole("region", { name: "Deterministic summary" });
+    await expect(fb).toContainText("can only be answered with the language model");
+    await expect(fb).toContainText("No figures are given here");
+    await expect(fb).not.toContainText(/chance of a stockout/);
+  });
+
   test("sign-out clears the session and data", async ({ page }) => {
     await signIn(page, "analyst");
     await expect(page.getByRole("group", { name: "Stockout alerts" })).toBeVisible();
