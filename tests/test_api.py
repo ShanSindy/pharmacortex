@@ -401,6 +401,10 @@ def test_no_estimate_is_shown_when_the_evidence_does_not_support_one(monkeypatch
         monkeypatch.setattr(services, "assess", lambda *a, state=state, demand=demand: {"state": state, "checks": [{"check": "demand_history", "status": demand}]})
         assert services.current_stockout_estimate("LOC-A", "MED-001") == {"p": shown, "evidence": evidence}
 
+    monkeypatch.setattr(services, "assess", lambda *a: {"state": "ready", "checks": [{"check": "demand_history", "status": "ok"}]})
+    State.stockout_prob = lambda self, loc, med: {"p_stockout": 0.0, "n_sims": 0}     # no recent demand: nothing was simulated, so 0 is not an estimate
+    assert services.current_stockout_estimate("LOC-A", "MED-001") == {"p": None, "evidence": "no_recent_demand"}
+
     def broken(*a):
         raise ValueError("no usable demand")
 

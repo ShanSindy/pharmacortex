@@ -105,7 +105,13 @@ def current_stockout_estimate(loc: str, med: str) -> dict[str, Any]:
         # The calculation uses the last 28 demand records, not days, so with too little or patchy recent demand it would silently rest on older data.
         if state != "not_ready" and any(c["check"] == "demand_history" and c["status"] != "ok" for c in report["checks"]):
             state = "incomplete_demand"
-        p = None if state in ("not_ready", "incomplete_demand") else round(float(STATE.stockout_prob(loc, med)["p_stockout"]), 3)
+        p = None
+        if state not in ("not_ready", "incomplete_demand"):
+            result = STATE.stockout_prob(loc, med)
+            if result.get("n_sims") == 0:               # zero recent demand: the calculation returns 0 without simulating anything
+                state = "no_recent_demand"
+            else:
+                p = round(float(result["p_stockout"]), 3)
     except (KeyError, IndexError, ValueError):
         return {"p": None, "evidence": "unavailable"}
     return {"p": p, "evidence": state}

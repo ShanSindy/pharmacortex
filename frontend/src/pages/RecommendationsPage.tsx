@@ -51,8 +51,12 @@ function ReviewForm({ rec, onDone, onCancel, onConflict }: { rec: Recommendation
 
 /** An estimate, never an observed fact; no figure when the data behind it does not support one. */
 function stockoutText(r: Recommendation) {
-  if (r.current_stockout_p_7d === null || r.current_stockout_p_7d === undefined) return r.status === "pending" ? "not available" : "—";
-  const pct = `${Math.round(r.current_stockout_p_7d * 100)}%`;
+  const p = r.current_stockout_p_7d;
+  if (p === null || p === undefined) {
+    if (r.status !== "pending") return "—";
+    return r.current_stockout_evidence === "no_recent_demand" ? "no recent demand" : "not available";
+  }
+  const pct = p < 0.01 ? "<1%" : p > 0.99 ? ">99%" : `${Math.round(p * 100)}%`;     // a simulation cannot show certainty
   return r.current_stockout_evidence === "ready" ? pct : `${pct} (data warnings)`;
 }
 
