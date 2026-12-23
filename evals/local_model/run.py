@@ -112,7 +112,9 @@ def real_repairer():
     only when it also builds the runner; this harness supplies its own logging runner, so without this the evaluation would measure the assistant without its
     repair round and understate it."""
     from pharmacortex.llm import repair_answer
-    return lambda q, tb, prev, problems, schema: repair_answer(q, tb, prev, problems, schema, assistant.ASSISTANT_SYSTEM)
+    started = time.perf_counter()     # built immediately before the question is asked: the repair gets only what is left of the question's one budget, as in the application
+    return lambda q, tb, prev, problems, schema: repair_answer(q, tb, prev, problems, schema, assistant.ASSISTANT_SYSTEM,
+                                                               timeout=max(0.0, assistant.DEADLINE_S - (time.perf_counter() - started)))
 
 
 def score_case(case: dict, out: dict, log: list, wall_s: float) -> dict:

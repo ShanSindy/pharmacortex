@@ -295,3 +295,18 @@ def test_the_list_says_what_it_is_and_keeps_to_the_items_named(snap, monkeypatch
 def test_an_unknown_item_or_location_is_reported_not_replaced_by_other_items(snap, q):
     out = assistant.deterministic_summary(snap, q)
     assert out["sources"] == [] and "not in the current data" in out["answer"]
+
+
+@pytest.mark.parametrize("q", ["Which items had a stockout last month?", "Which items are NOT at risk?", "Which items are at risk of overstock?", "What is the risk of fire at LOC-A?",
+                               "When does my password expire?", "Will Synthetic Chronic 01 run out?", "Will MED 001 run out?", "risk at LOC-A excluding MED-001",
+                               "Which items are at risk next month?", "Which items will run out in 30 days?", "Which items aren't at risk?", "What is the weather in Paris?"])
+def test_anything_the_lists_cannot_honour_gets_the_fixed_text(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["answer"] == assistant.NO_MODEL_TEXT and out["sources"] == [] and out["claims"] == []
+
+
+@pytest.mark.parametrize("q", ["Which medications are at highest stockout risk at LOC-C?", "Are there demand anomalies at LOC-B this week?", "Which items are running out?",
+                               "Which medications at LOC-C are most likely to stock out this week?", "stockout probability for MED-001 at LOC-A", "what is expiring soon?",
+                               "expiry risks?", "which items risk a stockout?", "Which items are at risk of running out of stock?", "What is low on stock at LOC-A?"])
+def test_the_plain_list_questions_still_get_their_list(snap, q):
+    assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT

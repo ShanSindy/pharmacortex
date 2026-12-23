@@ -99,27 +99,50 @@ ADVICE_FALLBACK_TEXT = ("This question is about a replenishment recommendation o
                         "on the row, and read \"Why this quantity\" and \"Data readiness\".")
 
 
-_RISK_LIST_QUESTION = re.compile(r"\b(stock[- ]?outs?|run(ning)? out|runs? out|at[- ]risk|risks?|low stock|short(age|ages)?|priorit\w*)\b", re.I)
-NO_MODEL_TEXT = ("This question needs the language model, which was not used for this request (it was unavailable, or its answer could not be verified against the tool results). "
-                 "No figures are given here. The same figures are on the Inventory, Suppliers, Risks and Forecast pages.")
+NO_MODEL_TEXT = ("No deterministic answer covers this question, and no language-model answer was used for it (see the reason shown). No figures are given here. "
+                 "Inventory, supplier, risk and forecast figures are on their own pages.")
 
-
-# The deterministic lists know nothing about these, so a question about them gets no list even if it also says "risk".
-_NOT_A_LIST_TOPIC = re.compile(r"\b(suppliers?|sup-\d+|lead[- ]?times?|deliver\w*|prices?|costs?|forecasts?|purchase orders?|open orders?)\b", re.I)
+# The lists answer three fixed questions. A list is given only when EVERY word of the question is one that list can honour, so that negation, past periods,
+# other horizons, exclusions, names it cannot resolve and unrelated topics all get the fixed text instead. Refusing too often is the intended direction.
+_LIST_WORDS = frozenset("a all an any are at be can could currently do does for going have highest i in is item items likely may me medication medications meds "
+                        "might most my now of on or our please probability right show list that the there this today we what which will with within"
+                        .split())
+_KINDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {   # kind: (words that name it, further words it can honour: its own horizon only)
+    "stockout": (frozenset("risk risks risky stockout stockouts stock-out stock-outs out shortage shortages short low".split()),
+                 frozenset("run running runs stock to next 7 days week soon".split())),
+    "expiry": (frozenset("expire expires expiring expiry waste".split()), frozenset("risk risks units next 30 days soon to".split())),
+    "anomaly": (frozenset("anomaly anomalies spike spikes unusual".split()), frozenset("demand event events recent recently week last 14 days".split())),
+}
+_NAMED_ITEM = re.compile(r"^(med-\d+|loc-[a-z0-9]+)$")
 _NAMED_MED = re.compile(r"\bMED-\d+\b", re.I)
 _NAMED_LOCATION = re.compile(r"\bLOC-[A-Z0-9]+\b", re.I)
+
+
+def _list_kind(question: str) -> str | None:
+    words = [w for w in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", question.lower().replace("'s", "")) if not _NAMED_ITEM.match(w)]
+    text = " ".join(words)
+    kinds = [k for k, (names, _) in _KINDS.items() if names & set(words) and not (k == "stockout" and set(words) & _KINDS["expiry"][0])]
+    if len(kinds) != 1:
+        return None
+    kind = kinds[0]
+    names, extra = _KINDS[kind]
+    if set(words) - _LIST_WORDS - names - extra:
+        return None
+    if kind == "stockout" and not (re.search(r"\brisk(s|y)?\b|\bstock[- ]?outs?\b|\bshort(age|ages)?\b|\blow (on )?stock\b|\b(run|runs|running) out\b|\b(stock|out) of stock\b", text)):
+        return None
+    return kind
 
 
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:
     """LLM-free answer used when the model is unavailable or fails verification."""
     from .risk_prob import stockout_probability
-    q = question.lower()
     locs = [location] if location else list(snap.ds.locations.location_id)  # type: ignore[attr-defined]
     lines: list[str] = []; sources: list[str] = []
-    if _ADVICE_OR_READINESS.search(q):
+    if _ADVICE_OR_READINESS.search(question):
         # These two question types (the replenishment tools) have no deterministic wording of their own: say so instead of answering with an unrelated risk list.
         return {"answer": ADVICE_FALLBACK_TEXT, "claims": [], "sources": []}
-    if _NOT_A_LIST_TOPIC.search(q):
+    asked = _list_kind(question)
+    if asked is None:
         return {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
     # A named medication or location limits the list to it; one that is not in the data is reported, never swapped for other items.
     meds = list(dict.fromkeys(x.upper() for x in _NAMED_MED.findall(question)))
@@ -128,23 +151,20 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         return {"answer": f"{', '.join(unknown)}: not in the current data. No figures are given.", "claims": [], "sources": []}
     locs = named_locs or locs
     meds = meds or list(snap._catalog.index)
-    if "expir" in q or "waste" in q:
+    if asked == "expiry":
         kind = "expiry-risk (units that may expire within 30 days)"
         for loc in locs:
             for med in meds:
                 r = snap.expiry_risk(loc, med)
                 if r["at_risk"]:
                     lines.append(f"{loc} {med}: {r['expiring_units_30d']} units may expire within 30 days"); sources.append(r["source_id"])
-    elif "anomal" in q or "spike" in q or "unusual" in q:
+    elif asked == "anomaly":
         kind = "demand-anomaly (last 14 days)"
         for loc in locs:
             for med in meds:
                 ev = snap.anomalies(loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
-    elif not _RISK_LIST_QUESTION.search(q):
-        # A figure for one item (on hand, open orders, lead time, a forecast) is not a risk list: say what happened instead of listing unrelated items.
-        return {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
     else:
         kind = "stockout-alert (at least 15% estimated chance within 7 days)"
         for loc in locs:
