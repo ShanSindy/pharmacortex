@@ -143,6 +143,61 @@ test.describe("real server", () => {
     await expect(page.getByRole("region", { name: "Policy refusal" })).toContainText("no dosing");
   });
 
+  test("days without a demand record are shown as unknown, never as zero", async ({ page }) => {
+    // The real server's response with some history days blanked out the way the API reports a missing record (null); the browser must render "no record".
+    const blanked: string[] = [];
+    await page.route(/\/api\/forecast\/[^/]+\/[^/?]+$/, async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      body.history = body.history.map((h: { date: string; units: number | null }, i: number) => {
+        if (i % 15 === 4) { blanked.push(h.date); return { ...h, units: null }; }
+        return h;
+      });
+      await route.fulfill({ response: res, json: body });
+    });
+    await signIn(page, "viewer");
+    await page.getByRole("link", { name: "Demand & forecast" }).click();
+    await expect(page.getByRole("img", { name: /forecast .* units per day/i })).toBeVisible();
+    await page.getByRole("button", { name: "Show data table" }).click();
+    const table = page.getByRole("table").filter({ hasText: "Next 7 days" });
+    await expect(table).toBeVisible();
+    expect(blanked.length).toBeGreaterThan(2);
+    for (const d of blanked) {
+      const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: d, exact: true }) });
+      await expect(row).toContainText("no record");
+      await expect(row.getByRole("cell", { name: "0", exact: true })).toHaveCount(0);
+    }
+  });
+
+  test("each stored readiness state is shown with its own label, and the review form shows the blocking check", async ({ page }) => {
+    // Real list response, with its rows re-labelled to the five stored-evidence states the API can return; nothing is recomputed in the browser.
+    const variants = [
+      { med: "MED-901", text: "Ready", readiness: { status: "assessed", state: "ready", checks: [], assumptions: [] } },
+      { med: "MED-902", text: "Ready with limitations", readiness: { status: "assessed", state: "ready_with_warnings", checks: [{ check: "lead_time_history", status: "warning", detail: "Only 4 receipts in the window", effect: "Lead time is less certain" }], assumptions: [] } },
+      { med: "MED-903", text: "Not ready", readiness: { status: "assessed", state: "not_ready", checks: [{ check: "demand_history", status: "blocking", detail: "E2E blocking detail: 40% of days missing", effect: "Quantity not reliable" }], assumptions: [] } },
+      { med: "MED-904", text: "Not assessed", readiness: { status: "not_assessed", reason: "created before readiness was recorded" } },
+      { med: "MED-905", text: "Readiness unreadable", readiness: { status: "malformed", detail: "stored evidence could not be read" } },
+    ];
+    await page.route(/\/api\/recommendations(\?.*)?$/, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const res = await route.fetch();
+      const body = await res.json();
+      const base = body.items[0] ?? { as_of: "2026-12-31", location_id: "LOC-A", advised_qty: 10, status: "pending", reviewed_by: null, review_note: null, created_at: null, reviewed_at: null };
+      body.items = variants.map((v, i) => ({ ...base, id: 990001 + i, med_id: v.med, status: "pending", reviewed_by: null, review_note: null, rationale: undefined, readiness: v.readiness }));
+      await route.fulfill({ response: res, json: body });
+    });
+    await signIn(page, "analyst");
+    await page.getByRole("link", { name: "Replenishment" }).click();
+    for (const v of variants) {
+      await expect(page.getByRole("row").filter({ hasText: v.med })).toContainText(v.text);
+    }
+    await page.getByRole("button", { name: /^Review MED-903 at / }).click();
+    const panel = page.getByRole("region", { name: "Data readiness" });
+    await expect(panel).toContainText("Not ready");
+    await expect(panel).toContainText("E2E blocking detail: 40% of days missing");
+    await page.getByRole("button", { name: "Cancel" }).click();                   // nothing is submitted for the relabelled rows
+  });
+
   test("without the language model, a readiness question gets a clear labelled fallback and no unrelated figures", async ({ page }) => {
     test.setTimeout(120_000);
     await signIn(page, "viewer");
