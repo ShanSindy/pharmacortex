@@ -9,7 +9,9 @@
 * **Error:** WAPE and bias (positive means over-forecasting), and the share of actuals inside the nominal 80% interval.
 * **Reference:** a plain 28-day average scored on exactly the same series and origins. If both get worse, the data probably changed. If only the active model does, the cause can be the model **or** a data change that its method adapts to slowly (for example a level shift under a year-on-year method). With the built-in fallback the reference is nearly the same method, so the comparison says little. Neither reading is proof.
 * **Data completeness:** recorded series-days over calendar series-days in the window, shown beside the errors so a data problem is not read as model degradation.
-* **Demand level:** per series, mean of the last 28 days over the mean of the 182 days before; median and quartiles.
+* **Forecast inputs:** completeness of the 28 days before each window is shown too, because gaps there change the forecasts even when the window itself is complete.
+* **Coverage of completeness:** every catalogue medication at every location up to the data date counts, so a series or trailing days with no records at all are missing, not invisible.
+* **Demand level:** per series, the last 28 days over the 182 days before, comparing like weekdays (a series with a weekday never recorded in either period is left out); median and quartiles.
 
 ## What it is not
 Not out-of-sample (the active configuration may have been chosen and calibrated on data that overlaps these windows), not a log of what was shown at the time (forecasts are recomputed from today's data), not statistically tested (few origins per window), and synthetic.

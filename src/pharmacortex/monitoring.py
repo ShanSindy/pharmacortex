@@ -24,6 +24,7 @@ LIMITATIONS = [
     "Forecasts are recomputed from today's data, so a later correction of a past record changes the window it falls in; this is not a log of what was shown at the time.",
     "Few origins per window: differences between windows are noisy. A rise in both errors suggests the data changed; a rise only in the active model can also be a data change that its method adapts to slowly.",
     "Today's active configuration is applied to every window, including windows from before it was promoted.",
+    "Unrecorded days in the history change the forecasts themselves (for example missing weekends raise or lower the level); see the completeness before each window.",
     "Synthetic data: nothing here is evidence of real-world accuracy.",
 ]
 
@@ -40,15 +41,22 @@ def _score(actual: np.ndarray, point: np.ndarray, lo: np.ndarray | None = None, 
 def _demand_level(W: pd.DataFrame) -> dict[str, Any]:
     """Recent 28-day mean demand of each series relative to its mean over the 182 days before (descriptive only)."""
     recent, before = W.iloc[-WINDOW_DAYS:], W.iloc[-(WINDOW_DAYS + 182):-WINDOW_DAYS]
-    ok = (recent.count() >= 14) & (before.count() >= 91) & (before.mean() > 0)
-    ratios = (recent.mean()[ok] / before.mean()[ok]).to_numpy(dtype=float)
+    def by_weekday(part: pd.DataFrame) -> pd.Series:     # mean of the seven weekday means, NaN unless every weekday was recorded at least once
+        return part.groupby(part.index.dayofweek).mean().reindex(range(7)).mean(skipna=False)
+
+    now, then = by_weekday(recent), by_weekday(before)
+    ok = (recent.count() >= 14) & (before.count() >= 91) & now.notna() & (then > 0)
+    ratios = (now[ok] / then[ok]).to_numpy(dtype=float)
     return {"series_compared": int(ok.sum()), "series_not_comparable": int((~ok).sum()),
             "ratio_quartiles": [round(float(q), 3) for q in np.quantile(ratios, [0.25, 0.5, 0.75])] if len(ratios) else None,
-            "meaning": "mean demand of the last 28 days divided by the mean of the 182 days before, per series; 1.0 is unchanged"}
+            "meaning": "mean demand of the last 28 days divided by that of the 182 days before, per series, weekday by weekday; 1.0 is unchanged"}
 
 
-def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any], windows: int = 6) -> dict[str, Any]:
+def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any], windows: int = 6, series: list[tuple[str, str]] | None = None,
+                    as_of: pd.Timestamp | None = None) -> dict[str, Any]:
     """`W`: dates x (location, medication) daily demand; `classes`: med_id -> category; `cfg`: the active router configuration."""
+    # Every expected series and day up to the data date is a row or column, so a series or trailing days with no records at all count as missing.
+    W = W.reindex(index=pd.date_range(W.index[0], as_of if as_of is not None else W.index[-1]), columns=pd.MultiIndex.from_tuples(series) if series else W.columns)
     h = int(cfg["horizon_days"])
     per_window = max(WINDOW_DAYS // h, 1)
     end = len(W) - 1
@@ -89,8 +97,10 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         span = W.iloc[last - WINDOW_DAYS + 1:last + 1]
         expected = int(span.shape[0] * span.shape[1])
         recorded = int(span.count().sum())
+        inputs = W.iloc[max(last - 2 * WINDOW_DAYS + 1, 0):last - WINDOW_DAYS + 1]      # the days the first forecasts of the window were built from
         rows.append({"first_target_day": str(span.index[0].date()), "last_target_day": str(span.index[-1].date()),
-                     "data": {"completeness": round(recorded / expected, 4) if expected else None, "missing_series_days": expected - recorded},
+                     "data": {"completeness": round(recorded / expected, 4) if expected else None, "missing_series_days": expected - recorded,
+                              "input_completeness": round(int(inputs.count().sum()) / inputs.size, 4) if inputs.size else None},
                      "active": {**_score(a[use], p[use], lo[use], hi[use]), "excluded": int((~recorded_target).sum()), "unforecastable": int((recorded_target & ~use).sum())},
                      "reference": _score(a[use], r[use])})
         for c in np.unique(cls):

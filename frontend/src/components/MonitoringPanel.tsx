@@ -3,7 +3,7 @@ import { DataTable } from "./DataTable";
 import { ErrorBanner, Loading } from "./States";
 
 interface Score { n: number; wape: number | null; bias: number | null; interval_coverage?: number | null; excluded?: number; unforecastable?: number }
-interface Window { first_target_day: string; last_target_day: string; data: { completeness: number | null; missing_series_days: number }; active: Score; reference: Score }
+interface Window { first_target_day: string; last_target_day: string; data: { completeness: number | null; missing_series_days: number; input_completeness?: number | null }; active: Score; reference: Score }
 interface Report {
   as_of: string; model: { model_version_id: number | null; fingerprint: string }; reference_method: string; window_days: number; windows: Window[];
   demand_level: { series_compared: number; ratio_quartiles: number[] | null; meaning: string }; limitations: string[]; note: string | null;
@@ -26,15 +26,16 @@ export function MonitoringPanel() {
         <DataTable<Window> caption="Forecast error and data completeness by window" captionHidden rows={data.windows} rowKey={(r) => r.last_target_day} columns={[
           { key: "last_target_day", header: "Window ending" },
           { key: "completeness", header: "Demand records present", numeric: true, sortValue: (r) => r.data.completeness ?? -1, render: (r) => pct(r.data.completeness) },
+          { key: "inputs", header: "Records present before window", numeric: true, sortValue: (r) => r.data.input_completeness ?? -1, render: (r) => pct(r.data.input_completeness) },
           { key: "wape", header: "Active model error", numeric: true, sortValue: (r) => r.active.wape ?? -1, render: (r) => pct(r.active.wape) },
           { key: "ref", header: "28-day average error", numeric: true, sortValue: (r) => r.reference.wape ?? -1, render: (r) => pct(r.reference.wape) },
           { key: "bias", header: "Bias", numeric: true, sortValue: (r) => r.active.bias ?? 0, render: (r) => pct(r.active.bias) },
           { key: "cov", header: "80% interval held", numeric: true, sortValue: (r) => r.active.interval_coverage ?? -1, render: (r) => pct(r.active.interval_coverage) },
           { key: "excluded", header: "Excluded (incomplete)", numeric: true, sortValue: (r) => r.active.excluded ?? 0, render: (r) => String(r.active.excluded ?? 0) },
-          { key: "unforecastable", header: "No forecast", numeric: true, sortValue: (r) => r.active.unforecastable ?? 0, render: (r) => String(r.active.unforecastable ?? 0) },
+          { key: "unforecastable", header: "Not scored (model or average had no forecast)", numeric: true, sortValue: (r) => r.active.unforecastable ?? 0, render: (r) => String(r.active.unforecastable ?? 0) },
         ]} />
       )}
-      {data && q && <p className="muted small">Demand level: last 28 days against the 182 days before, per series ({data.demand_level.series_compared} series): median {q[1].toFixed(2)}, middle half {q[0].toFixed(2)} to {q[2].toFixed(2)}.</p>}
+      {data && q && <p className="muted small">Demand level: last 28 days against the 182 days before, weekday by weekday, per series ({data.demand_level.series_compared} series): median {q[1].toFixed(2)}, middle half {q[0].toFixed(2)} to {q[2].toFixed(2)}.</p>}
       {data && <ul className="muted small">{data.limitations.map((l) => <li key={l}>{l}</li>)}</ul>}
     </section>
   );
