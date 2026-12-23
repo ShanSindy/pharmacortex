@@ -422,7 +422,7 @@ def create_app() -> FastAPI:
     def assistant_ask(body: Ask, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
         ensure_loaded(session)
         out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session),
-                            llm_enabled=settings.assistant_llm_enabled())
+                            llm_enabled=settings.assistant_llm_enabled(), structured=True)
         audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"], repaired=out.get("repaired", False),
                      reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200])
         return {**out, "disclaimer": "Operational decision support on synthetic data. Not clinical advice. AI text is checked against deterministic results; figures come from the cited sources."}
