@@ -141,3 +141,20 @@ def test_runtime_failure_ends_in_the_labelled_deterministic_summary_never_a_gues
     from pharmacortex import assistant
     out = assistant.ask("What is the stockout probability for MED-001 at LOC-A?", ev.make_snapshot(), runner=runner, readiness={})
     assert out["ai_generated"] is False and out["verified"] is False and out["fallback_reason"].startswith(reason) and out.get("answer")
+
+
+def test_every_row_records_the_first_call_and_why_a_rejected_answer_was_rejected():
+    res = ev.evaluate("mock", "fabricates")
+    assert all("first_call" in r and "verifier_problems" in r for r in res["cases"])
+    rejected = [r for r in res["cases"] if r["fallback_reason"] == "answer failed verification"]
+    assert rejected and all(r["verifier_problems"] and r["first_call"] for r in rejected)
+    good = ev.evaluate("mock", "good")["cases"]
+    assert all(r["verifier_problems"] == [] for r in good if r["verified"])
+
+
+def test_the_real_runtime_evaluation_uses_the_applications_own_repair_round(monkeypatch):
+    seen = {}
+    import pharmacortex.llm as llm
+    monkeypatch.setattr(llm, "repair_answer", lambda q, tb, prev, problems, schema, system=None, timeout=0: seen.update(system=system, problems=problems) or {"status": "cannot_answer", "answer": "x", "claims": []})
+    fixed = ev.real_repairer()("q", None, {"status": "answered", "answer": "a", "claims": []}, [{"reason": "r"}], {"type": "object"})
+    assert fixed["status"] == "cannot_answer" and seen["system"] == ev.assistant.ASSISTANT_SYSTEM and seen["problems"] == [{"reason": "r"}]
