@@ -416,7 +416,8 @@ def test_an_estimate_is_withheld_when_the_loaded_snapshot_is_behind_the_database
     with db.session() as s:     # a pending row of its own, so the test does not depend on what earlier tests reviewed
         s.add(m.Recommendation(as_of=dt.date(2025, 1, 1), location_id="LOC-A", med_id="MED-001", advised_qty=1, rationale={}, status="pending"))
         s.commit()
-    monkeypatch.setattr(repo, "data_as_of", lambda session: dt.date(2099, 1, 1))
+    client.get("/recommendations", headers=tokens["vera"])      # make sure a snapshot is loaded
+    monkeypatch.setattr(repo, "data_signature", lambda session: ("reloaded with the same last date",))
     pending = [r for r in client.get("/recommendations", headers=tokens["vera"]).json()["items"] if r["status"] == "pending"]
     assert pending and all(r["current_stockout_p_7d"] is None and r["current_stockout_evidence"] == "stale_snapshot" for r in pending)
 
@@ -447,3 +448,17 @@ def test_the_estimate_gate_works_on_real_assessments_of_complete_and_gappy_data(
     assert full["p"] is not None and full["evidence"] in ("ready", "ready_with_warnings")
     gap = ds.demand[~((ds.demand.location_id == "LOC-A") & (ds.demand.med_id == "MED-001") & (ds.demand.date > as_of - pd.Timedelta(days=20)))]
     assert estimate(type(ds)(**{**vars(ds), "demand": gap}))["p"] is None
+
+
+def test_the_data_signature_changes_when_the_data_changes_without_a_new_date(client):
+    from sqlalchemy import select
+
+    from pharmacortex.api import db, repo
+    from pharmacortex.api import models as m
+    with db.session() as s:
+        before = repo.data_signature(s)
+        row = s.scalars(select(m.DemandDaily).limit(1)).one()
+        row.demanded += 1
+        s.flush()
+        assert repo.data_signature(s) != before
+        s.rollback()

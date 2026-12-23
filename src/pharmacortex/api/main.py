@@ -288,7 +288,7 @@ def create_app() -> FastAPI:
         data_date = services.STATE.snap.as_of.date() if services.STATE.ready() else None
         if data_date is None:
             est = {k: {"p": None, "evidence": "unavailable"} for k in series}
-        elif repo.data_as_of(session) != data_date:       # data was loaded after this process read it
+        elif repo.data_signature(session) != services.STATE.signature:       # the data changed after this process read it
             est = {k: {"p": None, "evidence": "stale_snapshot"} for k in series}
         else:
             est = {k: services.current_stockout_estimate(*k) for k in series}

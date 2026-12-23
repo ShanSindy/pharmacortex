@@ -33,9 +33,11 @@ class Analytics:
         self.as_of: pd.Timestamp | None = None
         self._snap: Snapshot | None = None
         self._W: pd.DataFrame | None = None
+        self.signature: tuple | None = None
 
     def refresh(self, session: Session) -> None:
         with self._lock:
+            self.signature = repo.data_signature(session)     # read first: a change made while loading then shows as stale, not as current
             ds = repo.load_dataset(session)
             self.ds = ds
             self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
