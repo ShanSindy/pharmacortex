@@ -185,12 +185,12 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         kind = "stockout-alert (at least 15% estimated chance within 7 days)"
         for loc in locs:
             for med in meds:
-                if claims.stale_demand(snap, loc, med):
+                if claims.unsupported_probability(snap, loc, med):
                     unreadable += 1
                     continue
                 r = stockout_probability(snap, loc, med)
                 if r["p_stockout"] >= 0.15:
-                    lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
+                    lines.append(f"{loc} {med}: {claims.probability_text(round(r['p_stockout'] * 100))} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
     scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"
     gap = f" {unreadable} item(s) unknown: their records cannot support a figure, so they are not counted either way." if unreadable else ""
     if not lines:

@@ -219,24 +219,44 @@ def stale_demand(snap: Snapshot, loc: str, med: str) -> str | None:
     return None
 
 
-def _unsupported_estimate(e: Evidence, m: Metric, snap: Snapshot, loc: str, med: str) -> str | None:
-    """Why a probability, cover or advice figure for this item would mislead: the same gates the review queue applies to its estimate."""
-    if not m.demand_based or e.prefix not in ("risk", "riskprob", "reco") or m.field == "forecast_daily":
-        return None                              # the plain average is shown with the dates of the records it used
-    if m.field == "p_stockout" and e.record.get("n_sims") == 0:
-        return "there is no recent demand, so nothing was simulated and 0 is not an estimate"
+def unsupported_stock_figure(snap: Snapshot, loc: str, med: str) -> str | None:
+    """Why a figure that sets the stock on hand against demand would mislead, or None."""
     if reason := stale_demand(snap, loc, med):
         return reason
     if any(pd.Timestamp(lot["expiry"]) < snap.as_of for lot in snap.lots(loc, med)):
-        return "the stock counted includes lots that have expired"
-    if e.prefix in ("riskprob", "reco") and assess(snap, loc, med)["state"] == "not_ready":
-        return "the data-readiness checks block an estimate for this item"
+        return "the last lot snapshot includes lots that have since expired, so the stock counted may be too high"
     return None
+
+
+def unsupported_probability(snap: Snapshot, loc: str, med: str) -> str | None:
+    """The one gate for a stockout probability or advised quantity, shared by verified claims and the fallback list."""
+    if reason := unsupported_stock_figure(snap, loc, med):
+        return reason
+    return "the data-readiness checks block an estimate for this item" if assess(snap, loc, med)["state"] == "not_ready" else None
+
+
+def probability_text(percent: float) -> str:
+    return "<1%" if percent < 1 else ">99%" if percent > 99 else f"{percent:g}%"          # a simulation cannot show certainty
+
+
+def _unsupported_estimate(e: Evidence, m: Metric, snap: Snapshot, loc: str, med: str) -> str | None:
+    """Why a probability, cover or advice figure for this item would mislead."""
+    if not m.demand_based or e.prefix not in ("risk", "riskprob", "reco") or m.field == "forecast_daily":
+        return None                              # the plain average is shown with the dates of the records it used
+    if m.field == "p_stockout" and (e.record.get("n_sims") == 0 or e.record.get("forecast_daily") == 0):     # ranking rows carry no n_sims
+        reason: str | None = "there is no recent demand, so nothing was simulated and 0 is not an estimate"
+    else:
+        reason = (unsupported_stock_figure if e.prefix == "risk" else unsupported_probability)(snap, loc, med)
+    return f"{med} at {loc}: {reason}" if reason else None
 
 
 def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | None:
     """The tools return 0 when there is nothing to compute from. Such a zero, and an expiry figure built on stock that has since expired, is not quoted."""
     snap, loc, med = toolbox.snap, e.entity.get("location_id"), e.entity.get("med_id")
+    if loc and m.field in ("stockout_flag_count", "expiry_flag_count"):
+        for other in map(str, snap._catalog.index):
+            if reason := stale_demand(snap, str(loc), other) or (unknown_expiry(snap, str(loc), other) if m.field == "expiry_flag_count" else None):
+                return f"the count would include an item that cannot be assessed ({other}: {reason})"
     if e.prefix == "expiry" and loc and med:
         return unknown_expiry(snap, loc, med)
     if e.prefix == "anomaly" or m.field == "anomaly_flag_count":
@@ -285,8 +305,8 @@ def _who(entity: dict) -> str:
 
 def _figure(e: Evidence, m: Metric) -> str:
     value = _shown(_get(e.record, m.field), m.unit)
-    if m.field == "p_stockout" and not 1 <= value <= 99:
-        return "<1%" if value < 1 else ">99%"                # a simulation cannot show certainty
+    if m.field == "p_stockout":
+        return probability_text(value)
     return f"{value}%" if m.unit == "percent" else str(value).replace("_", " ") if m.unit == "state" else f"{value} {m.unit}"
 
 
