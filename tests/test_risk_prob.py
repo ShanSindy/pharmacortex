@@ -69,3 +69,14 @@ def test_reordering_lowers_risk_for_thin_stock(ds):
     s._inv = s._inv.assign(on_hand=3)
     on = sp(s, "LOC-A", "MED-001", reorder=True)["p_stockout"]; off = sp(s, "LOC-A", "MED-001", reorder=False)["p_stockout"]
     assert on <= off
+
+
+def test_a_medication_with_no_recent_demand_is_ranked_with_a_source_id(ds):
+    from pharmacortex.tools import ToolBox
+    demand = ds.demand.copy()
+    demand.loc[demand.med_id == "MED-001", "demanded"] = 0
+    snap = Snapshot(type(ds)(**{**vars(ds), "demand": demand}), demand.date.max())
+    box = ToolBox(snap)
+    assert box.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": "MED-001"})["source_id"].startswith("riskprob:LOC-A:MED-001:")
+    ranked = box.call("rank_stockout_probability", {"location_id": "LOC-A", "top_n": 10})["items"]
+    assert any(r["med"] == "MED-001" and r["p_stockout"] == 0.0 for r in ranked)
