@@ -52,6 +52,7 @@ class ToolBox:
     calls: list = field(default_factory=list)
     rejected: list = field(default_factory=list)   # attempted calls outside the whitelist or with invalid args
     results: list = field(default_factory=list)    # every successful tool result, kept so answers can be verified against them
+    result_tools: list = field(default_factory=list)   # the tool that produced each entry of results
     readiness: Any = None   # (location_id, med_id) -> stored evidence record: a dict, or a zero-argument callable returning one (read lazily, once, only if the tool is called); None = not provided. Tools open no database connection themselves.
 
     def specs(self) -> list[dict]:
@@ -115,6 +116,7 @@ class ToolBox:
         if len(text) > MAX_OUTPUT_CHARS:
             raise ToolError("tool output too large")
         self.results.append(out)
+        self.result_tools.append(name)
         return out
 
     def _readiness_evidence(self) -> dict | None:

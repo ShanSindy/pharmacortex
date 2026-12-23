@@ -25,5 +25,6 @@ Unchanged: the tool whitelist, read-only access, policy guard, call and repair b
 ## What this does not establish
 * That every rendered figure matches its record says nothing about whether the model chose the facts that answer the question. A truthful but unhelpful or partial selection passes. Relevance is checked only against ids written in the question.
 * Text answers cannot express causes, advice, or anything outside the metric catalogue. Some questions that had answers before now have none.
+* Demand-based figures come from the most recent recorded days, which the sentence dates; expiry figures use the last lot snapshot, which is also dated. Projected units is not offered.
 * **No live model has been run with this format.** Earlier measurements used the prose format and do not apply. The assistant stays experimental and off by default.
 * The older prose verifier remains in the code for the frozen evaluation harnesses, which call `assistant.ask` without `structured=True`. The application does not use it.

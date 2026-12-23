@@ -9,8 +9,6 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-import pandas as pd
-
 from .tools import ToolBox
 
 
@@ -28,33 +26,34 @@ def _m(field: str, label: str, unit: str, period: str, basis: str = "", demand: 
     return Metric(field, label, unit, period, basis, demand)
 
 
-_DEMAND = "trailing 28 days of demand"
+_DEMAND = "from recent recorded demand"
 _STORED = "as stored with the recommendation, not current"
 _LEAD = {"lead_time_p50_days": _m("p50", "Median observed lead time", "days", "all received orders"),
          "lead_time_p90_days": _m("p90", "90th percentile observed lead time", "days", "all received orders"),
          "lead_time_orders_observed": _m("n", "Received orders behind the lead-time figures", "orders", "all received orders")}
 _ON_HAND = _m("on_hand", "On hand", "units", "on the data date")
 _PENDING = _m("pending_orders", "Open purchase orders", "orders", "on the data date")
-_FORECAST = _m("forecast_daily", "Forecast daily demand", "units per day", "next 7 days", _DEMAND, True)
+# Two calculations exist, so they carry different names and bases and cannot be compared with each other.
+_FORECAST = _m("forecast_daily", "Forecast daily demand (plain average)", "units per day", "next 7 days", "average of recorded demand", True)
+_FORECAST_CLIPPED = _m("forecast_daily", "Forecast daily demand (spikes clipped)", "units per day", "next 7 days", "average of recorded demand with spikes clipped", True)
 
 # source-id prefix -> (tool, metrics that record can support)
 CATALOGUE: dict[str, tuple[str, dict[str, Metric]]] = {
     "risk": ("get_stockout_risk", {"on_hand": _ON_HAND, "forecast_daily": _FORECAST, "pending_orders": _PENDING,
                                    "overdue_orders": _m("overdue_orders", "Overdue purchase orders", "orders", "on the data date"),
-                                   "days_of_cover": _m("days_of_cover", "Days of cover", "days", "from the data date", _DEMAND, True),
-                                   "projected_end_units": _m("projected_end_units", "Projected units", "units", "after 7 days", _DEMAND, True)}),
+                                   "days_of_cover": _m("days_of_cover", "Days of cover", "days", "from the data date", _DEMAND, True)}),     # projected units is left out: whether it counts arriving orders depends on unrelated overdue ones
     "riskprob": ("get_stockout_probability", {"stockout_probability": _m("p_stockout", "Estimated probability of a stockout", "percent", "next 7 days", "simulation estimate, not an observation", True),
-                                              "on_hand": _ON_HAND, "pending_orders": _PENDING, "forecast_daily": _FORECAST}),
+                                              "on_hand": _ON_HAND, "pending_orders": _PENDING, "forecast_daily": _FORECAST_CLIPPED}),
     "riskrank": ("rank_stockout_probability", {"medications_ranked": _m("series_ranked", "Medications ranked", "medications", "on the data date")}),
     "expiry": ("get_expiry_risk", {"expiring_units_30d": _m("expiring_units_30d", "Units expected to expire unsold", "units", "next 30 days", "first-expiry-first-out estimate", True),
                                    "lots_within_30d": _m("lots_within_30d", "Lots expiring", "lots", "next 30 days")}),
     "lead": ("get_supplier_lead_time", dict(_LEAD)),
     "supplier": ("get_supplier_profile", {**_LEAD, "nominal_lead_days": _m("nominal_lead_days", "Nominal lead time", "days", "catalogue value"),
                                           "medications_supplied": _m("medications_supplied", "Medications supplied", "medications", "catalogue value")}),
-    "anomaly": ("get_anomalies", {"anomaly_events": _m("event_count", "Demand anomaly events", "events", "last 14 days", "", True)}),
+    "anomaly": ("get_anomalies", {"anomaly_events": _m("event_count", "Demand anomaly events", "events", "most recent recorded days", "", True)}),
     "flags": ("get_location_risk_flags", {"stockout_flags": _m("stockout_flag_count", "Medications flagged for stockout", "medications", "next 7 days", "rule-based flag", True),
                                           "expiry_flags": _m("expiry_flag_count", "Medications flagged for expiry", "medications", "next 30 days", "rule-based flag", True),
-                                          "anomaly_flags": _m("anomaly_flag_count", "Medications with demand anomalies", "medications", "last 14 days", "", True)}),
+                                          "anomaly_flags": _m("anomaly_flag_count", "Medications with demand anomalies", "medications", "each medication's 14 most recent recorded days", "", True)}),
     "reco": ("get_replenishment_advice", {"advised_qty": _m("advised_qty", "Advised order quantity (advisory only; a person decides)", "units", "computed on the data date", "policy lead_only", True),
                                           "order_up_to": _m("order_up_to", "Order-up-to level", "units", "computed on the data date", "policy lead_only", True),
                                           "inventory_position": _m("inputs.position", "Inventory position", "units", "on the data date"),
@@ -105,20 +104,24 @@ class Evidence:
     entity: dict[str, str]
     record: dict
     conflicting: set[str]
+    tool: str | None = None
 
 
-def evidence_index(results: list) -> dict[str, Evidence]:
+def evidence_index(results: list, tools: list[str] | None = None) -> dict[str, Evidence]:
     """One entry per source id, including the per-item records nested in location-level results. A field that two records report differently is marked conflicting."""
     records: list[dict] = []
-    for r in results:
+    produced: list[str | None] = []
+    for i, r in enumerate(results):
         if not isinstance(r, dict):
             continue
+        tool = tools[i] if tools and i < len(tools) else None
         records.append(r)
         for key in ("stockout", "expiry", "anomaly", "items"):
             nested = r.get(key)
             records += [x for x in nested if isinstance(x, dict)] if isinstance(nested, list) else []
+        produced += [tool] * (len(records) - len(produced))
     index: dict[str, Evidence] = {}
-    for rec in records:
+    for rec, tool in zip(records, produced, strict=True):
         sid = rec.get("source_id")
         if not isinstance(sid, str) or sid.split(":")[0] not in CATALOGUE:
             continue
@@ -127,7 +130,7 @@ def evidence_index(results: list) -> dict[str, Evidence]:
         entity = {kind: x for kind, pattern in kinds.items() for x in parts if re.fullmatch(pattern, x)}
         seen = index.get(sid)
         if seen is None:
-            index[sid] = Evidence(sid, parts[0], entity, dict(rec), set())
+            index[sid] = Evidence(sid, parts[0], entity, dict(rec), set(), tool)
             continue
         for key, value in rec.items():
             if key in seen.record and seen.record[key] != value:
@@ -192,12 +195,17 @@ def check_relation(c: dict, left: Evidence, right: Evidence, m: Metric) -> str |
     return None if c.get("relation") == actual else f"the first is {actual}, not {c.get('relation')}"
 
 
-def _completeness(toolbox: ToolBox, e: Evidence, m: Metric) -> str | None:
+def _basis_notes(toolbox: ToolBox, e: Evidence, m: Metric) -> str | None:
+    """What the figure was actually computed from: the tools take the most recent RECORDED rows, which can reach back further than the calendar window."""
+    if e.prefix == "expiry" or m.field == "expiry_flag_count":
+        return f"lot data from {toolbox.snap._lot_date.date()}"
     if not m.demand_based or not {"med_id", "location_id"} <= e.entity.keys():
         return None
     series = toolbox.snap._series.get((e.entity["location_id"], e.entity["med_id"]))
-    days = 0 if series is None else int(series[series.index > toolbox.snap.as_of - pd.Timedelta(days=28)].count())
-    return f"{days} of the last 28 days of demand recorded"
+    used = None if series is None else series.dropna().iloc[-(14 if e.prefix == "anomaly" else 28):]
+    if used is None or not len(used):
+        return "no recorded demand"
+    return f"{len(used)} most recent recorded days, {used.index[0].date()} to {used.index[-1].date()}"
 
 
 def _who(entity: dict) -> str:
@@ -217,8 +225,9 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
         return {"ok": not claims, "problems": [{"reason": "claims present on a non-answer"}] if claims else [], "answer": "", "claims": []}
     if not claims:
         return {"ok": False, "problems": [{"reason": "answered without any claim"}], "answer": "", "claims": []}
-    index = evidence_index(toolbox.results)
+    index = evidence_index(toolbox.results, toolbox.result_tools)
     named = {kind: {x.upper() for x in re.findall(prefix + r"-[A-Z0-9]+", question, re.I)} for kind, prefix in (("med_id", "MED"), ("location_id", "LOC"), ("supplier_id", "SUP"))}
+    named["supplier_id"] |= {str(toolbox.snap._catalog.loc[med, "supplier_id"]) for med in named["med_id"] if med in toolbox.snap._catalog.index}
     problems: list[dict] = []
     rendered: list[dict] = []
     for c in claims:
@@ -233,25 +242,29 @@ def verify(answer: dict, toolbox: ToolBox, question: str = "") -> dict[str, Any]
         metrics = [x for x in entry if x is not None]
         reasons = [reason for r, m in zip(found, metrics, strict=True) for check in CHECKS if (reason := check(c, r, m, named))]
         if c.get("type") == "comparison" and not reasons:
-            if len(found) != 2 or found[0].source_id == found[1].source_id or (metrics[0].unit, metrics[0].period) != (metrics[1].unit, metrics[1].period):
-                reasons.append("a comparison needs two different records measuring the same thing over the same period")
+            if len(found) != 2 or found[0].entity == found[1].entity or found[0].prefix != found[1].prefix:
+                reasons.append("a comparison needs the same calculation for two different items")
             elif (reason := check_relation(c, found[0], found[1], metrics[0])) is not None:
                 reasons.append(reason)
         if reasons:
             problems.append({"claim": c, "reason": "; ".join(reasons)}); continue
         e, m = found[0], metrics[0]
         as_of = str(toolbox.snap.as_of.date())
-        completeness = _completeness(toolbox, e, m)
+        if e.prefix == "readiness" and e.record.get("recommendation_as_of"):
+            as_of = str(e.record["recommendation_as_of"])              # stored evidence keeps the date it was made, never today's
+        completeness = _basis_notes(toolbox, e, m)
         if c.get("type") == "comparison":
             other = found[1]
             words = {"higher": "higher than", "lower": "lower than", "equal": "equal to"}[c["relation"]]
-            text = f"{m.label} for {_who(e.entity)} ({_figure(e, m)}) is {words} for {_who(other.entity)} ({_figure(other, metrics[1])}); {m.period}; data as of {as_of}."
+            first, second = (" (" + ", ".join(x for x in (_figure(r, mm), _basis_notes(toolbox, r, mm)) if x) + ")" for r, mm in zip(found, metrics, strict=True))
+            tail = "; ".join(x for x in (m.period, m.basis, f"data as of {as_of}") if x)
+            text = f"{m.label} for {_who(e.entity)}{first} is {words} for {_who(other.entity)}{second}; {tail}."
         else:
             notes = "; ".join(x for x in (m.period, m.basis, completeness, f"data as of {as_of}") if x)
             text = f"{m.label} for {_who(e.entity)}: {_figure(e, m)} ({notes})."
         rendered.append({"text": text, "value": None if m.unit == "state" or c.get("type") == "comparison" else _shown(_get(e.record, m.field), m.unit), "source_id": e.source_id,
                          "claim_type": c.get("type"), "metric": c.get("metric"), "unit": m.unit, "entity": e.entity, "period": m.period, "comparison_basis": m.basis or None,
-                         "source_tool": CATALOGUE[e.prefix][0], "compared_with": found[1].source_id if len(found) > 1 else None, "data_completeness": completeness, "data_as_of": as_of})
+                         "source_tool": e.tool or CATALOGUE[e.prefix][0], "compared_with": found[1].source_id if len(found) > 1 else None, "data_completeness": completeness, "data_as_of": as_of})
     if problems:
         return {"ok": False, "problems": problems, "answer": "", "claims": []}
     return {"ok": True, "problems": [], "answer": "\n".join(r["text"] for r in rendered), "claims": rendered}

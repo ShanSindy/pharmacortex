@@ -119,7 +119,7 @@ def test_incomplete_demand_history_is_stated_with_the_figure(snap):
     box = ToolBox(Snapshot(type(ds)(**{**vars(ds), "demand": gap}), snap.as_of))
     box.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": "MED-001"})
     out = check(box, fact(box, metric="forecast_daily", unit="units per day", value=box.results[0]["forecast_daily"]))
-    assert out["ok"] and "18 of the last 28 days of demand recorded" in out["answer"]
+    assert out["ok"] and "28 most recent recorded days, " in out["answer"]
 
 
 def test_answered_without_claims_and_refusals_with_claims_are_rejected(tb):
@@ -212,3 +212,73 @@ def test_the_api_asks_for_structured_claims(client, tokens, monkeypatch):
     monkeypatch.setattr(assistant, "ask", ask)
     assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Which items risk a stockout?"}).status_code == 200
     assert seen["structured"] is True
+
+
+# ---- wording must match what the tools computed ------------------------------------------------------------------------------------------------------------------------
+def one(box, metric, record=None, **extra):
+    r = record or box.results[-1]
+    _, metrics = claims.CATALOGUE[r["source_id"].split(":")[0]]
+    m = metrics[metric]
+    value = r
+    for part in m.field.split("."):
+        value = value[part]
+    ids = {k: x for k, x in claims.evidence_index(box.results)[r["source_id"]].entity.items()}
+    return {"type": "fact", "source_id": r["source_id"], "metric": metric, "value": value, "unit": m.unit, **ids, **extra}
+
+
+def test_stored_readiness_carries_its_own_date_not_todays(snap):
+    stored = {("LOC-A", "MED-001"): {"recommendation_id": 1, "as_of": "2025-03-01", "status": "pending", "readiness": {"status": "assessed", "state": "ready", "checks": []}}}
+    box = ToolBox(snap, readiness=stored)
+    box.call("get_recommendation_readiness", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "readiness_state"))
+    assert out["ok"] and "data as of 2025-03-01" in out["answer"] and out["claims"][0]["data_as_of"] == "2025-03-01" and str(snap.as_of.date()) not in out["answer"]
+
+
+def test_demand_figures_state_the_recorded_days_actually_used(snap):
+    ds = snap.ds
+    last = snap.as_of - pd.Timedelta(days=20)
+    gap = ds.demand[~((ds.demand.location_id == "LOC-A") & (ds.demand.med_id == "MED-001") & (ds.demand.date > last) & (ds.demand.date <= snap.as_of))]
+    box = ToolBox(Snapshot(type(ds)(**{**vars(ds), "demand": gap}), snap.as_of))
+    box.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "forecast_daily"))
+    assert out["ok"] and f"28 most recent recorded days, {(last - pd.Timedelta(days=27)).date()} to {last.date()}" in out["answer"] and "trailing" not in out["answer"]
+
+
+def test_projected_units_is_not_offered_because_it_hides_an_order_assumption():
+    assert "projected_end_units" not in claims.CATALOGUE["risk"][1]
+
+
+def test_different_calculations_and_a_thing_with_itself_cannot_be_compared(snap):
+    box = ToolBox(snap)
+    args = {"location_id": "LOC-A", "med_id": "MED-001"}
+    a, b = box.call("get_stockout_risk", args), box.call("get_stockout_probability", args)
+    for relation in ("higher", "lower", "equal"):
+        assert not check(box, {"type": "comparison", "source_id": a["source_id"], "other_source_id": b["source_id"], "metric": "forecast_daily", "relation": relation})["ok"]
+    lead, profile = box.call("get_supplier_lead_time", {"med_id": "MED-001"}), None
+    profile = box.call("get_supplier_profile", {"supplier_id": lead["supplier_id"]})
+    assert not check(box, {"type": "comparison", "source_id": lead["source_id"], "other_source_id": profile["source_id"], "metric": "lead_time_p90_days", "relation": "equal"}, question="compare")["ok"]
+
+
+def test_expiry_figures_state_the_date_of_the_lot_data(snap):
+    box = ToolBox(snap)
+    box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "lots_within_30d"))
+    assert out["ok"] and f"lot data from {snap._lot_date.date()}" in out["answer"]
+
+
+def test_another_medications_supplier_does_not_answer_a_lead_time_question(snap):
+    supplier = snap._catalog.supplier_id
+    other = next(m for m in supplier.index if supplier[m] != supplier["MED-001"])
+    box = ToolBox(snap)
+    box.call("get_supplier_lead_time", {"med_id": other})
+    assert not check(box, one(box, "lead_time_orders_observed"), question="lead time for MED-001?")["ok"]
+
+
+def test_a_comparison_keeps_the_basis_and_both_completeness_notes_and_names_the_real_tool(snap):
+    box = ToolBox(snap)
+    ranked = box.call("rank_stockout_probability", {"location_id": "LOC-A", "top_n": 2})["items"]
+    a, b = ranked
+    relation = "higher" if a["p_stockout"] > b["p_stockout"] else "equal"
+    out = check(box, {"type": "comparison", "source_id": a["source_id"], "other_source_id": b["source_id"], "metric": "stockout_probability", "relation": relation}, question="compare")
+    assert out["ok"] and "simulation estimate" in out["answer"] and out["answer"].count("most recent recorded days") == 2
+    assert out["claims"][0]["source_tool"] == "rank_stockout_probability"
