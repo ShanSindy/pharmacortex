@@ -423,3 +423,12 @@ def test_an_exhausted_budget_makes_no_request_at_all(snap, monkeypatch):
     seen = script(monkeypatch, [msg(final_json())])
     out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA, deadline_s=0.5)
     assert out["answer"] is None and out["failure"].startswith("DeadlineExceeded") and seen == []     # refused before any request, not after
+
+
+def test_the_repair_message_says_identifiers_are_not_claim_values(monkeypatch):
+    from types import SimpleNamespace
+    sent = {}
+    monkeypatch.setattr(llm, "chat", lambda messages, **k: sent.update(messages=messages) or {"message": {"content": "{}"}})
+    llm.repair_answer("q", SimpleNamespace(results=[]), {"status": "answered"}, [{"reason": "r"}], {"type": "object"})
+    last = sent["messages"][-1]["content"]
+    assert "Never use part of an identifier" in last and "remove that claim" in last and "Keep the claims for the real figures" in last
