@@ -11,7 +11,7 @@ import threading
 from typing import Any
 
 BUCKETS_S = (0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0)
-OUTCOMES = ("answered", "answered_after_repair", "guard_refused", "busy", "model_failed", "deadline", "verification_failed", "error")
+OUTCOMES = ("answered", "answered_after_repair", "guard_refused", "disabled", "busy", "model_failed", "deadline", "verification_failed", "error")
 REJECT_REASONS = ("not_whitelisted", "invalid_arguments", "malformed", "budget_exhausted", "deadline", "other")
 DURATIONS = ("total", "queue_wait", "model", "tools")
 _REASON_MAP = {"not whitelisted": "not_whitelisted", "invalid arguments": "invalid_arguments", "malformed tool call": "malformed",
@@ -25,6 +25,8 @@ def classify(result: dict[str, Any]) -> str:
     if result.get("ai_generated") and result.get("verified"):
         return "answered_after_repair" if result.get("repaired") else "answered"
     reason = str(result.get("fallback_reason") or "")
+    if reason == "language model disabled":
+        return "disabled"
     if reason == "assistant busy":
         return "busy"
     if reason.startswith("model unavailable or failed: DeadlineExceeded"):
