@@ -138,7 +138,7 @@ def main() -> None:
             for ci, c in enumerate(cs):
                 for rep in range(repeats):
                     t0 = time.perf_counter()
-                    r = assistant.ask(c["question"], snap, notes=c.get("notes"))
+                    r = assistant.ask(c["question"], snap, notes=c.get("notes"), llm_enabled=True)
                     sc = score(c, r)
                     rows.append({"seed": seed, "case": ci, "rep": rep, "kind": c["kind"], "truth": c.get("truth"), "question": c["question"], "expected": c["expected"],
                                  "latency_s": round(time.perf_counter() - t0, 2), "answer": str(r.get("answer"))[:300], "claims": json.dumps(r.get("claims"), default=str)[:400],
