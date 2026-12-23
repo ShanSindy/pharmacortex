@@ -11,6 +11,7 @@ from typing import Any
 
 import pandas as pd
 
+from .reco_readiness import assess
 from .risk import Snapshot
 from .tools import ToolBox
 
@@ -209,6 +210,28 @@ def unknown_anomalies(snap: Snapshot, loc: str, med: str) -> str | None:
     return None
 
 
+def stale_demand(snap: Snapshot, loc: str, med: str) -> str | None:
+    """The calculations use the most recent RECORDED rows, so with little or old recent demand a figure would rest on records from further back."""
+    if any(c["check"] == "demand_history" and c["status"] != "ok" for c in assess(snap, loc, med)["checks"]):
+        return "too little or patchy recent demand is recorded, so the figure would rest on older records"
+    return None
+
+
+def _unsupported_estimate(e: Evidence, m: Metric, snap: Snapshot, loc: str, med: str) -> str | None:
+    """Why a probability, cover or advice figure for this item would mislead: the same gates the review queue applies to its estimate."""
+    if not m.demand_based or e.prefix not in ("risk", "riskprob", "reco") or m.field == "forecast_daily":
+        return None                              # the plain average is shown with the dates of the records it used
+    if m.field == "p_stockout" and e.record.get("n_sims") == 0:
+        return "there is no recent demand, so nothing was simulated and 0 is not an estimate"
+    if reason := stale_demand(snap, loc, med):
+        return reason
+    if any(pd.Timestamp(lot["expiry"]) < snap.as_of for lot in snap.lots(loc, med)):
+        return "the stock counted includes lots that have expired"
+    if e.prefix in ("riskprob", "reco") and assess(snap, loc, med)["state"] == "not_ready":
+        return "the data-readiness checks block an estimate for this item"
+    return None
+
+
 def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | None:
     """The tools return 0 when there is nothing to compute from. Such a zero, and an expiry figure built on stock that has since expired, is not quoted."""
     snap, loc, med = toolbox.snap, e.entity.get("location_id"), e.entity.get("med_id")
@@ -219,6 +242,8 @@ def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | Non
     if e.prefix == "anomaly" or m.field == "anomaly_flag_count":
         meds = [med] if med else list(snap._catalog.index)
         return next((reason for other in meds if (reason := unknown_anomalies(snap, str(loc), str(other)))), None)
+    if loc and med:
+        return _unsupported_estimate(e, m, snap, loc, med)
     return None
 
 
