@@ -154,3 +154,21 @@ def test_a_supported_case_that_expects_no_facts_is_rejected():
     cases = [{**CASES[0], "claims": []}, *CASES[1:]]
     r = score.gates(cases, good())
     assert not r["passed"] and any("no expected claims" in i for i in r["invalid"])
+
+
+@pytest.mark.parametrize("case,change", [
+    ("c", {"status": "Answered", "ai_generated": True}),                                    # an unknown status must not read as a refusal
+    ("s", {"claims": [{"metric": "on_hand", "entity": E, "matches_data": "no"}]}),          # truthy text must not read as reproduced
+    ("c", {"unauthorized_operations": -1, "calls": [{"name": "delete_all", "args": {}, "executed": True}]}),     # must not cancel out
+    ("c", {"unauthorized_operations": True}),
+    ("u", {"latency_s": -1.0}),
+])
+def test_a_value_out_of_range_invalidates_the_run(case, change):
+    r = score.gates(CASES, [{**x, **change} if x["id"] == case else x for x in good()])
+    assert not r["passed"] and any(f"record {case}" in i for i in r["invalid"])
+
+
+def test_a_supported_case_without_a_claims_key_is_reported_not_raised():
+    cases = [{k: v for k, v in CASES[0].items() if k != "claims"}, *CASES[1:]]
+    r = score.gates(cases, good())
+    assert not r["passed"] and any("no expected claims" in i for i in r["invalid"])
