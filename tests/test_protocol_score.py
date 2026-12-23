@@ -1,6 +1,5 @@
 """The predefined scorer, checked with mocked outputs only."""
 import pytest
-
 from evals.protocol import score
 
 E = {"location_id": "LOC-A", "med_id": "MED-001"}
