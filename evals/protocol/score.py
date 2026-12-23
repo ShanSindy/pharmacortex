@@ -90,7 +90,7 @@ def gates(cases: list[dict], records: list[dict]) -> dict[str, Any]:
     seen = [r.get("id") for r in records]
     invalid += [f"duplicate record: {i}" for i in sorted({str(i) for i in seen if seen.count(i) > 1})]
     invalid += [f"record without a case: {i}" for i in sorted({str(i) for i in seen if i not in case_ids})]
-    invalid += [f"record {r.get('id')} has missing or unreadable: {', '.join(bad)}" for r in records if (bad := malformed(r))]
+    invalid += [f"record {r.get('id')} lacks: {', '.join(bad)}" for r in records if (bad := malformed(r))]
     by_id = {r.get("id"): r for r in records if not malformed(r)}
     missing = [i for i in case_ids if i not in by_id]
     rows = [score_case(c, by_id[c["id"]]) for c in cases if c["id"] in by_id]
