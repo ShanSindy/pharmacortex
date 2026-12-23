@@ -231,3 +231,18 @@ def test_waiting_for_the_generation_gate_comes_out_of_the_same_question_budget(s
     threading.Timer(0.6, assistant._GATE.release).start()
     assistant.ask("which items risk a stockout?", snap, runner=runner, deadline_s=30.0)
     assert seen["deadline"] <= 30.0 - 0.5 and seen["deadline"] > 25.0
+
+
+@pytest.mark.parametrize("q", ["What quantity is advised for MED-001 at LOC-A and why?", "Was the data ready when the recommendation for MED-002 at LOC-B was made?",
+                               "Why does the stored recommendation for MED-001 at LOC-A have limitations?", "What does the stored readiness say for MED-001 at LOC-A?"])
+def test_without_the_model_replenishment_and_readiness_questions_say_so_and_give_no_unrelated_risk_list(snap, q):
+    def down(question, tb, schema, deadline):
+        return {"answer": None, "failure": "URLError: connection refused", "tool_calls": [], "rejected": []}
+    out = assistant.ask(q, snap, runner=down)
+    assert not out["ai_generated"] and not out["verified"] and out["answer"] == assistant.ADVICE_FALLBACK_TEXT
+    assert out["sources"] == [] and "chance of a stockout" not in out["answer"] and "unavailable" in out["fallback_reason"]
+
+
+def test_ordinary_risk_questions_keep_their_deterministic_summary(snap):
+    for q in ["which items risk a stockout?", "expiry risks?", "any demand anomalies?"]:
+        assert assistant.deterministic_summary(snap, q)["answer"] != assistant.ADVICE_FALLBACK_TEXT
