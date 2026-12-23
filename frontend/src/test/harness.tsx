@@ -24,7 +24,7 @@ export function routes(url: string, role: string): { status?: number; body: unkn
   if (p === "/overview") return { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 5, expiry_alerts: 0, anomaly_series: 19, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.",
     review_queue: { pending: 3, truncated: false, by_readiness: { ready: 1, ready_with_warnings: 1, not_ready: 0, not_assessed: 0, no_evidence: 1, unreadable: 0 } }, outstanding_orders: { open_orders: 4, open_units: 120, overdue_orders: 1, invalid_quantity_orders: 0 },
     top_stockout: [{ location_id: "LOC-C", med_id: "MED-033", p_stockout_7d: 0.465, on_hand: 1, forecast_daily: 0.393, pending_orders: 1, alert: true, source_id: "riskprob:LOC-C:MED-033:2026-12-31" }], top_expiry: [] } };
-  if (p === "/recommendations") return { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale: { reorder_point: 120 } }] } };
+  if (p === "/recommendations") return { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", reviewed_by: null, review_note: null, rationale: { reorder_point: 120 }, current_stockout_p_7d: 0.27 }] } };
   if (p === "/locations") return { body: { items: [{ location_id: "LOC-A", name: "Synthetic Central" }] } };
   if (p === "/models") return { body: { items: [] } };
   if (p.startsWith("/forecast/")) return { body: { location_id: "LOC-A", med_id: "MED-001", category: "allergy", as_of: "2026-12-31", horizon_days: 7, unit: "u", forecast: 5, interval_80: [3, 7], method: "robust_ma28",

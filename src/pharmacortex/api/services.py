@@ -93,6 +93,14 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
 
+def current_stockout_probability(loc: str, med: str) -> float | None:
+    """7-day stockout probability from the current snapshot (memoised); None if this series is not in the current data."""
+    try:
+        return round(float(STATE.stockout_prob(loc, med)["p_stockout"]), 3)
+    except KeyError:
+        return None
+
+
 def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
     snap = STATE.snap
     out = []

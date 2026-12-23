@@ -98,6 +98,8 @@ export default function RecommendationsPage() {
           columns={[
             { key: "med_id", header: "Medication" }, { key: "location_id", header: "Location" },
             { key: "advised_qty", header: "Advised qty", numeric: true }, { key: "as_of", header: "As of" },
+            { key: "current_stockout_p_7d", header: "Stockout risk now (7 days, estimate)", numeric: true, sortValue: (r) => r.current_stockout_p_7d ?? -1,
+              render: (r) => (r.current_stockout_p_7d === null || r.current_stockout_p_7d === undefined ? "—" : `${Math.round(r.current_stockout_p_7d * 100)}%`) },
             { key: "readiness", header: "Readiness", render: (r) => { const s = readinessSummary(r.readiness); return <Badge tone={s.tone}>{s.text}</Badge>; } },
             { key: "status", header: "Status", render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
             { key: "reviewed_by", header: "Reviewer", render: (r) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },

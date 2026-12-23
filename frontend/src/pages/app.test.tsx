@@ -42,6 +42,12 @@ describe("replenishment review", () => {
     expect(screen.queryByRole("button", { name: /generate/i })).not.toBeInTheDocument();
   });
 
+  it("shows today's stockout estimate for pending items, labelled as an estimate", async () => {
+    await signInAs("viewer", "/recommendations");
+    expect(await screen.findByRole("columnheader", { name: /stockout risk now \(7 days, estimate\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /MED-001/ })).toHaveTextContent("27%");
+  });
+
   it("lets analysts record a review with a note", async () => {
     let posted: unknown = null;
     const { user } = await signInAs("analyst", "/recommendations", (url, init) => {

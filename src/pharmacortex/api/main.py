@@ -276,6 +276,7 @@ def create_app() -> FastAPI:
     # ---- recommendations (advisory, human review) --------------------------------------------
     @app.get("/recommendations")
     def recommendations(p: Annotated[Principal, Depends(viewer)], session: SessionDep, status: str | None = None) -> dict:
+        ensure_loaded(session)
         stmt = select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(200)
         if status:
             stmt = stmt.where(m.Recommendation.status == status)
@@ -283,7 +284,9 @@ def create_app() -> FastAPI:
         reviewed_at = services.review_times(session, [r for r in rows if r.status != "pending"])
         return {"advisory_only": True, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
                                                    "reviewed_by": r.reviewed_by, "review_note": r.review_note, "created_at": r.created_at.isoformat() if r.created_at else None, "reviewed_at": reviewed_at.get(r.id), "rationale": r.rationale,
-                                                   "readiness": read_snapshot(r.rationale)} for r in rows]}
+                                                   "readiness": read_snapshot(r.rationale),
+                                                   # Today's estimate (from the current snapshot), not part of the stored recommendation; only for items still awaiting a decision.
+                                                   "current_stockout_p_7d": services.current_stockout_probability(r.location_id, r.med_id) if r.status == "pending" else None} for r in rows]}
 
     @app.post("/recommendations/generate")
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:

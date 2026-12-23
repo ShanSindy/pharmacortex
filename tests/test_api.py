@@ -370,3 +370,14 @@ def test_a_failed_provisioning_never_echoes_a_password(monkeypatch):
     with pytest.raises(SystemExit) as e:
         db_roles.provision("127.0.0.1", 1, "admin", "somedb", "hunter2-secret", "other-secret", {})
     assert "hunter2" not in str(e.value) and "password" not in str(e.value) and "boom" in str(e.value)
+
+
+def test_pending_recommendations_carry_the_current_stockout_estimate_and_decided_ones_do_not(client, tokens):
+    client.post("/recommendations/generate", headers=tokens["ana"])
+    items = client.get("/recommendations", headers=tokens["vera"]).json()["items"]
+    pending = [r for r in items if r["status"] == "pending"]
+    assert pending and all(0.0 <= r["current_stockout_p_7d"] <= 1.0 for r in pending)
+    first = pending[0]
+    client.post(f"/recommendations/{first['id']}/review", headers=tokens["ana"], json={"decision": "rejected", "note": "checking the column"})
+    after = {r["id"]: r for r in client.get("/recommendations", headers=tokens["vera"]).json()["items"]}
+    assert after[first["id"]]["current_stockout_p_7d"] is None
