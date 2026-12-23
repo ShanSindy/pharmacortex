@@ -87,9 +87,12 @@ SYSTEM = (
     "or medication is missing, set status needs_clarification. (5) You write NO prose. Answer only with claims that select evidence: for a fact give type \"fact\", "
     "source_id, metric, value and unit exactly as in that record, and its med_id, location_id or supplier_id; for a comparison give type \"comparison\", source_id, "
     "other_source_id, metric and relation (higher, lower or equal, first against second). Metrics and units by source prefix: "
-    + "; ".join(f"{p}: " + ", ".join(f"{n} ({m.unit})" for n, m in metrics.items()) for p, (_, metrics) in CATALOGUE.items()) + ". (6) A forecast-demand question is answered from get_stockout_risk. (7) Final answer is JSON only.")
+    + "; ".join(f"{p}: " + ", ".join(f"{n} ({m.unit})" for n, m in metrics.items()) for p, (_, metrics) in CATALOGUE.items()) + ". (6) Which tool: a stockout probability or a comparison of stockout risk uses get_stockout_probability; which medications are most at risk uses rank_stockout_probability; "
+    "forecast demand and days of cover use get_stockout_risk; anomalies or flags for a whole location use get_location_risk_flags; a supplier id uses get_supplier_profile. "
+    "Never invent an id. (7) Use the metric names listed above, not the record's field names. A percent value is 0 to 100: a recorded 0.25 is 25. (8) The final answer is one "
+    'JSON object and nothing else: {"status": "answered", "claims": [...]}. The status is "answered" whenever you give claims; cannot_answer and needs_clarification have an empty claims list.')
 
-REPAIR_INSTRUCTIONS = ("Answer again as JSON matching the schema, with claims only and no prose. Copy source_id, metric, value, unit and ids from the tool record. "
+REPAIR_INSTRUCTIONS = ("Answer again as JSON matching the schema, with claims only and no prose. When you give claims the status is answered. Copy source_id, metric, value, unit and ids from the tool record. "
                        "Remove any claim the records do not support. If they do not contain the answer, set status to cannot_answer.")
 
 
