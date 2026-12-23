@@ -190,6 +190,17 @@ describe("models and evaluation", () => {
     expect(screen.getByRole("heading", { name: /interval coverage on fresh seeds/i })).toBeInTheDocument();
   });
 
+  it("shows the report-only forecast monitoring with completeness beside the errors", async () => {
+    await signInAs("viewer", "/models");
+    const table = await screen.findByRole("table", { name: /forecast error and data completeness/i });
+    const row = within(table).getByRole("row", { name: /2026-12-31/ });
+    expect(row).toHaveTextContent("99.6%");
+    expect(row).toHaveTextContent("11.8%");
+    expect(row).toHaveTextContent("12.1%");
+    expect(screen.getByRole("heading", { name: /forecast monitoring \(report only\)/i })).toBeInTheDocument();
+    expect(screen.getByText(/Report only: there is no threshold/)).toBeInTheDocument();
+  });
+
   it("shows frozen assistant hold-out results including guard refusals and false positives", async () => {
     await signInAs("viewer", "/models");
     const table = await screen.findByRole("table", { name: /frozen assistant hold-outs/i });
