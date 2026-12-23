@@ -120,14 +120,12 @@ _LIST_FORMS: dict[str, tuple[str, ...]] = {
         r"(?:what is the )?stock-?out (?:risk|probability) (?:for|of) " + _MED + _AT + _WEEK,
         r"(?:show |list )?stock-?out risks?" + _AT + _WEEK,
     ),
-    "expiry": (
-        r"(?:what|" + _WHICH + r") (?:is|are) expiring" + _SOON + r"?" + _AT,
-        r"(?:what|" + _WHICH + r") (?:will|may) expire" + _SOON + _AT,
+    "expiry": (     # only "expiry risk" forms: the list is units forecast to stay unsold, so "what is expiring" would be answered too narrowly
         r"(?:show |list )?(?:expiry|expiration) risks?" + _AT,
         r"(?:what is the )?expiry risk (?:for|of) " + _MED + _AT,
     ),
     "anomaly": (
-        r"(?:are there |is there )?(?:any )?(?:demand )?(?:anomaly|anomalies|spikes?)" + _AT + r"(?: recently| in the last 14 days)?",
+        r"(?:are there |is there )?(?:any )?(?:demand )?(?:anomaly|anomalies)" + _AT + r"(?: recently| in the last 14 days)?",
         r"(?:are there |is there )?(?:any )?unusual demand" + _AT + r"(?: recently| in the last 14 days)?",
     ),
 }
@@ -146,7 +144,7 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
     """LLM-free answer used when the model is unavailable or fails verification."""
     from .risk_prob import stockout_probability
     locs = [location] if location else list(snap.ds.locations.location_id)  # type: ignore[attr-defined]
-    lines: list[str] = []; sources: list[str] = []
+    lines: list[str] = []; sources: list[str] = []; ranks: list[float] = []
     if _ADVICE_OR_READINESS.search(question):
         # These two question types (the replenishment tools) have no deterministic wording of their own: say so instead of answering with an unrelated risk list.
         return {"answer": ADVICE_FALLBACK_TEXT, "claims": [], "sources": []}
@@ -161,12 +159,12 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
     locs = named_locs or locs
     meds = meds or list(snap._catalog.index)
     if asked == "expiry":
-        kind = "expiry-risk (units that may expire within 30 days)"
+        kind = "expiry-risk (at least 5 units forecast to remain unsold when they expire within 30 days)"
         for loc in locs:
             for med in meds:
                 r = snap.expiry_risk(loc, med)
                 if r["at_risk"]:
-                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units may expire within 30 days"); sources.append(r["source_id"])
+                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units forecast to expire unsold within 30 days"); sources.append(r["source_id"]); ranks.append(r["expiring_units_30d"])
     elif asked == "anomaly":
         kind = "demand-anomaly (last 14 days)"
         for loc in locs:
@@ -180,11 +178,14 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
             for med in meds:
                 r = stockout_probability(snap, loc, med)
                 if r["p_stockout"] >= 0.15:
-                    lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"])
+                    lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
     scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"
     if not lines:
         return {"answer": f"No item meets the {kind} criterion in the current data ({scope}).", "claims": [], "sources": []}
-    shown = f", first 15 of {len(lines)}" if len(lines) > 15 else ""
+    if ranks:                                      # highest first before cutting, so the most severe items cannot be left out
+        order = sorted(range(len(lines)), key=lambda i: -ranks[i])
+        lines, sources = [lines[i] for i in order], [sources[i] for i in order]
+    shown = (f", highest first, 15 of {len(lines)}" if ranks else f", first 15 of {len(lines)}") if len(lines) > 15 else ""
     head = f"Deterministic list for the {kind} criterion ({scope}{shown}); it may not answer your exact question."
     return {"answer": "\n".join([head, *lines[:15]]), "claims": [], "sources": sources[:15]}
 
