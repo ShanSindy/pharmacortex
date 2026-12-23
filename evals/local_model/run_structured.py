@@ -22,9 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(Path(__file__).parent)]
 
-from run import check_approval, check_loopback, make_snapshot, stored_evidence  # noqa: E402
-
 from evals.protocol import score  # noqa: E402
+from run import check_approval, check_loopback, make_snapshot, stored_evidence  # noqa: E402
 
 CASES = Path(__file__).with_name("cases_structured_dev_v1.json")
 MAX_REQUESTS, MAX_WALL_S, DEADLINE_S, MIN_FREE_GB = 240, 90 * 60, 90.0, 2.0
