@@ -198,7 +198,7 @@ test.describe("real server", () => {
     await page.getByRole("button", { name: "Cancel" }).click();                   // nothing is submitted for the relabelled rows
   });
 
-  test("without the language model, a readiness question gets a clear labelled fallback and no unrelated figures", async ({ page }) => {
+  test("without the language model, a readiness question is answered from stored evidence, labelled, with no unrelated figures", async ({ page }) => {
     test.setTimeout(120_000);
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Assistant" }).click();
@@ -209,8 +209,7 @@ test.describe("real server", () => {
     await expect(any).toBeVisible({ timeout: 90_000 });
     test.skip(await page.getByRole("region", { name: "AI explanation" }).count() > 0, "a local model answered; this test covers the runtime-unavailable path (CI has no model)");
     const fb = page.getByRole("region", { name: "Deterministic summary" });
-    await expect(fb).toContainText("can only be answered with the language model");
-    await expect(fb).toContainText("No figures are given here");
+    await expect(fb).toContainText(/Stored (data-readiness state|readiness evidence found) for MED-002 at LOC-B/);
     await expect(fb).not.toContainText(/chance of a stockout/);
   });
 
