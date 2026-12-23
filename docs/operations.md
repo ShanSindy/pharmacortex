@@ -10,7 +10,7 @@ Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Py
 4. Schema and data: `PY -m alembic upgrade head` (connects as `pharmacortex_owner`; set `PHARMACORTEX_MIGRATION_DATABASE_URL` for another server; it refuses to run as the runtime role), then `PY -m pharmacortex.cli seed` (synthetic data, default seed 2026; runs as the runtime role).
 5. Users: `PHARMACORTEX_NEW_PASSWORD=<pw> PY -m pharmacortex.cli create-user <name> viewer|analyst|admin` (or omit the variable to be prompted).
 6. Optional forecasting model: `PY -m pharmacortex.cli train-model --out .local/router.json`, then register and promote it as an admin on the Models page (paste the JSON) or via `POST /api/models` and `POST /api/models/{id}/promote`. Without it the API uses the built-in fallback forecaster with uncalibrated interval bounds.
-7. Optional local model: Ollama portable in `.local/ollama`, model `gpt-oss:20b` (docs/capability-matrix.md).
+7. Optional local model (experimental, **off by default**; the application calls it only with `PHARMACORTEX_ASSISTANT_LLM=on`): Ollama portable in `.local/ollama`, model `gpt-oss:20b` (docs/capability-matrix.md).
 
 ## Start (in this order)
 | Step | Command | Check |
@@ -20,7 +20,7 @@ Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Py
 | App (API + UI) | `PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000` with `PYTHONPATH=src` | `http://127.0.0.1:8000/api/health` -> `{"status":"ok"}`; UI at `http://127.0.0.1:8000/` |
 | Frontend dev server (optional) | `cd frontend && npm run dev` | Vite proxies `/api` to 127.0.0.1:8000 |
 
-Without the local model the assistant still works: every answer is the labelled deterministic summary.
+Without the local model, or without `PHARMACORTEX_ASSISTANT_LLM=on`, the assistant still works: every answer is the labelled deterministic summary. The model is experimental and measured only on synthetic development cases.
 
 ## Stop (reverse order)
 Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, then `PY tools/dev_db.py stop` (fast shutdown, consistent).

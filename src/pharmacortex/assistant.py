@@ -30,6 +30,7 @@ ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 
 _GATE = threading.BoundedSemaphore(1)      # one in-flight generation: a 20B model on a 16 GB GPU does not parallelise safely
 DEADLINE_S = 90.0             # overall budget for one question (tool loop, final answer and repair together)
+LLM_DISABLED_REASON = "language model disabled"
 MIN_REPAIR_S = 5.0            # a repair round is skipped with less than this left
 GATE_WAIT_S = 5.0
 Runner = Callable[[str, ToolBox, dict, float], dict]
@@ -212,11 +213,14 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None, readiness: Any = None) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
+    if llm_enabled is None:        # no explicit choice: an injected runner is used as given; the real model needs the same opt-in the application uses
+        from .api.settings import assistant_llm_enabled
+        llm_enabled = runner is not None or assistant_llm_enabled()
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
-    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness)
+    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled)
     try:
         METRICS.record(result, time.perf_counter() - t0, seen.get("queue_wait_s"), float(seen.get("tools_s", 0.0)))
     except Exception:    # noqa: BLE001  observability must never change an answer
@@ -225,7 +229,7 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
 
 
 def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
-         seen: dict[str, float], readiness: Any = None) -> dict[str, Any]:
+         seen: dict[str, float], readiness: Any = None, llm_enabled: bool = True) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
@@ -234,6 +238,8 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
     if (g := guard(question)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
+    if not llm_enabled:
+        return {**result, **deterministic_summary(snap, question, location), "fallback_reason": LLM_DISABLED_REASON}
     repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time
     t_gate = time.perf_counter()
     got = _GATE.acquire(timeout=GATE_WAIT_S)

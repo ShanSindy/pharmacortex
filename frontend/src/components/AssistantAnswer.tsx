@@ -81,6 +81,7 @@ export function AssistantAnswer({ result }: { result: AssistantResult }) {
 export function friendlyReason(reason: string | null): string {
   if (!reason) return "AI was not used.";
   if (reason.startsWith("model unavailable or failed")) return "AI was not used: the local model did not return a usable answer.";
+  if (reason === "language model disabled") return "AI was not used: the language model is switched off (it is experimental and optional).";
   if (reason === "assistant busy") return "AI was not used: the assistant is busy with another request.";
   return `AI was not used: ${reason}`;
 }

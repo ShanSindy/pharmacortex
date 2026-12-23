@@ -183,7 +183,7 @@ def test_the_default_repair_call_is_limited_to_the_remaining_deadline(snap, monk
     run = scripted(bad_final)
     # a custom runner with the default repairer: ask() builds the default repairer only when runner is None, so exercise it through run_agent's module hook
     monkeypatch.setattr(llm, "run_agent", lambda q, tb, sch, d, system=None: {**run(q, tb, sch, d), "latency_s": 40.0})
-    assistant.ask("stock?", snap, deadline_s=90.0)
+    assistant.ask("stock?", snap, deadline_s=90.0, llm_enabled=True)
     assert seen["timeout"] == pytest.approx(50.0)
 
 
