@@ -341,4 +341,6 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
         _GATE.release()
     used = result.get("tool_calls")
     given = fallback()
-    return {**result, **given, **({"tool_calls": used} if used is not None else {}), "fallback_reason": reason}
+    if used is not None:                     # the model's calls, then any made for the figures shown
+        given = {**given, "tool_calls": [*used, *given.get("tool_calls", [])]}
+    return {**result, **given, "fallback_reason": reason}

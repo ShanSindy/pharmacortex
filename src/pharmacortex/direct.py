@@ -4,6 +4,7 @@
 `claims.verify` and `intent.check` as a model's selection, so a missing or unusable record is refused here for the same reasons."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from . import claims, intent
@@ -26,11 +27,14 @@ def _fact(record: dict, metric: str) -> dict | None:
     return {"type": "fact", "source_id": record["source_id"], "metric": metric, "value": claims._shown(claims._get(record, spec.field), spec.unit), "unit": spec.unit, **entity}
 
 
-def _comparison(a: dict, b: dict, metric: str) -> dict:
+def _comparison(a: dict, b: dict, metric: str) -> list[dict]:
+    """The comparison claim, or nothing when either record lacks a number to compare."""
     spec = claims.CATALOGUE[a["source_id"].split(":")[0]][1][metric]
     x, y = claims._get(a, spec.field), claims._get(b, spec.field)
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (x, y)):
+        return []
     relation = "higher" if x > y else "lower" if x < y else "equal"
-    return {"type": "comparison", "source_id": a["source_id"], "other_source_id": b["source_id"], "metric": metric, "relation": relation}
+    return [{"type": "comparison", "source_id": a["source_id"], "other_source_id": b["source_id"], "metric": metric, "relation": relation}]
 
 
 def _select(asked: intent.Intent, call: Any) -> list[dict]:
@@ -44,13 +48,13 @@ def _select(asked: intent.Intent, call: Any) -> list[dict]:
         records = [call("get_supplier_lead_time", {"med_id": m}) for m in meds] or [call("get_supplier_profile", {"supplier_id": s}) for s in asked.suppliers]
         observed = all(r.get("p90") is not None for r in records)
         if asked.operation == "compare":
-            return [_comparison(records[0], records[1], "lead_time_p90_days")] if observed else []
+            return _comparison(records[0], records[1], "lead_time_p90_days") if observed else []
         lead: tuple[str, ...] = ("lead_time_p50_days", "lead_time_p90_days") if observed else ("nominal_lead_days",)
         return [c for m in lead if (c := _fact(records[0], m))]
     tool, metrics = _ONE_RECORD[asked.kind]
     records = [call(tool, {"location_id": loc, "med_id": m}) for m in meds]
     if asked.operation == "compare":
-        return [_comparison(records[0], records[1], metrics[0])]
+        return _comparison(records[0], records[1], metrics[0])
     found = [c for m in metrics if (c := _fact(records[0], m))]
     if asked.kind == "readiness":            # a state comes with the check count that qualifies it; a status or "found" stands in only where there is no state
         state = records[0].get("state")
@@ -62,26 +66,34 @@ def _select(asked: intent.Intent, call: Any) -> list[dict]:
 
 def answer(asked: intent.Intent, toolbox: ToolBox, question: str) -> dict[str, Any]:
     """{answer, claims, sources, tool_calls} for a complete supported question; `status: cannot_answer` with the reason where the data cannot support it."""
-    made: list[tuple[str, dict]] = []
+    made: list[str] = []
 
     def call(name: str, args: dict) -> dict:
-        made.append((name, args))
+        made.append(name)
         return toolbox.call(name, args)
 
     def refuse(reason: str) -> dict[str, Any]:
         return {"status": "cannot_answer", "answer": f"No figure is given: {reason}.", "claims": [], "sources": [], "tool_calls": made}
 
-    try:
-        selected = _select(asked, call)
-    except (ToolError, KeyError, IndexError):
+    snap = toolbox.snap
+    known = (set(asked.meds) <= set(snap._catalog.index) and (not asked.location or asked.location in set(snap.ds.locations.location_id))  # type: ignore[attr-defined]
+             and set(asked.suppliers) <= set(snap.ds.suppliers.supplier_id))  # type: ignore[attr-defined]
+    if not known:
         return refuse("the named item, location or supplier is not in the current data")
-    if not selected:
-        return refuse("the records do not hold that figure")
-    verified = claims.verify({"status": "answered", "claims": selected}, toolbox, question)
-    if not verified["ok"]:
-        return refuse(verified["problems"][0]["reason"])
-    if problems := intent.check(asked, verified["claims"], toolbox):
-        return refuse(problems[0]["reason"])
-    header = intent.context(asked, toolbox)
-    return {"answer": f"{header}\n{verified['answer']}" if header else verified["answer"], "claims": verified["claims"],
+    try:                                     # whatever goes wrong, the user gets a refusal, never a failed request or a guess
+        selected = _select(asked, call)
+        if not selected:
+            return refuse("the records do not hold that figure")
+        verified = claims.verify({"status": "answered", "claims": selected}, toolbox, question)
+        if not verified["ok"]:
+            return refuse(verified["problems"][0]["reason"])
+        if problems := intent.check(asked, verified["claims"], toolbox):
+            return refuse(problems[0]["reason"])
+        header = intent.context(asked, toolbox)
+    except ToolError as e:
+        return refuse(str(e))
+    except Exception:                        # noqa: BLE001
+        logging.getLogger(__name__).warning("direct answer failed", exc_info=True)
+        return refuse("the figure could not be computed from the current records")
+    return {"status": "answered", "answer": f"{header}\n{verified['answer']}" if header else verified["answer"], "claims": verified["claims"],
             "sources": [c["source_id"] for c in verified["claims"]], "tool_calls": made}

@@ -47,6 +47,8 @@ For a complete question in a supported form, the application already knows the i
 
 On the development cases' expectations (no model involved): 18 of 20 supported-form questions scored correct; the other two were read by hand and are correct (the scorer cannot compare a state). All 8 paraphrases were refused and all 13 boundary cases showed no figure. This is by construction more than evidence: the forms and the answers have the same author.
 
+## What this does not establish
+
 * That every rendered figure matches its record says nothing about whether the model chose the facts that answer the question. Relevance is checked separately (above), only for the supported forms; a selection can match the form and still leave out context a person would want.
 * Text answers cannot express causes, advice, or anything outside the metric catalogue. Some questions that had answers before now have none.
 * Demand-based figures come from the most recent recorded days, which the sentence dates; expiry figures use the last lot snapshot, which is also dated. Projected units is not offered.

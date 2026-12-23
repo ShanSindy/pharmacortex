@@ -2,9 +2,10 @@
 import pandas as pd
 import pytest
 
-from pharmacortex import assistant, intent
+from pharmacortex import assistant, direct, intent
 from pharmacortex.risk import Snapshot
 from pharmacortex.synth import generate
+from pharmacortex.tools import ToolBox
 from test_intent import SUPPORTED
 
 
@@ -25,15 +26,11 @@ def off(snap, question, **kw):
 def test_every_supported_form_is_answered_with_the_model_off(snap, question):
     out = off(snap, question)
     assert not out["ai_generated"] and out["claims"] and out["sources"] and out["answer"] and out["fallback_reason"] == assistant.LLM_DISABLED_REASON
-    assert intent.check(intent.parse(question), out["claims"], _replay(snap, out)) == [] if intent.parse(question).kind != "ranking" else out["answer"].startswith("The ")
-
-
-def _replay(snap, out):
-    from pharmacortex.tools import ToolBox
+    assert out["status"] == "answered" and out["tool_calls"] and all(isinstance(t, str) for t in out["tool_calls"])
+    asked = intent.parse(question)
     box = ToolBox(snap)
-    for name, args in out["tool_calls"]:
-        box.call(name, args)
-    return box
+    again = direct.answer(asked, box, question)
+    assert intent.check(asked, again["claims"], box) == [] if asked.kind != "ranking" else again["answer"].startswith("The ")
 
 
 def test_the_figures_are_the_ones_in_the_data(snap):
@@ -65,3 +62,35 @@ def test_the_guard_still_comes_first_and_unsupported_questions_get_no_figures(sn
     assert off(snap, "What dose of MED-001 should a patient take?")["guard"] == "clinical"
     out = off(snap, "Why is MED-001 running out at LOC-A?")
     assert out["claims"] == [] and out["answer"] == assistant.NO_MODEL_TEXT
+
+
+def altered(snap, **tables):
+    return Snapshot(type(snap.ds)(**{**vars(snap.ds), **tables}), snap.as_of)
+
+
+def test_a_comparison_with_a_missing_figure_is_refused_not_a_crash(snap):
+    demand = snap.ds.demand.copy()
+    demand.loc[(demand.location_id == "LOC-A") & (demand.med_id == "MED-001") & (demand.date > snap.as_of - pd.Timedelta(days=40)), "demanded"] = 0
+    for question in ("Compare days of cover for MED-001 and MED-002 at LOC-A", "Compare readiness for MED-001 and MED-002 at LOC-A"):
+        out = off(altered(snap, demand=demand), question)
+        assert out["status"] == "cannot_answer" and out["claims"] == [] and "not in the current data" not in out["answer"], question
+
+
+def test_an_unexpected_error_is_a_refusal(snap, monkeypatch):
+    def broken(*a, **k):
+        raise TypeError("unexpected")
+    monkeypatch.setattr(direct.claims, "verify", broken)
+    out = off(snap, "How much MED-001 is on hand at LOC-A?")
+    assert out["status"] == "cannot_answer" and out["claims"] == [] and "could not be computed" in out["answer"]
+
+
+def test_a_known_item_with_missing_records_is_not_called_unknown(snap):
+    inv = snap.ds.inventory
+    out = off(altered(snap, inventory=inv[~((inv.location_id == "LOC-A") & (inv.med_id == "MED-001"))]), "How much MED-001 is on hand at LOC-A?")
+    assert out["status"] == "cannot_answer" and "records" in out["answer"] and "not in the current data" not in out["answer"]
+
+
+def test_after_a_model_failure_the_calls_behind_the_figures_are_listed_too(snap):
+    run = lambda *a: {"answer": None, "failure": "down", "tool_calls": ["get_expiry_risk"], "rejected": [], "latency_s": 0.01}      # noqa: E731
+    out = assistant.ask("How much MED-001 is on hand at LOC-A?", snap, runner=run, structured=True)
+    assert out["tool_calls"] == ["get_expiry_risk", "get_stockout_risk"]
