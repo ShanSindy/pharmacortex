@@ -26,7 +26,7 @@ Standardised residual: (actual − forecast) / √forecast. Positive means deman
 At 28 days in Sep–Dec even the fixed interval covers only 0.55, and pooled quantiles 0.17.
 
 ## Ablation: the same generator without a respiratory season
-One change: the respiratory winter amplitude set to zero (`without_season`), same seeds, same windows.
+One parameter changed: the respiratory winter amplitude set to zero (`without_season`), same seeds and windows. Random draws also differ, which moves other classes' figures slightly.
 
 | Respiratory | 7 days: with season | 7 days: without | 28 days: with season | 28 days: without |
 |---|---|---|---|---|

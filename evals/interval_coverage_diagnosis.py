@@ -100,7 +100,7 @@ def study(datasets: dict[int, Dataset], cls: str = "respiratory", horizons: tupl
 
 
 def without_season(seeds: tuple[int, ...], cls: str) -> dict[int, Dataset]:
-    """The same generator with the class's winter amplitude set to zero: the one thing changed, so a difference in the results is due to the season in this generator."""
+    """The same generator with the class's winter amplitude set to zero. One parameter changes (random draws shift with it, since all series share one stream), so a difference in the results is due to the season in this generator."""
     from pharmacortex import synth
     original = synth.CLASSES[cls]
     synth.CLASSES[cls] = (0.0, original[1])
