@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import forecast as fc
+from .. import monitoring
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
@@ -91,6 +92,15 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
             "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": None if pd.isna(v) else int(v)} for d, v in hist.items()],
             "limitations": ["Intervals are empirical: residual quantiles from all history before the evaluation window (fixed, uncalibrated bounds for the built-in fallback); coverage differs by category.", "Synthetic data: not evidence of real-world accuracy."],
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
+
+
+def forecast_monitoring(session: Session) -> dict[str, Any]:
+    """Past windows of the served forecasts against recorded demand, for the active configuration. Report only: reads, computes, writes nothing."""
+    cfg, model_id = active_router(session)
+    ds, W = STATE.ds, STATE.W
+    assert ds is not None
+    classes = ds.catalog.set_index("med_id")["class"].astype(str).to_dict()
+    return {"as_of": str((STATE.as_of if STATE.as_of is not None else W.index[-1]).date()), "model": {"model_version_id": model_id, "fingerprint": cfg["fingerprint"]}, **monitoring.forecast_report(W, classes, cfg, series=[(loc, med) for loc in ds.locations.location_id for med in ds.catalog.med_id], as_of=STATE.as_of)}
 
 
 def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
