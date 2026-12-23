@@ -112,16 +112,16 @@ def test_a_series_or_trailing_days_with_no_records_at_all_still_count_as_missing
 
 def test_gaps_before_a_window_are_reported_as_forecast_input_completeness(W, ds):
     holes = W.astype(float).copy()
-    holes.iloc[-56:-28] = holes.iloc[-56:-28].mask(holes.iloc[-56:-28].index.dayofweek.to_series(index=holes.index[-56:-28]) >= 5, axis=0)
+    holes.iloc[-56:-28] = holes.iloc[-56:-28].mask(holes.iloc[-56:-28].index.day_of_week.to_series(index=holes.index[-56:-28]) >= 5, axis=0)
     data = report(holes, ds, windows=1)["windows"][-1]["data"]
     assert data["completeness"] == 1.0 and data["input_completeness"] == pytest.approx(20 / 28, abs=1e-4)
 
 
 def test_the_demand_level_compares_like_weekdays_so_unrecorded_weekends_do_not_look_like_a_change(ds):
     days = pd.date_range("2025-01-01", periods=300)
-    weekly = pd.DataFrame({("LOC-A", "MED-001"): np.where(days.dayofweek >= 5, 2.0, 12.0)}, index=days)
+    weekly = pd.DataFrame({("LOC-A", "MED-001"): np.where(days.day_of_week >= 5, 2.0, 12.0)}, index=days)
     gappy = weekly.copy()
     recent = gappy.index[-28:]
-    gappy.loc[recent[(recent.dayofweek == 5)][1:], :] = np.nan            # most recent weekends unrecorded, one of each weekend day kept
-    gappy.loc[recent[(recent.dayofweek == 6)][1:], :] = np.nan
+    gappy.loc[recent[(recent.day_of_week == 5)][1:], :] = np.nan            # most recent weekends unrecorded, one of each weekend day kept
+    gappy.loc[recent[(recent.day_of_week == 6)][1:], :] = np.nan
     assert monitoring._demand_level(gappy)["ratio_quartiles"][1] == pytest.approx(1.0, abs=1e-3)

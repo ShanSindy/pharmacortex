@@ -42,7 +42,7 @@ def _demand_level(W: pd.DataFrame) -> dict[str, Any]:
     """Recent 28-day mean demand of each series relative to its mean over the 182 days before (descriptive only)."""
     recent, before = W.iloc[-WINDOW_DAYS:], W.iloc[-(WINDOW_DAYS + 182):-WINDOW_DAYS]
     def by_weekday(part: pd.DataFrame) -> pd.Series:     # mean of the seven weekday means, NaN unless every weekday was recorded at least once
-        return part.groupby(part.index.dayofweek).mean().reindex(range(7)).mean(skipna=False)
+        return part.groupby(part.index.day_of_week).mean().reindex(range(7)).mean(skipna=False)
 
     now, then = by_weekday(recent), by_weekday(before)
     ok = (recent.count() >= 14) & (before.count() >= 91) & now.notna() & (then > 0)
