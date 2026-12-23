@@ -102,35 +102,44 @@ ADVICE_FALLBACK_TEXT = ("This question is about a replenishment recommendation o
 NO_MODEL_TEXT = ("No deterministic answer covers this question, and no language-model answer was used for it (see the reason shown). No figures are given here. "
                  "Inventory, supplier, risk and forecast figures are on their own pages.")
 
-# The lists answer three fixed questions. A list is given only when EVERY word of the question is one that list can honour, so that negation, past periods,
-# other horizons, exclusions, names it cannot resolve and unrelated topics all get the fixed text instead. Refusing too often is the intended direction.
-_LIST_WORDS = frozenset("a all an any are at be can could currently do does for going have highest i in is item items likely may me medication medications meds "
-                        "might most my now of on or our please probability right show list that the there this today we what which will with within"
-                        .split())
-_KINDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {   # kind: (words that name it, further words it can honour: its own horizon only)
-    "stockout": (frozenset("risk risks risky stockout stockouts stock-out stock-outs out shortage shortages short low".split()),
-                 frozenset("run running runs stock to next 7 days week soon".split())),
-    "expiry": (frozenset("expire expires expiring expiry waste".split()), frozenset("risk risks units next 30 days soon to".split())),
-    "anomaly": (frozenset("anomaly anomalies spike spikes unusual".split()), frozenset("demand event events recent recently week last 14 days".split())),
+# The lists answer three fixed questions. A list is given only when the WHOLE question matches one of the forms below. Word-level matching was not enough ("low risk" or
+# "will demand spike" use only harmless words), so negation, other horizons, the future of a past-looking list, exclusions and other topics get the fixed text by not
+# matching. Refusing reasonable phrasings is the intended direction.
+_AT = r"(?: (?:at|in) loc-[a-z0-9]+)?"
+_WHICH = r"(?:which|what) (?:items|medications|meds|medication)" + _AT
+_MED = r"med-\d+"
+_WEEK = r"(?: this week| in the next 7 days| within 7 days)?"
+_SOON = r"(?: soon| within 30 days| in the next 30 days)"
+_LIST_FORMS: dict[str, tuple[str, ...]] = {
+    "stockout": (
+        _WHICH + r" (?:are|is) (?:at (?:the )?(?:highest |high )?(?:stock-?out )?risk(?: of (?:a stock-?out|stocking out|running out(?: of stock)?))?|running out(?: of stock)?|low (?:on )?stock)" + _AT + _WEEK,
+        _WHICH + r" (?:are )?(?:most )?likely to (?:stock out|run out)" + _AT + _WEEK,
+        _WHICH + r" risk a stock-?out" + _AT + _WEEK,
+        r"what is (?:at risk|low (?:on )?stock)" + _AT + _WEEK,
+        r"will " + _MED + r" (?:run out|stock out)" + _AT + _WEEK,
+        r"(?:what is the )?stock-?out (?:risk|probability) (?:for|of) " + _MED + _AT + _WEEK,
+        r"(?:show |list )?stock-?out risks?" + _AT + _WEEK,
+    ),
+    "expiry": (
+        r"(?:what|" + _WHICH + r") (?:is|are) expiring" + _SOON + r"?" + _AT,
+        r"(?:what|" + _WHICH + r") (?:will|may) expire" + _SOON + _AT,
+        r"(?:show |list )?(?:expiry|expiration) risks?" + _AT,
+        r"(?:what is the )?expiry risk (?:for|of) " + _MED + _AT,
+    ),
+    "anomaly": (
+        r"(?:are there |is there )?(?:any )?(?:demand )?(?:anomaly|anomalies|spikes?)" + _AT + r"(?: recently| in the last 14 days)?",
+        r"(?:are there |is there )?(?:any )?unusual demand" + _AT + r"(?: recently| in the last 14 days)?",
+    ),
 }
-_NAMED_ITEM = re.compile(r"^(med-\d+|loc-[a-z0-9]+)$")
 _NAMED_MED = re.compile(r"\bMED-\d+\b", re.I)
 _NAMED_LOCATION = re.compile(r"\bLOC-[A-Z0-9]+\b", re.I)
 
 
 def _list_kind(question: str) -> str | None:
-    words = [w for w in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", question.lower().replace("'s", "")) if not _NAMED_ITEM.match(w)]
-    text = " ".join(words)
-    kinds = [k for k, (names, _) in _KINDS.items() if names & set(words) and not (k == "stockout" and set(words) & _KINDS["expiry"][0])]
-    if len(kinds) != 1:
+    text = " ".join(question.lower().replace("’", "'").split()).rstrip(" ?.!")
+    if not text.isascii():
         return None
-    kind = kinds[0]
-    names, extra = _KINDS[kind]
-    if set(words) - _LIST_WORDS - names - extra:
-        return None
-    if kind == "stockout" and not (re.search(r"\brisk(s|y)?\b|\bstock[- ]?outs?\b|\bshort(age|ages)?\b|\blow (on )?stock\b|\b(run|runs|running) out\b|\b(stock|out) of stock\b", text)):
-        return None
-    return kind
+    return next((kind for kind, forms in _LIST_FORMS.items() if any(re.fullmatch(f, text) for f in forms)), None)
 
 
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:

@@ -305,8 +305,22 @@ def test_anything_the_lists_cannot_honour_gets_the_fixed_text(snap, q):
     assert out["answer"] == assistant.NO_MODEL_TEXT and out["sources"] == [] and out["claims"] == []
 
 
-@pytest.mark.parametrize("q", ["Which medications are at highest stockout risk at LOC-C?", "Are there demand anomalies at LOC-B this week?", "Which items are running out?",
+@pytest.mark.parametrize("q", ["Which medications are at highest stockout risk at LOC-C?", "Are there demand anomalies at LOC-B in the last 14 days?", "Which items are running out?",
                                "Which medications at LOC-C are most likely to stock out this week?", "stockout probability for MED-001 at LOC-A", "what is expiring soon?",
                                "expiry risks?", "which items risk a stockout?", "Which items are at risk of running out of stock?", "What is low on stock at LOC-A?"])
 def test_the_plain_list_questions_still_get_their_list(snap, q):
     assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT
+
+
+@pytest.mark.parametrize("q", ["Which items are at low risk of a stockout?", "Which items are low risk?", "What are the risks of this medication?", "Is this medication a risk for me?",
+                               "What are the risks of MED-001?", "Is MED-001 risky for me?", "Which items will spike this week?", "probability of a demand spike today?",
+                               "Which items are out of stock now?", "Which items run out today?", "Which items expire today?", "Which items are at risk \u6765\u6708?",
+                               "Are there demand anomalies at LOC-B next week?"])
+def test_questions_built_from_harmless_words_but_meaning_something_else_get_the_fixed_text(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["answer"] == assistant.NO_MODEL_TEXT and out["sources"] == []
+
+
+def test_every_list_example_on_the_assistant_page_that_asks_for_a_list_gets_one(snap):
+    for q in ["Which medications are at highest stockout risk at LOC-C?", "Are there demand anomalies at LOC-B in the last 14 days?"]:
+        assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT, q
