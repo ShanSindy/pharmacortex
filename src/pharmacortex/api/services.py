@@ -33,7 +33,6 @@ class Analytics:
         self.as_of: pd.Timestamp | None = None
         self._snap: Snapshot | None = None
         self._W: pd.DataFrame | None = None
-        self._prob: dict[tuple[str, str], dict[str, Any]] = {}
 
     def refresh(self, session: Session) -> None:
         with self._lock:
@@ -42,15 +41,10 @@ class Analytics:
             self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
             self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
             self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
-            self._prob = {}
 
     def stockout_prob(self, loc: str, med: str) -> dict[str, Any]:
-        """Memoised per loaded snapshot: the simulation is seeded, so the result only changes when the data is refreshed."""
-        snap = self.snap
-        key = (loc, med)
-        if key not in self._prob:
-            self._prob[key] = stockout_probability(snap, loc, med)
-        return self._prob[key]
+        """Memoised per snapshot inside `stockout_probability` (the simulation is seeded, so the result only changes when the data is refreshed, which builds a new snapshot)."""
+        return stockout_probability(self.snap, loc, med)
 
     def ready(self) -> bool:
         return self.ds is not None and self._snap is not None
