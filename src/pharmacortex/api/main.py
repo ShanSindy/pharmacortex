@@ -200,6 +200,11 @@ def create_app() -> FastAPI:
     def evaluation_summary(p: Annotated[Principal, Depends(viewer)]) -> dict:
         return evaluation.summary()
 
+    @app.get("/monitoring/forecast")
+    def forecast_monitoring(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        ensure_loaded(session)
+        return services.forecast_monitoring(session)
+
     @app.get("/suppliers")
     def suppliers(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
         rows = session.scalars(select(m.Supplier).order_by(m.Supplier.supplier_id)).all()
