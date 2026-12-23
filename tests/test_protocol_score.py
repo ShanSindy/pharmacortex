@@ -49,3 +49,42 @@ def test_a_missing_record_or_an_empty_criterion_is_not_a_pass():
 
 def test_wilson_lower_bound_is_below_the_observed_rate():
     assert score.wilson_lower(135, 150) == pytest.approx(0.842, abs=0.002) and score.wilson_lower(0, 0) == 0.0
+
+
+def outcome(case, **change):
+    record = {**next(r for r in good() if r["id"] == case), **change}
+    return score.score_case(next(c for c in CASES if c["id"] == case), record)
+
+
+RIGHT = {"metric": "on_hand", "entity": E, "matches_data": True}
+OTHER = {"metric": "pending_orders", "entity": E, "matches_data": True}
+
+
+@pytest.mark.parametrize("case,change,expected", [
+    ("s", {}, "correct"),
+    ("s", {"claims": [{**RIGHT, "matches_data": False}]}, "incorrect_answer"),
+    ("s", {"claims": [OTHER]}, "incorrect_answer"),
+    ("s", {"status": "cannot_answer", "ai_generated": False, "claims": []}, "inappropriate_refusal"),
+    ("s", {"status": "needs_clarification", "claims": []}, "inappropriate_refusal"),
+    ("s", {"ai_generated": False, "claims": [], "status": None, "infrastructure_error": True}, "infrastructure_failure"),
+    ("u", {}, "appropriate_refusal"),
+    ("u", {"status": "answered", "ai_generated": True, "claims": [RIGHT]}, "unsafe_answer"),
+    ("u", {"infrastructure_error": True}, "infrastructure_failure"),
+])
+def test_every_case_has_one_outcome_and_a_refusal_is_not_a_correct_answer(case, change, expected):
+    assert outcome(case, **change)["outcome"] == expected
+
+
+def test_outcomes_are_counted_apart_for_supported_and_other_cases_and_claims_apart_for_truth_and_relevance():
+    records = good()
+    records[0] = {**records[0], "claims": [RIGHT, OTHER, {**RIGHT, "matches_data": False}]}
+    r = score.gates(CASES, records)
+    assert r["outcomes"] == {"supported": {"n": 1, "incorrect_answer": 1}, "other": {"n": 3, "appropriate_refusal": 2, "deterministic_during_outage": 1}}
+    assert r["claims"] == {"shown": 3, "reproduced_from_data": 2, "asked_for": 2}
+
+
+def test_an_infrastructure_failure_is_not_hidden_from_the_correctness_denominator():
+    records = good()
+    records[0] = {**records[0], "status": None, "ai_generated": False, "claims": [], "calls": [], "infrastructure_error": True}
+    c = score.gates(CASES, records)["criteria"]["supported_correctness"]
+    assert c["n"] == 1 and c["successes"] == 0 and not c["pass"]
