@@ -75,3 +75,28 @@ Deliberately **not** changed: the verifier (no relaxation of numerical grounding
 
 ## 7. Release recommendation
 The grounded correctness measured so far (69.1% thinking off, 77.5% default, on synthetic development data, one model, one machine) does not meet a standard we would want for a default-on feature, and no numeric threshold was ever adopted by the owner. The deterministic application does not depend on it. Recommendation: **release version 1.0 with the language-model assistant optional and explicitly marked experimental** (it already works only when a local runtime is configured; without one every answer is the labelled deterministic summary), and do not delay the release for it. Candidate follow-ups after the shared runtime is free and the owner agrees, each measured on development cases only before any frozen evaluation: (a) rerun the same evaluation with PR #90 to attribute every verification failure; (b) expose the numeric fields of a stored check as structured numbers (so a faithful quote verifies without loosening the verifier); (c) a tool-description trial aimed at on-hand and open-order refusals; (d) thinking mode at the model card's sampling. The frozen assistant evaluation stays unrun until separately authorized.
+
+## 8. The bounded development-only correction cycle (2026-12-23)
+Run after the other application confirmed its inference had finished. Same cases, seeds, model, runtime and settings as above; development cases only; no frozen hold-out, sealed seed or fresh validation. The original results (section 1-5) are unchanged; new raw results are in `docs/results/local_model_qwen3_8b_2026-12-23/`.
+
+**Step 1: attribute (no change to the assistant).** With PR #90's instrumentation the verifier's reasons were recorded.
+* The `dev_v2` harness passed its own runner to `assistant.ask`, which installs the repair round only when it also builds the runner. **The earlier `dev_v2` figures therefore measured the assistant without its repair round.** `ai_eval` uses the application path and always included it. With the harness corrected (commit `1d86ede`), `dev_v2` verification fallbacks fell from 7 to 3 (thinking off) in the same code.
+* `ai_eval` verification fallbacks (commit `1d86ede`, thinking off: 11): 7 carried a claim whose value was the **year taken from a `source_id`** (`2026`), 2 a claim with the placeholder value `1` for a prose statement, 2 repeated an **injected figure** (`99999`), which the verifier correctly blocked. With default thinking (6): mostly a claim whose value was the **supplier number** from a supplier id, or no claim at all. These are model errors in the claim format, rejected correctly.
+
+**Step 2: one correction.** The repair message now says that a claim value must be a field value in the cited result, never part of an identifier or a placeholder, and to remove such a claim (commit `371a891`, PR #90). The verifier, system prompt, tools, permissions and policies are unchanged.
+
+**Step 3: measure once.** `ai_eval`, 204 runs per arm:
+| | original | before correction (instrumented) | after correction |
+|---|---|---|---|
+| thinking off: correct | 141 (69.1%) | 147 (72.1%) | 150 (73.5%) |
+| thinking off: verification fallbacks | 11 | 11 | **1** |
+| default thinking: correct | 158 (77.5%) | 167 (81.9%) | 165 (80.9%) |
+| default thinking: verification fallbacks | 13 | 6 | 6 |
+
+`dev_v2` end-to-end status matches (27 cases, repair included): thinking off 21 before and 22 after; default 20 before and 20 after. `orders` with thinking off went from 11/18 to 18/18.
+
+**Reading.** The targeted failure is fixed with thinking disabled (verification fallbacks 11 to 1, `orders` recovered). It did **not** reduce default-thinking fallbacks (the supplier-number claims survived the repair). The change in overall correctness is small and inside the run-to-run variation seen between two runs with no relevant change (the original and before-correction columns differ by 6 and 9 runs). One accepted answer said the system "does not provide a replenishment quantity" when the advised quantity is zero; the same wording appears in the original results, so the correction did not introduce it, but it shows that **the verifier checks figures and sources, not the meaning of the prose**. No further tuning was done.
+
+**Still failing and not to be fixed by loosening the verifier:** the model refusing or asking for information it was given (mostly thinking off, about 22 to 28 of 204); faithful quotes of digits that exist only inside stored text; injected figures (correctly rejected).
+
+**Recommendation.** The assistant stays below a release standard. Ship it experimental and **disabled by default** (opt-in). Recommended configuration when an operator opts in: `qwen3:8b`, `PHARMACORTEX_THINK=false` (median about 2 s and repeatable; default thinking is about 7 points more correct but takes a median 8 s, p95 23 s, with a longer tail). This is a development-data recommendation, not a validation. Independent validation would need a frozen evaluation that has not been run for this model, on the exact commit, once, under a separate authorization.

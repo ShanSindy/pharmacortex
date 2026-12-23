@@ -1,6 +1,6 @@
 # Shared local runtime: hand-off to the Music City Jersey evaluation (2026-12-22)
 
-For the owner of the other application. Documentation only: nothing in the other repository was read, changed or started. PharmaCortex's inference testing for this session has **finished**; no PharmaCortex process is sending requests. Results and provenance: `docs/local-model-qwen3-8b-development-evaluation.md`; analysis of the failures: `docs/local-model-qwen3-8b-failure-analysis.md`. While the other application is evaluating, PharmaCortex sends no requests and does not stop, restart or reconfigure this runtime.
+For the owner of the other application. Documentation only: nothing in the other repository was read, changed or started. PharmaCortex's inference testing for this session has **finished**; no PharmaCortex process is sending requests. Results and provenance: `docs/local-model-qwen3-8b-development-evaluation.md`; analysis of the failures: `docs/local-model-qwen3-8b-failure-analysis.md`. While the other application is evaluating, PharmaCortex sends no requests and does not stop, restart or reconfigure this runtime. Update 2026-12-23: after the other application finished, PharmaCortex used the runtime for one bounded development-only cycle (failure analysis section 8) and has finished again; the runtime was not stopped or reconfigured.
 
 ## What is running now
 | Item | Value |
