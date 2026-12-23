@@ -260,8 +260,8 @@ def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | Non
         for other in map(str, snap._catalog.index):
             if reason := stale_demand(snap, str(loc), other) or (unknown_expiry(snap, str(loc), other) if m.field == "expiry_flag_count" else None):
                 return f"the count would include an item that cannot be assessed ({other}: {reason})"
-    if e.prefix == "expiry" and loc and med:
-        return unknown_expiry(snap, loc, med)
+    if e.prefix == "expiry" and loc and med:                 # the units estimate sets the lots against demand; the lot count does not
+        return unknown_expiry(snap, loc, med) or (stale_demand(snap, loc, med) if m.field == "expiring_units_30d" else None)
     if e.prefix == "anomaly" or m.field == "anomaly_flag_count":
         meds = [med] if med else list(snap._catalog.index)
         return next((reason for other in meds if (reason := unknown_anomalies(snap, str(loc), str(other)))), None)

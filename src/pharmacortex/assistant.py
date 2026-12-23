@@ -166,7 +166,7 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         kind = "expiry-risk (at least 5 units forecast to remain unsold when they expire within 30 days)"
         for loc in locs:
             for med in meds:
-                if claims.unknown_expiry(snap, loc, med):
+                if claims.unknown_expiry(snap, loc, med) or claims.stale_demand(snap, loc, med):
                     unreadable += 1
                     continue
                 r = snap.expiry_risk(loc, med)
