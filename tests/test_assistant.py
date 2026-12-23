@@ -1,4 +1,6 @@
 """Assistant verification logic with a scripted stand-in for the model (real ToolBox + real snapshot); real-model runs live in evals/."""
+import threading
+
 import pandas as pd
 import pytest
 
@@ -215,3 +217,17 @@ def test_an_answered_status_keeps_the_model_text(snap):
         return {"answer": f"On hand is {r['on_hand']} units.", "claims": [{"text": "on hand", "value": r["on_hand"], "source_id": r["source_id"]}]}
     out = assistant.ask("stockout risk for MED-001 at LOC-A?", snap, runner=scripted(final))
     assert out["answer"].startswith("On hand is")
+
+
+def test_waiting_for_the_generation_gate_comes_out_of_the_same_question_budget(snap, monkeypatch):
+    """The question deadline is authoritative: time spent waiting for the one generation slot is not extra time for the model."""
+    seen = {}
+
+    def runner(question, tb, schema, deadline):
+        seen["deadline"] = deadline
+        return {"answer": None, "failure": "stub", "tool_calls": [], "rejected": []}
+
+    assistant._GATE.acquire()
+    threading.Timer(0.6, assistant._GATE.release).start()
+    assistant.ask("which items risk a stockout?", snap, runner=runner, deadline_s=30.0)
+    assert seen["deadline"] <= 30.0 - 0.5 and seen["deadline"] > 25.0

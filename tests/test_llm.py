@@ -285,7 +285,7 @@ def test_the_eight_call_budget_and_malformed_calls_still_count_under_deadline_en
 
 def test_thinking_mode_is_explicit_when_configured_and_unchanged_otherwise(monkeypatch):
     for model, env, expect in [("gpt-oss:20b", None, "low"), ("qwen3:8b", None, None), ("qwen3:8b", "false", False), ("qwen3:8b", "true", True),
-                               ("gpt-oss:20b", "high", "high"), ("qwen3:8b", "MEDIUM", "medium"), ("qwen3:8b", "banana", None), ("gpt-oss:20b", "banana", "low"), ("qwen3:8b", "", None)]:
+                               ("gpt-oss:20b", "high", "high"), ("qwen3:8b", "MEDIUM", "medium"), ("qwen3:8b", "", None)]:
         monkeypatch.setattr(llm, "MODEL", model)
         if env is None:
             monkeypatch.delenv("PHARMACORTEX_THINK", raising=False)
@@ -294,12 +294,23 @@ def test_thinking_mode_is_explicit_when_configured_and_unchanged_otherwise(monke
         assert llm.think_setting() == expect, (model, env)
 
 
-def test_an_unrecognised_thinking_value_is_ignored_with_a_warning_that_does_not_echo_it(monkeypatch, caplog):
+@pytest.mark.parametrize("model", ["qwen3:8b", "gpt-oss:20b"])
+@pytest.mark.parametrize("value", ["off", "disabled", "0", "none", "banana", "super-secret-value"])
+def test_an_unrecognised_thinking_value_is_a_configuration_error_never_a_silent_default(monkeypatch, model, value):
+    """"off" must not quietly leave qwen3 thinking, nor quietly pick gpt-oss's default level: the run fails with a clear reason before any request is made."""
+    monkeypatch.setattr(llm, "MODEL", model)
+    monkeypatch.setenv("PHARMACORTEX_THINK", value)
+    with pytest.raises(llm.ConfigurationError) as e:
+        llm.think_setting()
+    assert value not in str(e.value) and "PHARMACORTEX_THINK" in str(e.value)
+
+
+def test_an_invalid_thinking_value_fails_the_run_with_its_reason_before_any_request(snap, monkeypatch):
+    monkeypatch.setenv("PHARMACORTEX_THINK", "off")
     monkeypatch.setattr(llm, "MODEL", "qwen3:8b")
-    monkeypatch.setenv("PHARMACORTEX_THINK", "super-secret-value")
-    with caplog.at_level("WARNING", logger="pharmacortex.llm"):
-        assert llm.think_setting() is None
-    assert "unrecognised PHARMACORTEX_THINK" in caplog.text and "super-secret-value" not in caplog.text
+    monkeypatch.setattr(llm, "HOST", "http://127.0.0.1:9")           # nothing listens: reaching the network would give a different error
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and out["failure"].startswith("ConfigurationError") and out["steps"] == 0
 
 
 def test_reasoning_text_from_the_model_never_reaches_the_result_the_answer_or_the_failure(snap, monkeypatch):
