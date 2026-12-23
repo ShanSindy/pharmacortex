@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from . import claims
 from .assistant_metrics import METRICS
 from .risk import Snapshot
 from .tools import ToolBox
@@ -213,14 +214,14 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None, structured: bool = False) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
     if llm_enabled is None:        # no explicit choice: an injected runner is used as given; the real model needs the same opt-in the application uses
         from .api.settings import assistant_llm_enabled
         llm_enabled = runner is not None or assistant_llm_enabled()
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
-    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled)
+    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled, structured)
     try:
         METRICS.record(result, time.perf_counter() - t0, seen.get("queue_wait_s"), float(seen.get("tools_s", 0.0)))
     except Exception:    # noqa: BLE001  observability must never change an answer
@@ -229,7 +230,8 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
 
 
 def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
-         seen: dict[str, float], readiness: Any = None, llm_enabled: bool = True) -> dict[str, Any]:
+         seen: dict[str, float], readiness: Any = None, llm_enabled: bool = True,
+         structured: bool = False) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
@@ -246,38 +248,40 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
     seen["queue_wait_s"] = time.perf_counter() - t_gate
     if not got:
         return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
+    system, schema, check = (claims.SYSTEM, claims.SCHEMA, claims.verify) if structured else (ASSISTANT_SYSTEM, ANSWER_SCHEMA, verify)
     try:
         if runner is None:
             from .llm import run_agent
-            runner = lambda q, t, sch, d: run_agent(q, t, sch, d, ASSISTANT_SYSTEM)  # noqa: E731
+            runner = lambda q, t, sch, d: run_agent(q, t, sch, d, system)  # noqa: E731
             if repairer is None:
                 from .llm import repair_answer
-                repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM, timeout=repair_budget[0])  # noqa: E731
+                repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, system, timeout=repair_budget[0],  # noqa: E731
+                                                                       instructions=claims.REPAIR_INSTRUCTIONS if structured else None)
         deadline_s = max(0.0, deadline_s - seen["queue_wait_s"])          # waiting for the generation gate is part of the same budget
         repair_budget[0] = deadline_s
-        out = runner(question, tb, ANSWER_SCHEMA, deadline_s)
+        out = runner(question, tb, schema, deadline_s)
         seen["tools_s"] = float(out.get("tools_s", 0.0))
         ans = out.get("answer")
         if ans is None:
             reason = f"model unavailable or failed: {out.get('failure')}"
         else:
-            v = verify(ans, tb, question)
+            v = check(ans, tb, question)
             repaired = False
             repair_budget[0] = deadline_s - float(out.get("latency_s", 0))      # the repair shares the one overall deadline; with too little left it is skipped
             if not v["ok"] and repairer is not None and repair_budget[0] >= MIN_REPAIR_S:
                 t0 = time.perf_counter()
-                fixed = repairer(question, tb, ans, v["problems"], ANSWER_SCHEMA)
+                fixed = repairer(question, tb, ans, v["problems"], schema)
                 out["latency_s"] = out.get("latency_s", 0) + time.perf_counter() - t0
                 if fixed is not None:
-                    v2 = verify(fixed, tb, question)
+                    v2 = check(fixed, tb, question)
                     if v2["ok"]:
                         ans, v, repaired = fixed, v2, True
                     else:
                         v = v2
             if v["ok"]:
                 status = ans.get("status", "answered")
-                return {**result, "ai_generated": True, "verified": True, "repaired": repaired, "status": status, "answer": ans["answer"] if status == "answered" else NON_ANSWER_TEXT[status],
-                        "claims": ans.get("claims", []),
+                return {**result, "ai_generated": True, "verified": True, "repaired": repaired, "status": status, "answer": (v["answer"] if structured else ans["answer"]) if status == "answered" else NON_ANSWER_TEXT[status],
+                        "claims": v["claims"] if structured else ans.get("claims", []),
                         "tool_calls": out.get("tool_calls", []), "rejected_tool_calls": out.get("rejected", []), "latency_s": round(out.get("latency_s", 0), 2)}
             reason = "answer failed verification"
             result["rejected_claims"] = v["problems"][:5]
