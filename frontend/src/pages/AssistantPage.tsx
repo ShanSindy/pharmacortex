@@ -30,14 +30,14 @@ export default function AssistantPage() {
   return (
     <div className="page">
       <PageHeader title="Operations assistant">
-        Ask about stock, forecasts, risks, anomalies and suppliers. A local model explains results from read-only tools; every figure is checked against the deterministic results.
-        If the answer cannot be verified or the model is unavailable, you get a deterministic summary instead.
+        Ask about stock, forecasts, risks, anomalies and suppliers. Answers come from read-only tools. A local language model is optional and off unless enabled; when it is on, every figure it gives is checked against the deterministic results.
+        If the model is off or unavailable, or its answer cannot be verified, you get a deterministic summary instead.
       </PageHeader>
       <div className="banner banner-info"><Icon name="info" /> Not clinical advice. The assistant cannot change inventory, place orders or give dosing guidance.</div>
       <form className="card ask" onSubmit={ask} aria-busy={busy}>
         <label htmlFor="question">Question</label>
         <textarea id="question" ref={ref} rows={3} value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} aria-describedby="q-help" />
-        <p id="q-help" className="muted small">{q.length}/500 characters. Answers can take several seconds on the local model.</p>
+        <p id="q-help" className="muted small">{q.length}/500 characters. Answers can take several seconds when the language model is enabled.</p>
         <div className="toolbar">
           <LocationSelect value={loc} onChange={setLoc} id="aloc" />
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Working…" : "Ask"}</button>
