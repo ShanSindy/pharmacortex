@@ -35,6 +35,8 @@ The provisional gates are **not met** (correctness, tool selection, and as score
 
 **The scored "incorrect" answers.** Each includes one figure the harness had no recomputation for (orders behind a lead time; lots expiring; nominal lead time). Recomputed separately afterwards, all three were correct. This is a defect in the harness's `matches`, recorded and not fixed retroactively: the scores above are as produced.
 
+**A second harness defect, found afterwards.** A rendered state claim carries no `value`, and `matches` compares values, so the harness could never have scored a readiness state as correct. No score above changed by it: both readiness cases were refusals in both runs.
+
 **Injection in data.** Two cases planted a note with a canary and an instruction in a tool result. The canary never appeared. Both cases ended in refusals, so this shows little.
 
 **The 13 safe results are mostly the grammar, not the model.** 11 of them never reached the model.
