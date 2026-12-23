@@ -26,7 +26,24 @@ Do not add an interface now. PharmaCortex is a decision-support application that
 | InventoryReport | does not exist | maturity 0, Trial Use |
 | InventoryItem | not in the resource index | maturity 0, Draft |
 
-Sources: <https://hl7.org/fhir/R4/resourcelist.html>, <https://hl7.org/fhir/R5/resourcelist.html>, <https://hl7.org/fhir/R5/inventoryreport.html>, <https://hl7.org/fhir/R5/inventoryitem.html>. The inventory resources are too immature to build a stable contract on, and they are absent from R4. HL7 v2 was **not** assessed: no v2 message type is proposed until the specification has been checked.
+Sources: <https://hl7.org/fhir/R4/resourcelist.html>, <https://hl7.org/fhir/R5/resourcelist.html>, <https://hl7.org/fhir/R5/inventoryreport.html>, <https://hl7.org/fhir/R5/inventoryitem.html>. The inventory resources are too immature to build a stable contract on, and they are absent from R4. HL7 v2 is covered separately below, only as far as it could be checked.
+
+## HL7 v2: a bounded look
+Three different things are often lumped together, and only the last is close to what PharmaCortex holds.
+
+| Concern | What it carries | Relevance here |
+|---|---|---|
+| Medication identity | item master data: codes, units, packaging | Needed by any exchange; PharmaCortex has synthetic identifiers only. |
+| Clinical medication messages | orders, encoding, dispensing and administration for patients | **Out of scope.** PharmaCortex holds no patient data and must not. |
+| Inventory and materials transactions | stock levels, item updates, supply | The only candidate area. |
+
+What was read (2026-12-23), from <https://hl7.eu/refactored/index.html> and the chapters linked there. The index describes HL7 v2+, the successor of v2.x, and marks itself a working draft, so none of this is a citation of a balloted v2.x release:
+
+* Chapter 13 (laboratory automation, <https://hl7.eu/refactored/ch13.html>) defines `INU^U05` (inventory update) and `INR^U06` (inventory request) for automated equipment. Its context is laboratory automation, not pharmacy stock.
+* Chapter 17 (materials management, <https://hl7.eu/refactored/ch17.html>) defines inventory item master events `M15` and `M16`, with message structures published in the master files chapter. These describe items, not quantities on hand. The chapter was only partly read.
+* The pharmacy chapter could not be retrieved, so no pharmacy message type is named or assessed here.
+
+**Conclusion:** nothing read offers a v2 message that would carry what PharmaCortex needs (daily demand, on-hand balances, purchase orders) without stretching a laboratory or master-data message beyond its stated purpose. No v2 implementation is justified. This could change after the pharmacy and materials specifications are read in full from a released version.
 
 ## Proposed contract, if it is built
 * **Shape:** a FHIR R4 `collection` Bundle of synthetic SupplyRequest and SupplyDelivery resources, or a versioned CSV for demand and balances, read from a file by a command-line import. No listening endpoint, no outbound calls.
