@@ -364,3 +364,62 @@ def test_the_thinking_setting_does_not_change_the_bounds_of_the_request(monkeypa
     b = got["body"]
     assert b["think"] is False and b["format"] == {"type": "object"} and b["stream"] is False
     assert b["options"]["num_predict"] == 321 and b["options"]["num_ctx"] == 8192 and b["options"]["temperature"] == 0.0
+
+
+def _slow_server(handler_body):
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            handler_body(self)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_the_call_deadline_is_a_total_deadline_even_when_the_server_keeps_sending(monkeypatch):
+    """A reply that arrives one byte at a time never trips an inactivity timeout; the total deadline must still hold."""
+    import time
+
+    def trickle(h):
+        h.send_response(200); h.send_header("Content-Type", "application/json"); h.send_header("Content-Length", "5000"); h.end_headers()
+        try:
+            for _ in range(200):
+                h.wfile.write(b" "); h.wfile.flush(); time.sleep(0.15)
+        except OSError:
+            pass
+
+    srv = _slow_server(trickle)
+    try:
+        monkeypatch.setattr(llm, "HOST", f"http://127.0.0.1:{srv.server_port}")
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError, match="timed out"):
+            llm.chat([{"role": "user", "content": "q"}], timeout=1.0)
+        assert time.monotonic() - t0 < 1.8
+    finally:
+        srv.shutdown()
+
+
+def test_a_server_that_never_answers_ends_at_the_deadline_and_the_run_reports_a_deadline_failure(snap, monkeypatch):
+    import time
+    srv = _slow_server(lambda h: time.sleep(5))
+    try:
+        monkeypatch.setattr(llm, "HOST", f"http://127.0.0.1:{srv.server_port}")
+        monkeypatch.setattr(llm, "MIN_CALL_S", 0.5)
+        t0 = time.monotonic()
+        out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA, deadline_s=2.0)
+        elapsed = time.monotonic() - t0
+    finally:
+        srv.shutdown()
+    assert out["answer"] is None and "DeadlineExceeded" in out["failure"]
+    assert elapsed < 3.2                                                   # the 2 s budget, not the 180 s per-call ceiling
+
+
+def test_an_exhausted_budget_makes_no_request_at_all(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(final_json())])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA, deadline_s=0.5)
+    assert out["answer"] is None and out["failure"].startswith("DeadlineExceeded") and seen == []     # refused before any request, not after

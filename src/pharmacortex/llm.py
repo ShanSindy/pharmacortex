@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -53,9 +54,32 @@ def chat(messages, tools=None, fmt=None, num_predict=1500, timeout=180, temperat
     if think is not None: body["think"] = think
     if tools: body["tools"] = tools
     if fmt: body["format"] = fmt
-    req = urllib.request.Request(HOST + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    return _post_json(HOST + "/api/chat", body, timeout)
+
+
+def _post_json(url: str, body: dict, timeout: float) -> dict:
+    """POST and read the whole JSON reply within `timeout` seconds of TOTAL time (monotonic clock). urllib's own `timeout` limits each socket operation (connect, each
+    read), not the whole exchange, so a server that keeps sending slowly could run past it; the request therefore runs in a helper thread and the caller stops waiting at
+    the deadline. The helper's socket timeout is the same value, so an abandoned request ends by itself and its connection is closed shortly after the deadline."""
+    result: dict = {}
+
+    def work() -> None:
+        try:
+            req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                result["value"] = json.load(r)
+        except BaseException as e:  # noqa: BLE001  (handed to the caller unchanged)
+            result["error"] = e
+
+    t0 = time.monotonic()
+    worker = threading.Thread(target=work, name="model-call", daemon=True)
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        raise TimeoutError(f"model call timed out after {time.monotonic() - t0:.1f}s (total deadline {timeout:.1f}s)")
+    if "error" in result:
+        raise result["error"]
+    return result["value"]
 
 
 def _unparsable_tool_call(e: urllib.error.HTTPError) -> bool:
