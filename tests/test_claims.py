@@ -389,3 +389,21 @@ def test_the_fallback_list_counts_an_item_with_old_demand_as_unknown(snap):
     old = demand[~((demand.location_id == "LOC-A") & (demand.med_id == "MED-001") & (demand.date > snap.as_of - pd.Timedelta(days=60)))]
     out = assistant.deterministic_summary(altered(snap, demand=old), "Show stockout risks at LOC-A")
     assert "1 item(s) unknown" in out["answer"] and "MED-001:" not in out["answer"]
+
+
+def test_a_simulated_probability_is_never_worded_as_certainty(snap):
+    box = ToolBox(snap)
+    box.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": "MED-001"})
+    for p, shown in ((0.0, "<1%"), (1.0, ">99%")):
+        box.results[0]["p_stockout"] = p
+        out = check(box, one(box, "stockout_probability", value=p * 100))
+        assert out["ok"] and f": {shown} (" in out["answer"] and out["claims"][0]["value"] == p * 100
+
+
+def test_no_expiry_figure_when_there_is_no_lot_snapshot_at_all(snap):
+    inv = snap.ds.inventory.copy()
+    inv.loc[(inv.location_id == "LOC-A") & (inv.med_id == "MED-001"), "on_hand"] = 0
+    box = ToolBox(altered(snap, lots=snap.ds.lots.iloc[0:0], inventory=inv))
+    box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "expiring_units_30d"))
+    assert not out["ok"] and "no lot snapshot" in out["problems"][0]["reason"]
