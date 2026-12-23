@@ -438,3 +438,14 @@ def test_the_fallback_list_uses_the_same_gate_and_wording_as_a_verified_claim(sn
     empty = altered(snap, inventory=inv, purchase_orders=po[~((po.location_id == "LOC-A") & (po.med_id == "MED-001"))])
     out = assistant.deterministic_summary(empty, "Will MED-001 run out at LOC-A?")
     assert "100%" not in out["answer"] and (">99% chance" in out["answer"] or "item(s) unknown" in out["answer"])
+
+
+def test_an_expiry_estimate_is_refused_when_recent_demand_is_not_recorded(snap):
+    demand = snap.ds.demand
+    old = demand[~((demand.location_id == "LOC-A") & (demand.med_id == "MED-001") & (demand.date > snap.as_of - pd.Timedelta(days=60)))]
+    box = ToolBox(altered(snap, demand=old))
+    box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "expiring_units_30d"), question="expiry")
+    assert not out["ok"] and "recent demand" in out["problems"][0]["reason"]
+    listed = assistant.deterministic_summary(box.snap, "What is the expiry risk for MED-001 at LOC-A?")
+    assert "1 item(s) unknown" in listed["answer"] and "MED-001:" not in listed["answer"]
