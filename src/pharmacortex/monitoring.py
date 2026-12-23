@@ -97,7 +97,7 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         span = W.iloc[last - WINDOW_DAYS + 1:last + 1]
         expected = int(span.shape[0] * span.shape[1])
         recorded = int(span.count().sum())
-        inputs = W.iloc[max(last - 2 * WINDOW_DAYS + 1, 0):last - WINDOW_DAYS + 1]      # the days the first forecasts of the window were built from
+        inputs = W.iloc[max(last - 2 * WINDOW_DAYS + 1, 0):last - WINDOW_DAYS + 1]      # the 28 days before the first origin (some methods also read further back)
         rows.append({"first_target_day": str(span.index[0].date()), "last_target_day": str(span.index[-1].date()),
                      "data": {"completeness": round(recorded / expected, 4) if expected else None, "missing_series_days": expected - recorded,
                               "input_completeness": round(int(inputs.count().sum()) / inputs.size, 4) if inputs.size else None},
