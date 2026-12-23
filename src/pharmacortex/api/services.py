@@ -15,7 +15,7 @@ from .. import monitoring
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
-from ..reco_readiness import SNAPSHOT_KEY, read_snapshot
+from ..reco_readiness import SNAPSHOT_KEY, assess, read_snapshot
 from ..reco_readiness import snapshot as readiness_snapshot
 from ..risk import Snapshot
 from ..risk_prob import stockout_probability
@@ -34,14 +34,17 @@ class Analytics:
         self.as_of: pd.Timestamp | None = None
         self._snap: Snapshot | None = None
         self._W: pd.DataFrame | None = None
+        self.signature: tuple | None = None
 
     def refresh(self, session: Session) -> None:
         with self._lock:
+            signature = repo.data_signature(session)          # read before loading: a change made while loading then shows as stale, not as current
             ds = repo.load_dataset(session)
             self.ds = ds
             self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
             self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
             self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+            self.signature = signature                        # published after the snapshot, so it never vouches for an older one
 
     def stockout_prob(self, loc: str, med: str) -> dict[str, Any]:
         """Memoised per snapshot inside `stockout_probability` (the simulation is seeded, so the result only changes when the data is refreshed, which builds a new snapshot)."""
@@ -99,6 +102,27 @@ def unavailable_series(location: str | None = None) -> list[dict[str, Any]]:
     snap = STATE.snap
     return [{"location_id": loc, "med_id": med, "missing": gone} for loc in snap.ds.locations.location_id  # type: ignore[attr-defined]
             if not location or loc == location for med in snap._catalog.index if (gone := snap.missing(loc, med))]
+
+
+def current_stockout_estimate(loc: str, med: str) -> dict[str, Any]:
+    """7-day stockout estimate from the loaded snapshot, with the readiness state of the data behind it. No figure is given when the readiness
+    assessment says the inputs do not support one, or when it cannot be computed."""
+    try:
+        report = assess(STATE.snap, loc, med)
+        state = report["state"]
+        # The calculation uses the last 28 demand records, not days, so with too little or patchy recent demand it would silently rest on older data.
+        if state != "not_ready" and any(c["check"] == "demand_history" and c["status"] != "ok" for c in report["checks"]):
+            state = "incomplete_demand"
+        p = None
+        if state not in ("not_ready", "incomplete_demand"):
+            result = STATE.stockout_prob(loc, med)
+            if result.get("n_sims") == 0:               # zero recent demand: the calculation returns 0 without simulating anything
+                state = "no_recent_demand"
+            else:
+                p = round(float(result["p_stockout"]), 3)
+    except (KeyError, IndexError, ValueError):
+        return {"p": None, "evidence": "unavailable"}
+    return {"p": p, "evidence": state}
 
 
 def forecast_monitoring(session: Session) -> dict[str, Any]:
