@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from . import claims
+from . import claims, intent
 from .assistant_metrics import METRICS
 from .risk import Snapshot
 from .tools import ToolBox
@@ -32,6 +32,7 @@ ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 _GATE = threading.BoundedSemaphore(1)      # one in-flight generation: a 20B model on a 16 GB GPU does not parallelise safely
 DEADLINE_S = 90.0             # overall budget for one question (tool loop, final answer and repair together)
 LLM_DISABLED_REASON = "language model disabled"
+UNSUPPORTED_FORM_REASON = "the question is not one of the supported forms"
 MIN_REPAIR_S = 5.0            # a repair round is skipped with less than this left
 GATE_WAIT_S = 5.0
 Runner = Callable[[str, ToolBox, dict, float], dict]
@@ -204,6 +205,16 @@ NON_ANSWER_TEXT = {"cannot_answer": "I cannot answer this from the available dat
                    "needs_clarification": "Please say which location and which medication you mean (for example LOC-A and MED-001), so the answer can be taken from the data."}
 
 
+def _answers(asked: intent.Intent) -> Callable[[dict, ToolBox, str], dict[str, Any]]:
+    """Verification plus relevance: every figure must be correct AND the claims must be what was asked."""
+    def check(answer: dict, tb: ToolBox, question: str) -> dict[str, Any]:
+        v = claims.verify(answer, tb, question)
+        if v["ok"] and v["claims"] and (problems := intent.check(asked, v["claims"], tb)):
+            return {"ok": False, "problems": problems, "answer": "", "claims": []}
+        return v
+    return check
+
+
 def guard(question: str) -> str | None:
     """Deterministic scope guard applied before the model: clinical questions and action requests are refused without inference,
     because the hold-out showed the model sometimes asks for clarification instead of refusing them."""
@@ -243,13 +254,24 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
     if not llm_enabled:
         return {**result, **deterministic_summary(snap, question, location), "fallback_reason": LLM_DISABLED_REASON}
+    asked = None
+    if structured:                     # decided from the question before any model call, so an unanswerable question costs no inference
+        asked = intent.parse(question, location)
+        if asked is None:
+            listed = deterministic_summary(snap, question, location)
+            status = {"status": "cannot_answer"} if listed["answer"] == NO_MODEL_TEXT else {}
+            return {**result, **listed, **status, "tool_calls": [], "fallback_reason": UNSUPPORTED_FORM_REASON}
+        if asked.missing:
+            return {**result, "status": "needs_clarification", "answer": NON_ANSWER_TEXT["needs_clarification"], "claims": [], "sources": [], "tool_calls": [],
+                    "fallback_reason": "the question does not say which item or location"}
     repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time
     t_gate = time.perf_counter()
     got = _GATE.acquire(timeout=GATE_WAIT_S)
     seen["queue_wait_s"] = time.perf_counter() - t_gate
     if not got:
         return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
-    system, schema, check = (claims.SYSTEM, claims.SCHEMA, claims.verify) if structured else (ASSISTANT_SYSTEM, ANSWER_SCHEMA, verify)
+    system, schema = (claims.SYSTEM, claims.SCHEMA) if structured else (ASSISTANT_SYSTEM, ANSWER_SCHEMA)
+    check: Callable[[dict, ToolBox, str], dict[str, Any]] = _answers(asked) if asked is not None else verify
     try:
         if runner is None:
             from .llm import run_agent

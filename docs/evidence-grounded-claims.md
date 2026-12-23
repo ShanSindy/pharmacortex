@@ -20,10 +20,25 @@ The API asks the model for **structured claims only**. There is no prose field. 
 
 Each rendered claim carries: entity, metric, value, unit, period, comparison basis, source tool, evidence id, the data date, data completeness for demand-based figures, and claim type. Tool arguments are the filters, and they are part of the evidence id and entity.
 
-Unchanged: the tool whitelist, read-only access, policy guard, call and repair budgets, deadlines and fallback. `tests/test_claims.py` holds the adversarial cases and mutation tests that switch a control off and show its attack then passes.
+Unchanged: the tool whitelist, read-only access, policy guard, call and repair budgets, deadlines and fallback. `tests/test_claims.py` and `tests/test_intent.py` hold the adversarial cases and mutation tests that switch a control off and show its attack then passes.
+
+## Question relevance (`src/pharmacortex/intent.py`)
+A claim can be correct and still not answer the question. The application reads the request from the question itself, never from anything the model says about it, and only whole questions written in a small set of forms are accepted: one item's stockout probability, stock on hand, open orders, forecast, days of cover, expiry exposure, demand anomalies, replenishment advice or stored readiness; supplier lead time; a two-item comparison; a location's stockout ranking, risk flags or anomalies.
+
+| Question | Result |
+|---|---|
+| one of the forms, complete | the model is asked; every claim must match the requested item, location or supplier, metric and operation |
+| one of the forms, location missing | the application asks for it; no model call |
+| anything else (another horizon, negation, "why", two requests at once) | no model call; the deterministic list if the question is one of its forms, otherwise a plain non-answer |
+
+Where the records hold a more informative figure, a weaker true one does not stand in for it: a stored readiness state cannot be replaced by "evidence found", and "what needs attention" needs all three flag counts. A ranking answer must be the top of the ranking, in order.
+
+Costs of this choice: many reasonable phrasings are refused, and the list questions no longer call the model at all. The forms were written by someone who had seen the development cases and the page's examples, so results on those are not independent evidence of coverage. It is not language understanding.
+
+For an accepted form the application already knows which evidence answers it. It could therefore answer these questions with no model; that would change what the default (model off) shows, so it is left as a proposal.
 
 ## What this does not establish
-* That every rendered figure matches its record says nothing about whether the model chose the facts that answer the question. A truthful but unhelpful or partial selection passes. Relevance is checked only against ids written in the question.
+* That every rendered figure matches its record says nothing about whether the model chose the facts that answer the question. Relevance is checked separately (above), only for the supported forms; a selection can match the form and still leave out context a person would want.
 * Text answers cannot express causes, advice, or anything outside the metric catalogue. Some questions that had answers before now have none.
 * Demand-based figures come from the most recent recorded days, which the sentence dates; expiry figures use the last lot snapshot, which is also dated. Projected units is not offered.
 * **No live model has been run with this format.** Earlier measurements used the prose format and do not apply. The assistant stays experimental and off by default.
