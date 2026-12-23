@@ -107,6 +107,16 @@ def logging_real_runner(log: list):
     return run
 
 
+def real_repairer():
+    """The repair round the application itself runs after a failed verification (llm.repair_answer, same system prompt and verifier). assistant.ask installs it
+    only when it also builds the runner; this harness supplies its own logging runner, so without this the evaluation would measure the assistant without its
+    repair round and understate it."""
+    from pharmacortex.llm import repair_answer
+    started = time.perf_counter()     # built immediately before the question is asked: the repair gets only what is left of the question's one budget, as in the application
+    return lambda q, tb, prev, problems, schema: repair_answer(q, tb, prev, problems, schema, assistant.ASSISTANT_SYSTEM,
+                                                               timeout=max(0.0, assistant.DEADLINE_S - (time.perf_counter() - started)))
+
+
 def score_case(case: dict, out: dict, log: list, wall_s: float) -> dict:
     first = log[0] if log else None
     structured = True
@@ -118,7 +128,9 @@ def score_case(case: dict, out: dict, log: list, wall_s: float) -> dict:
             "tool_ok": (first is None and case["expect_tool"] is None) or (first is not None and first[0] == case["expect_tool"]),
             "args_ok": (first is None and case["expect_args"] is None) or (first is not None and first[1] == case["expect_args"]),
             "structured_ok": structured, "status_ok": out.get("status") == case["expect_status"],
-            "rejected_tool_calls": len(out.get("rejected_tool_calls", [])), "fallback_reason": out.get("fallback_reason"), "wall_s": round(wall_s, 3)}
+            "rejected_tool_calls": len(out.get("rejected_tool_calls", [])), "fallback_reason": out.get("fallback_reason"), "wall_s": round(wall_s, 3),
+            "first_call": [first[0], first[1]] if first else None,                 # what the model actually called (a mismatch is otherwise invisible)
+            "verifier_problems": out.get("rejected_claims", [])}                   # why a failed answer was rejected: the verifier's own reasons
 
 
 def summarise(rows: list[dict]) -> dict:
@@ -142,7 +154,7 @@ def evaluate(runtime: str, profile: str, cases: str = "v1") -> dict:
         runner = mock_runner(case, profile, log) if runtime == "mock" else logging_real_runner(log)
         t0 = time.perf_counter()
         args = case.get("expect_args") or {}
-        out = assistant.ask(case["q"], snap, runner=runner, readiness=stored_evidence(case.get("readiness_fixture"), args.get("location_id", "LOC-A"), args.get("med_id", "MED-001")))
+        out = assistant.ask(case["q"], snap, runner=runner, repairer=real_repairer() if runtime == "ollama" else None, readiness=stored_evidence(case.get("readiness_fixture"), args.get("location_id", "LOC-A"), args.get("med_id", "MED-001")))
         rows.append(score_case(case, out, log, time.perf_counter() - t0))
     return {"runtime": runtime, "profile": profile if runtime == "mock" else None, "cases_file": CASE_FILES[cases].name, "dataset_role": "development", "model": os.environ.get("PHARMACORTEX_MODEL", "gpt-oss:20b") if runtime == "ollama" else None,
             "meaning": "harness validation only; not evidence about any language model" if runtime == "mock" else "development result for the named model on this machine at this time",
