@@ -174,3 +174,41 @@ def test_ask_falls_back_after_one_failed_repair(snap):
 
     out = assistant.ask(Q, snap, runner=scripted(lambda box, r: {"status": "answered", "claims": [fact(box, unit="days")]}), repairer=repair, structured=True)
     assert len(calls) == 1 and not out["ai_generated"] and out["fallback_reason"] == "answer failed verification" and "424242" not in out["answer"]
+
+
+def test_end_to_end_with_a_mocked_runtime_the_real_tool_loop_and_repair_use_the_structured_format(snap, monkeypatch):
+    """Only the HTTP chat call is replaced: real tool execution, schema validation, verification, repair message and rendering."""
+    import json
+
+    from pharmacortex import llm
+    seen = []
+
+    def chat(messages, tools=None, fmt=None, **kw):
+        seen.append({"messages": list(messages), "tools": tools, "fmt": fmt})
+        if tools and not any(m["role"] == "tool" for m in messages):
+            return {"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "get_stockout_probability", "arguments": {"location_id": "LOC-A", "med_id": "MED-001"}}}]}}
+        result = json.loads(next(m["content"] for m in messages if m["role"] == "tool")) if any(m["role"] == "tool" for m in messages) else None
+        repairing = result is None
+        if repairing:
+            result = json.loads(messages[2]["content"].split("\n", 1)[1])[0]
+        claim = {"type": "fact", "source_id": result["source_id"], "metric": "on_hand", "value": result["on_hand"], "unit": "units" if repairing else "days", "med_id": "MED-001", "location_id": "LOC-A"}
+        return {"message": {"role": "assistant", "content": json.dumps({"status": "answered", "claims": [claim]})}}
+
+    monkeypatch.setattr(llm, "chat", chat)
+    out = assistant.ask(Q, snap, llm_enabled=True, structured=True)
+    assert out["ai_generated"] and out["verified"] and out["repaired"] and out["answer"].startswith("On hand for MED-001 at LOC-A: ")
+    repair = seen[-1]
+    assert not repair["tools"] and repair["fmt"] is claims.SCHEMA and claims.REPAIR_INSTRUCTIONS in repair["messages"][-1]["content"]
+    assert seen[0]["messages"][0]["content"] == claims.SYSTEM
+
+
+def test_the_api_asks_for_structured_claims(client, tokens, monkeypatch):
+    seen = {}
+
+    def ask(question, snap, **kw):
+        seen.update(kw)
+        return {"answer": "x", "claims": [], "sources": [], "ai_generated": False, "verified": False, "fallback_reason": "t", "question": question, "as_of": "2026-01-01"}
+
+    monkeypatch.setattr(assistant, "ask", ask)
+    assert client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Which items risk a stockout?"}).status_code == 200
+    assert seen["structured"] is True

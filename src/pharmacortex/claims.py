@@ -123,9 +123,8 @@ def evidence_index(results: list) -> dict[str, Evidence]:
         if not isinstance(sid, str) or sid.split(":")[0] not in CATALOGUE:
             continue
         parts = sid.split(":")
-        entity = {"location_id": x for x in parts if re.fullmatch(r"LOC-[A-Z0-9]+", x)}
-        entity |= {"med_id": x for x in parts if re.fullmatch(r"MED-\d+", x)}
-        entity |= {"supplier_id": x for x in parts if re.fullmatch(r"SUP-\d+", x)}
+        kinds = {"location_id": r"LOC-[A-Z0-9]+", "med_id": r"MED-\d+", "supplier_id": r"SUP-\d+"}
+        entity = {kind: x for kind, pattern in kinds.items() for x in parts if re.fullmatch(pattern, x)}
         seen = index.get(sid)
         if seen is None:
             index[sid] = Evidence(sid, parts[0], entity, dict(rec), set())
