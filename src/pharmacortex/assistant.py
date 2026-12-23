@@ -154,8 +154,11 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool = True) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
+    if llm_enabled is None:        # no explicit choice: an injected runner is used as given; the real model needs the same opt-in the application uses
+        from .api.settings import assistant_llm_enabled
+        llm_enabled = runner is not None or assistant_llm_enabled()
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
     result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled)

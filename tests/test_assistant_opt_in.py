@@ -53,3 +53,16 @@ def test_the_api_calls_the_model_only_after_opt_in(client, tokens, monkeypatch, 
         monkeypatch.setenv("PHARMACORTEX_ASSISTANT_LLM", value)
     r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Which items risk a stockout?"})
     assert r.status_code == 200 and len(seen) == called and r.json()["ai_generated"] is False
+
+
+@pytest.mark.parametrize("value,calls", [(None, 0), ("yes", 0), ("on", 1)])
+def test_a_direct_caller_that_says_nothing_follows_the_same_switch(snap, monkeypatch, value, calls):
+    from pharmacortex import llm
+    seen = []
+    monkeypatch.setattr(llm, "run_agent", lambda *a, **k: seen.append(1) or {"answer": None, "failure": "x", "tool_calls": [], "rejected": []})
+    if value is None:
+        monkeypatch.delenv("PHARMACORTEX_ASSISTANT_LLM", raising=False)
+    else:
+        monkeypatch.setenv("PHARMACORTEX_ASSISTANT_LLM", value)
+    assistant.ask("Which items risk a stockout?", snap)
+    assert len(seen) == calls
