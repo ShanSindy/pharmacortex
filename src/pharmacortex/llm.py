@@ -174,7 +174,9 @@ def repair_answer(question: str, toolbox: ToolBox, previous: dict, problems: lis
             {"role": "assistant", "content": json.dumps(previous, default=str)[:3000]},
             {"role": "user", "content": "Your answer was rejected by the verifier for these reasons: " + json.dumps(problems, default=str)[:1500]
              + ". Answer again as JSON matching the schema. Every figure in the answer text must appear as a claim with the exact value and the "
-               "source_id of the tool result it came from. Use only the tool results above; if they do not contain the answer, set status to cannot_answer."}]
+               "source_id of the tool result it came from. A claim value must be a number that is a field value in that result. Never use part of an identifier "
+               "(a source_id, a supplier or medication id, a date) or a placeholder such as 1 as a value: remove that claim, and remove the figure and statement it supported from the answer text. Keep the claims for the real figures. "
+               "Use only the tool results above; if they do not contain the answer, set status to cannot_answer."}]
     try:
         r = chat(msgs, fmt=answer_schema, num_predict=2000, temperature=0.0, seed=7, timeout=timeout)
         return _valid_json(r["message"]["content"], answer_schema)
