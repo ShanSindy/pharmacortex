@@ -276,17 +276,28 @@ def create_app() -> FastAPI:
     # ---- recommendations (advisory, human review) --------------------------------------------
     @app.get("/recommendations")
     def recommendations(p: Annotated[Principal, Depends(viewer)], session: SessionDep, status: str | None = None) -> dict:
-        ensure_loaded(session)
+        if not services.STATE.ready():
+            services.STATE.refresh(session)        # the list itself needs no snapshot, so an empty database is not an error here
         stmt = select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(200)
         if status:
             stmt = stmt.where(m.Recommendation.status == status)
         rows = session.scalars(stmt).all()
         reviewed_at = services.review_times(session, [r for r in rows if r.status != "pending"])
-        return {"advisory_only": True, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
+        # Today's estimate is not part of the stored recommendation; it is given only for items still awaiting a decision.
+        series = {(r.location_id, r.med_id) for r in rows if r.status == "pending"}
+        data_date = services.STATE.snap.as_of.date() if services.STATE.ready() else None
+        if data_date is None:
+            est = {k: {"p": None, "evidence": "unavailable"} for k in series}
+        elif repo.data_as_of(session) != data_date:       # data was loaded after this process read it
+            est = {k: {"p": None, "evidence": "stale_snapshot"} for k in series}
+        else:
+            est = {k: services.current_stockout_estimate(*k) for k in series}
+        none = {"p": None, "evidence": None}
+        return {"advisory_only": True, "estimate_data_date": str(data_date) if data_date else None, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
                                                    "reviewed_by": r.reviewed_by, "review_note": r.review_note, "created_at": r.created_at.isoformat() if r.created_at else None, "reviewed_at": reviewed_at.get(r.id), "rationale": r.rationale,
                                                    "readiness": read_snapshot(r.rationale),
-                                                   # Today's estimate (from the current snapshot), not part of the stored recommendation; only for items still awaiting a decision.
-                                                   "current_stockout_p_7d": services.current_stockout_probability(r.location_id, r.med_id) if r.status == "pending" else None} for r in rows]}
+                                                   "current_stockout_p_7d": (e := est.get((r.location_id, r.med_id), none) if r.status == "pending" else none)["p"],
+                                                   "current_stockout_evidence": e["evidence"]} for r in rows]}
 
     @app.post("/recommendations/generate")
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:

@@ -381,3 +381,69 @@ def test_pending_recommendations_carry_the_current_stockout_estimate_and_decided
     client.post(f"/recommendations/{first['id']}/review", headers=tokens["ana"], json={"decision": "rejected", "note": "checking the column"})
     after = {r["id"]: r for r in client.get("/recommendations", headers=tokens["vera"]).json()["items"]}
     assert after[first["id"]]["current_stockout_p_7d"] is None
+
+
+def test_no_estimate_is_shown_when_the_evidence_does_not_support_one(monkeypatch):
+    from pharmacortex.api import services
+
+    class Snap:
+        as_of = None
+
+    class State:
+        snap = Snap()
+
+        def stockout_prob(self, loc, med):
+            return {"p_stockout": 0.42}
+
+    monkeypatch.setattr(services, "STATE", State())
+    for state, demand, shown, evidence in (("ready", "ok", 0.42, "ready"), ("ready_with_warnings", "ok", 0.42, "ready_with_warnings"), ("not_ready", "ok", None, "not_ready"),
+                                           ("ready_with_warnings", "warning", None, "incomplete_demand")):      # little or patchy recent demand: the estimate would rest on older records
+        monkeypatch.setattr(services, "assess", lambda *a, state=state, demand=demand: {"state": state, "checks": [{"check": "demand_history", "status": demand}]})
+        assert services.current_stockout_estimate("LOC-A", "MED-001") == {"p": shown, "evidence": evidence}
+
+    def broken(*a):
+        raise ValueError("no usable demand")
+
+    monkeypatch.setattr(services, "assess", broken)
+    assert services.current_stockout_estimate("LOC-A", "MED-001") == {"p": None, "evidence": "unavailable"}
+
+
+def test_an_estimate_is_withheld_when_the_loaded_snapshot_is_behind_the_database(client, tokens, monkeypatch):
+    import datetime as dt
+
+    from pharmacortex.api import db, repo
+    from pharmacortex.api import models as m
+    with db.session() as s:     # a pending row of its own, so the test does not depend on what earlier tests reviewed
+        s.add(m.Recommendation(as_of=dt.date(2025, 1, 1), location_id="LOC-A", med_id="MED-001", advised_qty=1, rationale={}, status="pending"))
+        s.commit()
+    monkeypatch.setattr(repo, "data_as_of", lambda session: dt.date(2099, 1, 1))
+    pending = [r for r in client.get("/recommendations", headers=tokens["vera"]).json()["items"] if r["status"] == "pending"]
+    assert pending and all(r["current_stockout_p_7d"] is None and r["current_stockout_evidence"] == "stale_snapshot" for r in pending)
+
+
+def test_the_estimate_gate_works_on_real_assessments_of_complete_and_gappy_data(monkeypatch):
+    import pandas as pd
+
+    from pharmacortex.api import services
+    from pharmacortex.risk import Snapshot
+    from pharmacortex.risk_prob import stockout_probability
+    from pharmacortex.synth import generate
+
+    ds = generate(seed=5, n_meds=3, days=200, slow_movers=0)
+    as_of = ds.inventory.date.max()
+
+    def estimate(dataset):
+        snap = Snapshot(dataset, as_of)
+
+        class State:
+            pass
+
+        State.snap = snap
+        State.stockout_prob = staticmethod(lambda loc, med: stockout_probability(snap, loc, med))
+        monkeypatch.setattr(services, "STATE", State)
+        return services.current_stockout_estimate("LOC-A", "MED-001")
+
+    full = estimate(ds)
+    assert full["p"] is not None and full["evidence"] in ("ready", "ready_with_warnings")
+    gap = ds.demand[~((ds.demand.location_id == "LOC-A") & (ds.demand.med_id == "MED-001") & (ds.demand.date > as_of - pd.Timedelta(days=20)))]
+    assert estimate(type(ds)(**{**vars(ds), "demand": gap}))["p"] is None

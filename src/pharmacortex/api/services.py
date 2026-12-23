@@ -14,7 +14,7 @@ from .. import forecast as fc
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
-from ..reco_readiness import SNAPSHOT_KEY, read_snapshot
+from ..reco_readiness import SNAPSHOT_KEY, assess, read_snapshot
 from ..reco_readiness import snapshot as readiness_snapshot
 from ..risk import Snapshot
 from ..risk_prob import stockout_probability
@@ -93,12 +93,19 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
 
-def current_stockout_probability(loc: str, med: str) -> float | None:
-    """7-day stockout probability from the current snapshot (memoised); None if this series is not in the current data."""
+def current_stockout_estimate(loc: str, med: str) -> dict[str, Any]:
+    """7-day stockout estimate from the loaded snapshot, with the readiness state of the data behind it. No figure is given when the readiness
+    assessment says the inputs do not support one, or when it cannot be computed."""
     try:
-        return round(float(STATE.stockout_prob(loc, med)["p_stockout"]), 3)
-    except KeyError:
-        return None
+        report = assess(STATE.snap, loc, med)
+        state = report["state"]
+        # The calculation uses the last 28 demand records, not days, so with too little or patchy recent demand it would silently rest on older data.
+        if state != "not_ready" and any(c["check"] == "demand_history" and c["status"] != "ok" for c in report["checks"]):
+            state = "incomplete_demand"
+        p = None if state in ("not_ready", "incomplete_demand") else round(float(STATE.stockout_prob(loc, med)["p_stockout"]), 3)
+    except (KeyError, IndexError, ValueError):
+        return {"p": None, "evidence": "unavailable"}
+    return {"p": p, "evidence": state}
 
 
 def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
