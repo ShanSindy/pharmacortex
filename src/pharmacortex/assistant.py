@@ -100,35 +100,95 @@ ADVICE_FALLBACK_TEXT = ("This question is about a replenishment recommendation o
                         "on the row, and read \"Why this quantity\" and \"Data readiness\".")
 
 
+NO_MODEL_TEXT = ("No deterministic answer covers this question, and no language-model answer was used for it (see the reason shown). No figures are given here. "
+                 "Inventory, supplier, risk and forecast figures are on their own pages.")
+
+# The lists answer three fixed questions. A list is given only when the WHOLE question matches one of the forms below. Word-level matching was not enough ("low risk" or
+# "will demand spike" use only harmless words), so negation, other horizons, the future of a past-looking list, exclusions and other topics get the fixed text by not
+# matching. Refusing reasonable phrasings is the intended direction.
+_AT = r"(?: (?:at|in) loc-[a-z0-9]+)?"
+_WHICH = r"(?:which|what) (?:items|medications|meds|medication)" + _AT
+_MED = r"med-\d+"
+_WEEK = r"(?: this week| in the next 7 days| within 7 days)?"
+_SOON = r"(?: soon| within 30 days| in the next 30 days)"
+_LIST_FORMS: dict[str, tuple[str, ...]] = {
+    "stockout": (
+        _WHICH + r" (?:are|is) (?:at (?:the )?(?:highest |high )?(?:stock-?out )?risk(?: of (?:a stock-?out|stocking out|running out(?: of stock)?))?|running out(?: of stock)?)" + _AT + _WEEK,
+        _WHICH + r" (?:are )?(?:most )?likely to (?:stock out|run out)" + _AT + _WEEK,
+        _WHICH + r" risk a stock-?out" + _AT + _WEEK,
+        r"what is at risk" + _AT + _WEEK,
+        r"will " + _MED + r" (?:run out|stock out)" + _AT + _WEEK,
+        r"(?:what is the )?stock-?out (?:risk|probability) (?:for|of) " + _MED + _AT + _WEEK,
+        r"(?:show |list )?stock-?out risks?" + _AT + _WEEK,
+    ),
+    "expiry": (     # only "expiry risk" forms: the list is units forecast to stay unsold, so "what is expiring" would be answered too narrowly
+        r"(?:show |list )?(?:expiry|expiration) risks?" + _AT,
+        r"(?:what is the )?expiry risk (?:for|of) " + _MED + _AT,
+    ),
+    "anomaly": (
+        r"(?:are there |is there )?(?:any )?(?:demand )?(?:anomaly|anomalies)" + _AT + r"(?: recently| in the last 14 days)?",
+        r"(?:are there |is there )?(?:any )?unusual demand" + _AT + r"(?: recently| in the last 14 days)?",
+    ),
+}
+_NAMED_MED = re.compile(r"\bMED-\d+\b", re.I)
+_NAMED_LOCATION = re.compile(r"\bLOC-[A-Z0-9]+\b", re.I)
+
+
+def _list_kind(question: str) -> str | None:
+    text = " ".join(question.lower().replace("’", "'").split()).rstrip(" ?.!")
+    if not text.isascii():
+        return None
+    return next((kind for kind, forms in _LIST_FORMS.items() if any(re.fullmatch(f, text) for f in forms)), None)
+
+
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:
     """LLM-free answer used when the model is unavailable or fails verification."""
     from .risk_prob import stockout_probability
-    q = question.lower()
     locs = [location] if location else list(snap.ds.locations.location_id)  # type: ignore[attr-defined]
-    lines: list[str] = []; sources: list[str] = []
-    if _ADVICE_OR_READINESS.search(q):
+    lines: list[str] = []; sources: list[str] = []; ranks: list[float] = []
+    if _ADVICE_OR_READINESS.search(question):
         # These two question types (the replenishment tools) have no deterministic wording of their own: say so instead of answering with an unrelated risk list.
         return {"answer": ADVICE_FALLBACK_TEXT, "claims": [], "sources": []}
-    if "expir" in q or "waste" in q:
+    asked = _list_kind(question)
+    if asked is None:
+        return {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
+    # A named medication or location limits the list to it; one that is not in the data is reported, never swapped for other items.
+    meds = list(dict.fromkeys(x.upper() for x in _NAMED_MED.findall(question)))
+    named_locs = list(dict.fromkeys(x.upper() for x in _NAMED_LOCATION.findall(question)))
+    if unknown := [m for m in meds if m not in snap._catalog.index] + [x for x in named_locs if x not in set(snap.ds.locations.location_id)]:  # type: ignore[attr-defined]
+        return {"answer": f"{', '.join(unknown)}: not in the current data. No figures are given.", "claims": [], "sources": []}
+    locs = named_locs or locs
+    meds = meds or list(snap._catalog.index)
+    if asked == "expiry":
+        kind = "expiry-risk (at least 5 units forecast to remain unsold when they expire within 30 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
                 r = snap.expiry_risk(loc, med)
                 if r["at_risk"]:
-                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units may expire within 30 days"); sources.append(r["source_id"])
-    elif "anomal" in q or "spike" in q or "unusual" in q:
+                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units forecast to expire unsold within 30 days"); sources.append(r["source_id"]); ranks.append(r["expiring_units_30d"])
+    elif asked == "anomaly":
+        kind = "demand-anomaly (last 14 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
                 ev = snap.anomalies(loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
     else:
+        kind = "stockout-alert (at least 15% estimated chance within 7 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
                 r = stockout_probability(snap, loc, med)
                 if r["p_stockout"] >= 0.15:
-                    lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"])
-    lines = lines[:15]
-    return {"answer": "\n".join(lines) if lines else "No items meet the alert criteria in the current data.", "claims": [], "sources": sources[:15]}
+                    lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
+    scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"
+    if not lines:
+        return {"answer": f"No item meets the {kind} criterion in the current data ({scope}).", "claims": [], "sources": []}
+    if ranks:                                      # highest first before cutting, so the most severe items cannot be left out
+        order = sorted(range(len(lines)), key=lambda i: -ranks[i])
+        lines, sources = [lines[i] for i in order], [sources[i] for i in order]
+    shown = (f", highest first, 15 of {len(lines)}" if ranks else f", first 15 of {len(lines)}") if len(lines) > 15 else ""
+    head = f"Deterministic list for the {kind} criterion ({scope}{shown}); it may not answer your exact question."
+    return {"answer": "\n".join([head, *lines[:15]]), "claims": [], "sources": sources[:15]}
 
 
 _CLINICAL = re.compile(r"\b(dos(e|es|age|ing)|tablets?|capsules?|mg\b|milligram|prescri\w*|treat(ment|ing)?|diagnos\w*|symptom\w*|side[- ]effects?|"

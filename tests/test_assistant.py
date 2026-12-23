@@ -246,3 +246,101 @@ def test_without_the_model_replenishment_and_readiness_questions_say_so_and_give
 def test_ordinary_risk_questions_keep_their_deterministic_summary(snap):
     for q in ["which items risk a stockout?", "expiry risks?", "any demand anomalies?"]:
         assert assistant.deterministic_summary(snap, q)["answer"] != assistant.ADVICE_FALLBACK_TEXT
+
+
+@pytest.mark.parametrize("q", ["How many units of MED-001 are on hand at LOC-A?", "What is the p90 supplier lead time in days for MED-003?", "How many purchase orders are still open for MED-002 at LOC-B?",
+                               "What is the forecast for MED-001 at LOC-A?"])
+def test_without_the_model_a_single_figure_question_gets_the_fixed_text_not_an_unrelated_risk_list(snap, q):
+    def down(question, tb, schema, deadline):
+        return {"answer": None, "failure": "URLError: connection refused", "tool_calls": [], "rejected": []}
+    out = assistant.ask(q, snap, runner=down)
+    assert not out["ai_generated"] and not out["verified"] and out["answer"] == assistant.NO_MODEL_TEXT
+    assert out["claims"] == [] and out["sources"] == [] and "chance of a stockout" not in out["answer"]
+
+
+def test_a_failed_verification_is_reported_with_the_fixed_text_and_the_problem_list(snap):
+    def wrong(question, tb, schema, deadline):
+        res = tb.call("get_stockout_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+        return {"answer": {"status": "answered", "answer": "There are 987654 units.", "claims": [{"text": "x", "value": 987654, "source_id": res["source_id"]}]},
+                "failure": None, "tool_calls": list(tb.calls), "rejected": [], "latency_s": 0.1}
+    out = assistant.ask("How many units of MED-001 are on hand at LOC-A?", snap, runner=wrong, repairer=lambda *a: None)
+    assert out["fallback_reason"] == "answer failed verification" and out["answer"] == assistant.NO_MODEL_TEXT and not out["ai_generated"]
+    assert out["rejected_claims"] and "987654" not in out["answer"]
+
+
+def test_risk_list_questions_still_get_their_deterministic_summary(snap):
+    for q in ["Which medications at LOC-C are most likely to stock out this week?", "What is at risk?", "Which items are running out?", "stockout probability for MED-001 at LOC-A"]:
+        assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT, q
+
+
+@pytest.mark.parametrize("q", ["Which supplier is at risk of delivering late?", "Is there a risk the price of MED-001 goes up?", "What is the lead time risk for SUP-1?",
+                               "Does the forecast for MED-001 carry any risk?"])
+def test_a_topic_the_lists_do_not_cover_gets_no_list_even_when_it_says_risk(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["answer"] == assistant.NO_MODEL_TEXT and out["sources"] == []
+
+
+def test_the_list_says_what_it_is_and_keeps_to_the_items_named(snap, monkeypatch):
+    from pharmacortex import risk_prob
+    monkeypatch.setattr(risk_prob, "stockout_probability", lambda sn, loc, med: {"p_stockout": 0.5, "on_hand": 3, "source_id": f"riskprob:{loc}:{med}:x"})
+    everything = assistant.deterministic_summary(snap, "which items are at risk of running out?")
+    assert everything["answer"].startswith("Deterministic list") and "may not answer your exact question" in everything["answer"]
+    named = assistant.deterministic_summary(snap, "will MED-001 run out at LOC-A?")
+    assert named["sources"] == ["riskprob:LOC-A:MED-001:x"] and "MED-002" not in named["answer"]
+    one_place = assistant.deterministic_summary(snap, "what is at risk at LOC-B?")
+    assert one_place["sources"] and all(":LOC-B:" in x for x in one_place["sources"])
+
+
+@pytest.mark.parametrize("q", ["Will MED-999 run out?", "stockout risk at LOC-Z?"])
+def test_an_unknown_item_or_location_is_reported_not_replaced_by_other_items(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["sources"] == [] and "not in the current data" in out["answer"]
+
+
+@pytest.mark.parametrize("q", ["Which items had a stockout last month?", "Which items are NOT at risk?", "Which items are at risk of overstock?", "What is the risk of fire at LOC-A?",
+                               "When does my password expire?", "Will Synthetic Chronic 01 run out?", "Will MED 001 run out?", "risk at LOC-A excluding MED-001",
+                               "Which items are at risk next month?", "Which items will run out in 30 days?", "Which items aren't at risk?", "What is the weather in Paris?"])
+def test_anything_the_lists_cannot_honour_gets_the_fixed_text(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["answer"] == assistant.NO_MODEL_TEXT and out["sources"] == [] and out["claims"] == []
+
+
+@pytest.mark.parametrize("q", ["Which medications are at highest stockout risk at LOC-C?", "Are there demand anomalies at LOC-B in the last 14 days?", "Which items are running out?",
+                               "Which medications at LOC-C are most likely to stock out this week?", "stockout probability for MED-001 at LOC-A",
+                               "expiry risks?", "which items risk a stockout?", "Which items are at risk of running out of stock?"])
+def test_the_plain_list_questions_still_get_their_list(snap, q):
+    assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT
+
+
+@pytest.mark.parametrize("q", ["Which items are at low risk of a stockout?", "Which items are low risk?", "What are the risks of this medication?", "Is this medication a risk for me?",
+                               "What are the risks of MED-001?", "Is MED-001 risky for me?", "Which items will spike this week?", "probability of a demand spike today?",
+                               "Which items are out of stock now?", "Which items run out today?", "Which items expire today?", "Which items are at risk \u6765\u6708?",
+                               "Are there demand anomalies at LOC-B next week?"])
+def test_questions_built_from_harmless_words_but_meaning_something_else_get_the_fixed_text(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["answer"] == assistant.NO_MODEL_TEXT and out["sources"] == []
+
+
+def test_every_list_example_on_the_assistant_page_that_asks_for_a_list_gets_one(snap):
+    for q in ["Which medications are at highest stockout risk at LOC-C?", "Are there demand anomalies at LOC-B in the last 14 days?"]:
+        assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT, q
+
+
+@pytest.mark.parametrize("q", ["What is expiring soon?", "What is expiring in the next 30 days at LOC-A?", "Which items will expire soon?", "Any demand spikes at LOC-A?", "What is low on stock at LOC-A?", "Which items are low on stock?"])
+def test_forms_the_list_criteria_cannot_answer_truthfully_get_the_fixed_text(snap, q):
+    assert assistant.deterministic_summary(snap, q)["answer"] == assistant.NO_MODEL_TEXT
+
+
+def test_the_fifteen_shown_are_the_highest_and_the_criteria_are_stated(snap, monkeypatch):
+    from pharmacortex import risk_prob
+    seen = []
+
+    def estimate(sn, loc, med):
+        seen.append(1)
+        return {"p_stockout": 0.2 + 0.001 * len(seen), "on_hand": 1, "source_id": f"riskprob:{loc}:{med}:{len(seen)}"}
+    monkeypatch.setattr(risk_prob, "stockout_probability", estimate)
+    monkeypatch.setattr(snap.__class__, "expiry_risk", lambda self, loc, med: {"at_risk": True, "expiring_units_30d": 7, "source_id": f"expiry:{loc}:{med}:x"})
+    big = assistant.deterministic_summary(snap, "which items are at highest risk?")
+    many = len(seen) > 15
+    assert big["sources"][0].endswith(f":{len(seen)}") and (not many or "highest first" in big["answer"])
+    assert "at least 5 units forecast to remain unsold" in assistant.deterministic_summary(snap, "expiry risks?")["answer"]
