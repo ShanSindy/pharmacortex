@@ -112,10 +112,10 @@ _WEEK = r"(?: this week| in the next 7 days| within 7 days)?"
 _SOON = r"(?: soon| within 30 days| in the next 30 days)"
 _LIST_FORMS: dict[str, tuple[str, ...]] = {
     "stockout": (
-        _WHICH + r" (?:are|is) (?:at (?:the )?(?:highest |high )?(?:stock-?out )?risk(?: of (?:a stock-?out|stocking out|running out(?: of stock)?))?|running out(?: of stock)?|low (?:on )?stock)" + _AT + _WEEK,
+        _WHICH + r" (?:are|is) (?:at (?:the )?(?:highest |high )?(?:stock-?out )?risk(?: of (?:a stock-?out|stocking out|running out(?: of stock)?))?|running out(?: of stock)?)" + _AT + _WEEK,
         _WHICH + r" (?:are )?(?:most )?likely to (?:stock out|run out)" + _AT + _WEEK,
         _WHICH + r" risk a stock-?out" + _AT + _WEEK,
-        r"what is (?:at risk|low (?:on )?stock)" + _AT + _WEEK,
+        r"what is at risk" + _AT + _WEEK,
         r"will " + _MED + r" (?:run out|stock out)" + _AT + _WEEK,
         r"(?:what is the )?stock-?out (?:risk|probability) (?:for|of) " + _MED + _AT + _WEEK,
         r"(?:show |list )?stock-?out risks?" + _AT + _WEEK,
