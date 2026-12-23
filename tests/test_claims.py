@@ -263,7 +263,7 @@ def test_expiry_figures_state_the_date_of_the_lot_data(snap):
     box = ToolBox(snap)
     box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
     out = check(box, one(box, "lots_within_30d"))
-    assert out["ok"] and f"lot data from {snap._lot_date.date()}" in out["answer"]
+    assert out["ok"] and f"lot quantities as of {snap._lot_date.date()}" in out["answer"]
 
 
 def test_another_medications_supplier_does_not_answer_a_lead_time_question(snap):
@@ -282,3 +282,59 @@ def test_a_comparison_keeps_the_basis_and_both_completeness_notes_and_names_the_
     out = check(box, {"type": "comparison", "source_id": a["source_id"], "other_source_id": b["source_id"], "metric": "stockout_probability", "relation": relation}, question="compare")
     assert out["ok"] and "simulation estimate" in out["answer"] and out["answer"].count("most recent recorded days") == 2
     assert out["claims"][0]["source_tool"] == "rank_stockout_probability"
+
+
+# ---- a figure must not stand on evidence that cannot support it -----------------------------------------------------------------------------------------------------
+def altered(snap, **frames):
+    return Snapshot(type(snap.ds)(**{**vars(snap.ds), **frames}), snap.as_of)
+
+
+def test_expiry_is_not_quoted_without_lot_records_for_stock_on_hand(snap):
+    lots = snap.ds.lots[~((snap.ds.lots.location_id == "LOC-A") & (snap.ds.lots.med_id == "MED-001"))]
+    box = ToolBox(altered(snap, lots=lots))
+    box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "expiring_units_30d"))
+    assert box.snap.on_hand("LOC-A", "MED-001") > 0 and not out["ok"] and "no lot records" in out["problems"][0]["reason"]
+
+
+def test_expiry_is_not_quoted_when_the_lot_snapshot_holds_stock_that_has_expired_since(snap):
+    lots = snap.ds.lots.copy()
+    mine = (lots.location_id == "LOC-A") & (lots.med_id == "MED-001") & (lots.date == snap._lot_date)
+    lots.loc[mine, "date"] = snap._lot_date
+    lots.loc[mine, "expiry"] = snap.as_of - pd.Timedelta(days=1)
+    box = ToolBox(altered(snap, lots=lots))
+    box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "expiring_units_30d"))
+    assert mine.any() and not out["ok"] and "expired" in out["problems"][0]["reason"]
+
+
+def test_no_anomaly_count_without_enough_history_for_a_baseline(snap):
+    demand = snap.ds.demand
+    short = demand[~((demand.location_id == "LOC-A") & (demand.med_id == "MED-001") & (demand.date <= snap.as_of - pd.Timedelta(days=20)))]
+    box = ToolBox(altered(snap, demand=short))
+    box.call("get_anomalies", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "anomaly_events"))
+    assert not out["ok"] and "baseline" in out["problems"][0]["reason"]
+
+
+def test_missing_stored_readiness_is_not_worded_as_stored_evidence(snap):
+    box = ToolBox(snap, readiness={})
+    box.call("get_recommendation_readiness", {"location_id": "LOC-A", "med_id": "MED-001"})
+    out = check(box, one(box, "evidence_found"))
+    assert out["ok"] and "no stored recommendation" in out["answer"] and "as stored with" not in out["answer"]
+
+
+def test_a_probability_difference_within_simulation_noise_says_so(snap):
+    box = ToolBox(snap)
+    a, b = (box.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": m}) for m in ("MED-001", "MED-002"))
+    box.results[0]["p_stockout"], box.results[1]["p_stockout"] = 0.035, 0.030
+    out = check(box, {"type": "comparison", "source_id": a["source_id"], "other_source_id": b["source_id"], "metric": "stockout_probability", "relation": "higher"}, question="compare")
+    assert out["ok"] and "within the noise of the simulation" in out["answer"]
+
+
+def test_a_zero_probability_from_no_demand_says_nothing_was_simulated(snap):
+    box = ToolBox(snap)
+    box.call("get_stockout_probability", {"location_id": "LOC-A", "med_id": "MED-001"})
+    box.results[0].update(p_stockout=0.0, forecast_daily=0.0, n_sims=0)
+    out = check(box, one(box, "stockout_probability"))
+    assert out["ok"] and "nothing was simulated" in out["answer"]

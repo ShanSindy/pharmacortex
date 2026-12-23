@@ -22,6 +22,9 @@ Each rendered claim carries: entity, metric, value, unit, period, comparison bas
 
 Unchanged: the tool whitelist, read-only access, policy guard, call and repair budgets, deadlines and fallback. `tests/test_claims.py` holds the adversarial cases and mutation tests that switch a control off and show its attack then passes.
 
+## Figures that are refused or qualified
+Some tools return 0 when there is nothing to compute from. Expiry figures are refused with no lot records for stock on hand, or when the last weekly lot snapshot holds stock that has expired since (this makes the refusal fairly common). Anomaly counts are refused without enough history for a baseline. A zero probability with no recorded demand says nothing was simulated, a probability difference smaller than the simulation's noise says so, and a missing stored recommendation is not worded as stored evidence.
+
 ## What this does not establish
 * That every rendered figure matches its record says nothing about whether the model chose the facts that answer the question. A truthful but unhelpful or partial selection passes. Relevance is checked only against ids written in the question.
 * Text answers cannot express causes, advice, or anything outside the metric catalogue. Some questions that had answers before now have none.
