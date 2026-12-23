@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import forecast as fc
+from .. import monitoring
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
@@ -98,6 +99,15 @@ def unavailable_series(location: str | None = None) -> list[dict[str, Any]]:
     snap = STATE.snap
     return [{"location_id": loc, "med_id": med, "missing": gone} for loc in snap.ds.locations.location_id  # type: ignore[attr-defined]
             if not location or loc == location for med in snap._catalog.index if (gone := snap.missing(loc, med))]
+
+
+def forecast_monitoring(session: Session) -> dict[str, Any]:
+    """Past windows of the served forecasts against recorded demand, for the active configuration. Report only: reads, computes, writes nothing."""
+    cfg, model_id = active_router(session)
+    ds, W = STATE.ds, STATE.W
+    assert ds is not None
+    classes = ds.catalog.set_index("med_id")["class"].astype(str).to_dict()
+    return {"as_of": str((STATE.as_of if STATE.as_of is not None else W.index[-1]).date()), "model": {"model_version_id": model_id, "fingerprint": cfg["fingerprint"]}, **monitoring.forecast_report(W, classes, cfg, series=[(loc, med) for loc in ds.locations.location_id for med in ds.catalog.med_id], as_of=STATE.as_of)}
 
 
 def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
