@@ -71,5 +71,15 @@ def load_dataset(session: Session) -> Dataset:
                    d(q("select * from stockout_events"), "date"), d(q("select date, location_id, med_id, qty from waste_events"), "date"), {})
 
 
+def data_signature(session: Session) -> tuple:
+    """A cheap summary of the loaded data, to notice that the database changed since a process read it: a reload gets new lot ids, and most corrections change a total.
+    An edit that leaves every one of these unchanged is not detected."""
+    return tuple(session.execute(select(
+        select(func.max(m.InventoryBalance.date)).scalar_subquery(), select(func.sum(m.InventoryBalance.on_hand)).scalar_subquery(),
+        select(func.count()).select_from(m.DemandDaily).scalar_subquery(), select(func.sum(m.DemandDaily.demanded)).scalar_subquery(),
+        select(func.max(m.Lot.id)).scalar_subquery(), select(func.sum(m.Lot.qty)).scalar_subquery(),
+        select(func.count()).select_from(m.PurchaseOrder).scalar_subquery(), select(func.sum(m.PurchaseOrder.qty_received)).scalar_subquery())).one())
+
+
 def data_as_of(session: Session) -> dt.date | None:
     return session.scalar(select(m.InventoryBalance.date).order_by(m.InventoryBalance.date.desc()).limit(1))
