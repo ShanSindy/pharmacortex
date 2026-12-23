@@ -108,7 +108,8 @@ def _compute_stockout_probability(snap: Snapshot, loc: str, med: str, horizon: i
     hist = supplier_history(snap, sup)
     pend = snap.pipeline(loc, med)
     if f <= 0:
-        return {"p_stockout": 0.0, "forecast_daily": 0.0, "dispersion": None, "n_sims": 0, "on_hand": on_hand, "pending_orders": len(pend)}
+        return {"p_stockout": 0.0, "forecast_daily": 0.0, "dispersion": None, "n_sims": 0, "on_hand": on_hand, "pending_orders": len(pend),
+                "source_id": f"riskprob:{loc}:{med}:{snap.as_of.date()}"}
     # negative-binomial parameters (fall back to Poisson when var <= mean)
     if var > f * 1.05:
         r = f * f / (var - f); p = r / (r + f)
