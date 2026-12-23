@@ -11,6 +11,7 @@ from typing import Any
 
 import pandas as pd
 
+from .risk import Snapshot
 from .tools import ToolBox
 
 
@@ -191,20 +192,31 @@ CHECKS = [check_conflict, check_present, check_entity, check_relevant, check_uni
 ANOMALY_LOOKBACK, MIN_BASELINE_DAYS = 14, 14
 
 
+def unknown_expiry(snap: Snapshot, loc: str, med: str) -> str | None:
+    """Why an expiry figure for this item would not mean what it says, or None."""
+    lots = snap.lots(loc, med)
+    if not lots and snap.on_hand(loc, med) > 0:
+        return "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
+    stale = snap._lot_date < snap.as_of
+    if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
+        return "the last lot snapshot holds stock that has since expired, so the figure would mislead"
+    return None
+
+
+def unknown_anomalies(snap: Snapshot, loc: str, med: str) -> str | None:
+    if len(snap._series.get((loc, med), [])) < ANOMALY_LOOKBACK + MIN_BASELINE_DAYS:
+        return "too little recorded history for a baseline, so a count of anomalies is unknown (not zero)"
+    return None
+
+
 def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | None:
     """The tools return 0 when there is nothing to compute from. Such a zero, and an expiry figure built on stock that has since expired, is not quoted."""
     snap, loc, med = toolbox.snap, e.entity.get("location_id"), e.entity.get("med_id")
     if e.prefix == "expiry" and loc and med:
-        lots = snap.lots(loc, med)
-        if not lots and snap.on_hand(loc, med) > 0:
-            return "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
-        stale = snap._lot_date < snap.as_of
-        if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
-            return "the last lot snapshot holds stock that has since expired, so the figure would mislead"
+        return unknown_expiry(snap, loc, med)
     if e.prefix == "anomaly" or m.field == "anomaly_flag_count":
-        keys = [(loc, med)] if med else [(loc, other) for other in snap._catalog.index]
-        if any(len(snap._series.get(k, [])) < ANOMALY_LOOKBACK + MIN_BASELINE_DAYS for k in keys):
-            return "too little recorded history for a baseline, so a count of anomalies is unknown (not zero)"
+        meds = [med] if med else list(snap._catalog.index)
+        return next((reason for other in meds if (reason := unknown_anomalies(snap, str(loc), str(other)))), None)
     return None
 
 
