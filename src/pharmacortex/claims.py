@@ -195,6 +195,8 @@ ANOMALY_LOOKBACK, MIN_BASELINE_DAYS = 14, 14
 
 def unknown_expiry(snap: Snapshot, loc: str, med: str) -> str | None:
     """Why an expiry figure for this item would not mean what it says, or None."""
+    if pd.isna(snap._lot_date):
+        return "there is no lot snapshot, so expiry exposure is unknown (not zero)"
     lots = snap.lots(loc, med)
     if not lots and snap.on_hand(loc, med) > 0:
         return "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
@@ -285,6 +287,8 @@ def _who(entity: dict) -> str:
 
 def _figure(e: Evidence, m: Metric) -> str:
     value = _shown(_get(e.record, m.field), m.unit)
+    if m.field == "p_stockout" and not 1 <= value <= 99:
+        return "<1%" if value < 1 else ">99%"                # a simulation cannot show certainty
     return f"{value}%" if m.unit == "percent" else str(value).replace("_", " ") if m.unit == "state" else f"{value} {m.unit}"
 
 
