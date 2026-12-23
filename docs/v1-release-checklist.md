@@ -16,14 +16,17 @@ Scope of 1.0: the synthetic-data portfolio release of PharmaCortex. It is **not*
 - [ ] README: status, what it does, synthetic-data and not-a-medical-device statements, how to run, known limitations
 - [ ] `docs/architecture.md` current (layers, assistant boundaries, memo and snapshot ownership)
 - [ ] `docs/demo-walkthrough.md` distinguishes what was executed (and how: API or browser, local or CI) from what was not
-- [ ] `docs/known-limitations.md` and `docs/release-readiness.md` reflect the tagged commit
+- [ ] `docs/known-limitations.md` and `docs/release-readiness.md` reflect the tagged commit; counts, heads and pull-request states re-checked on that commit
+- [ ] `docs/owner-acceptance-walkthrough.md` run once by the owner (isolated demo database; parts A-C and E)
+- [ ] Public-documentation scan repeated on the tagged tree: no usernames, absolute home paths, emails, keys or tokens; no runtime binaries, model files or approval artifacts committed
 - [ ] `docs/evaluation-reproduction.md` commands still run as written
 - [ ] Changelog or release notes listing the merged pull requests since the last summary
 
 ## C. Owner decisions (not engineering tasks)
 - [ ] Licence (Apache-2.0 recommended; `docs/open-source-owner-decisions.md`), added by the owner if chosen
 - [ ] Private vulnerability reporting enabled or not (repository setting); `SECURITY.md` and `CONTRIBUTING.md` (held PR #61)
-- [ ] Whether 1.0 waits for the first real-model evaluation (`docs/local-model-execution-checklist.md`) or ships with the assistant's model behaviour stated as unmeasured
+- [ ] The assistant's role in 1.0. Recommended: ship it optional and labelled experimental (first `qwen3:8b` development measurement: 69.1% / 77.5% grounded correctness, `docs/local-model-qwen3-8b-failure-analysis.md`); the alternative is to disable it by default. The numeric criteria for making it a default feature are the owner's
+- [ ] Whether the frozen assistant evaluation runs (separate authorization, after the shared runtime is free and a bounded development-only correction cycle); sealed seeds 9401-9403 stay sealed
 - [ ] Release notes wording reviewed; no endorsement, clinical, regulatory or production claim
 
 ## D. Tagging (owner, after A-C)
