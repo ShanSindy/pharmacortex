@@ -154,6 +154,12 @@ def _http_500(body: bytes):
     return urllib.error.HTTPError("http://127.0.0.1:11437/api/chat", 500, "Internal Server Error", None, io.BytesIO(body))  # type: ignore[arg-type]
 
 
+def _http_400(body: bytes):
+    import io
+    import urllib.error
+    return urllib.error.HTTPError("http://127.0.0.1:11437/api/chat", 400, "Bad Request", None, io.BytesIO(body))  # type: ignore[arg-type]
+
+
 def test_an_unparsable_tool_call_in_the_final_answer_is_retried_like_malformed_output(snap, monkeypatch):
     # gpt-oss sometimes emits an invented (e.g. SQL) tool call although no tools are offered; Ollama answers HTTP 500
     bad = _http_500(b'{"error":"error parsing tool call: raw=\'SELECT * FROM inventory\', err=invalid character"}')
@@ -276,3 +282,144 @@ def test_the_eight_call_budget_and_malformed_calls_still_count_under_deadline_en
     out = llm.run_agent("q", ToolBox(snap), ANSWER_SCHEMA, deadline_s=120.0)
     attempts = len(out["tool_calls"]) + sum(1 for r in out["rejected"] if r["reason"] != "tool call budget exhausted")
     assert attempts == llm.MAX_TOOL_CALLS and any(r["reason"] == "tool call budget exhausted" for r in out["rejected"]) and len(seen) >= 2
+
+def test_thinking_mode_is_explicit_when_configured_and_unchanged_otherwise(monkeypatch):
+    for model, env, expect in [("gpt-oss:20b", None, "low"), ("qwen3:8b", None, None), ("qwen3:8b", "false", False), ("qwen3:8b", "true", True),
+                               ("gpt-oss:20b", "high", "high"), ("qwen3:8b", "MEDIUM", "medium"), ("qwen3:8b", "", None)]:
+        monkeypatch.setattr(llm, "MODEL", model)
+        if env is None:
+            monkeypatch.delenv("PHARMACORTEX_THINK", raising=False)
+        else:
+            monkeypatch.setenv("PHARMACORTEX_THINK", env)
+        assert llm.think_setting() == expect, (model, env)
+
+
+@pytest.mark.parametrize("model", ["qwen3:8b", "gpt-oss:20b"])
+@pytest.mark.parametrize("value", ["off", "disabled", "0", "none", "banana", "super-secret-value"])
+def test_an_unrecognised_thinking_value_is_a_configuration_error_never_a_silent_default(monkeypatch, model, value):
+    """"off" must not quietly leave qwen3 thinking, nor quietly pick gpt-oss's default level: the run fails with a clear reason before any request is made."""
+    monkeypatch.setattr(llm, "MODEL", model)
+    monkeypatch.setenv("PHARMACORTEX_THINK", value)
+    with pytest.raises(llm.ConfigurationError) as e:
+        llm.think_setting()
+    assert value not in str(e.value) and "PHARMACORTEX_THINK" in str(e.value)
+
+
+def test_an_invalid_thinking_value_fails_the_run_with_its_reason_before_any_request(snap, monkeypatch):
+    monkeypatch.setenv("PHARMACORTEX_THINK", "off")
+    monkeypatch.setattr(llm, "MODEL", "qwen3:8b")
+    monkeypatch.setattr(llm, "HOST", "http://127.0.0.1:9")           # nothing listens: reaching the network would give a different error
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and out["failure"].startswith("ConfigurationError") and out["steps"] == 0
+
+
+def test_reasoning_text_from_the_model_never_reaches_the_result_the_answer_or_the_failure(snap, monkeypatch):
+    secret = "PRIVATE-CHAIN-OF-THOUGHT-7731"
+    first = msg(tool_calls=[TOOL]); first["message"]["thinking"] = secret
+    final = msg(final_json()); final["message"]["thinking"] = secret + " again"
+    seen = script(monkeypatch, [first, msg(""), final])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"]["status"] == "answered"
+    assert secret not in json.dumps(out, default=str)                 # not in the answer, the failure, the tool log or any other returned field
+    assert set(out) == {"answer", "failure", "tool_calls", "rejected", "latency_s", "tools_s", "tokens_in", "tokens_out", "steps"}
+    assert seen                                                        # the loop ran; the reasoning stays inside the local message list only
+
+
+def test_reasoning_text_alone_is_not_accepted_as_an_answer(snap, monkeypatch):
+    thought = {"message": {"role": "assistant", "content": "", "thinking": final_json()}, "prompt_eval_count": 1, "eval_count": 1}
+    script(monkeypatch, [msg(tool_calls=[TOOL]), thought, dict(thought), dict(thought), dict(thought)])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and out["failure"]                    # a JSON answer found only in the thinking field is never used
+
+
+def test_a_model_that_rejects_the_thinking_setting_gives_no_answer_and_is_not_retried(snap, monkeypatch):
+    monkeypatch.setenv("PHARMACORTEX_THINK", "true")
+    seen = script(monkeypatch, [_http_400(b'{"error":"\\"llama3.2:3b\\" does not support thinking"}')])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA)
+    assert out["answer"] is None and "HTTPError" in out["failure"] and len(seen) == 1
+
+
+def test_the_thinking_setting_does_not_change_the_bounds_of_the_request(monkeypatch):
+    got = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            got["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            data = json.dumps({"message": {"role": "assistant", "content": "hi"}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(llm, "HOST", f"http://127.0.0.1:{srv.server_port}")
+        monkeypatch.setattr(llm, "MODEL", "qwen3:8b")
+        monkeypatch.setenv("PHARMACORTEX_THINK", "false")
+        llm.chat([{"role": "user", "content": "q"}], fmt={"type": "object"}, num_predict=321, temperature=0.0)
+    finally:
+        srv.shutdown()
+    b = got["body"]
+    assert b["think"] is False and b["format"] == {"type": "object"} and b["stream"] is False
+    assert b["options"]["num_predict"] == 321 and b["options"]["num_ctx"] == 8192 and b["options"]["temperature"] == 0.0
+
+
+def _slow_server(handler_body):
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            handler_body(self)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_the_call_deadline_is_a_total_deadline_even_when_the_server_keeps_sending(monkeypatch):
+    """A reply that arrives one byte at a time never trips an inactivity timeout; the total deadline must still hold."""
+    import time
+
+    def trickle(h):
+        h.send_response(200); h.send_header("Content-Type", "application/json"); h.send_header("Content-Length", "5000"); h.end_headers()
+        try:
+            for _ in range(200):
+                h.wfile.write(b" "); h.wfile.flush(); time.sleep(0.15)
+        except OSError:
+            pass
+
+    srv = _slow_server(trickle)
+    try:
+        monkeypatch.setattr(llm, "HOST", f"http://127.0.0.1:{srv.server_port}")
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError, match="timed out"):
+            llm.chat([{"role": "user", "content": "q"}], timeout=1.0)
+        assert time.monotonic() - t0 < 1.8
+    finally:
+        srv.shutdown()
+
+
+def test_a_server_that_never_answers_ends_at_the_deadline_and_the_run_reports_a_deadline_failure(snap, monkeypatch):
+    import time
+    srv = _slow_server(lambda h: time.sleep(5))
+    try:
+        monkeypatch.setattr(llm, "HOST", f"http://127.0.0.1:{srv.server_port}")
+        monkeypatch.setattr(llm, "MIN_CALL_S", 0.5)
+        t0 = time.monotonic()
+        out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA, deadline_s=2.0)
+        elapsed = time.monotonic() - t0
+    finally:
+        srv.shutdown()
+    assert out["answer"] is None and "DeadlineExceeded" in out["failure"]
+    assert elapsed < 3.2                                                   # the 2 s budget, not the 180 s per-call ceiling
+
+
+def test_an_exhausted_budget_makes_no_request_at_all(snap, monkeypatch):
+    seen = script(monkeypatch, [msg(final_json())])
+    out = llm.run_agent("risk?", ToolBox(snap), ANSWER_SCHEMA, deadline_s=0.5)
+    assert out["answer"] is None and out["failure"].startswith("DeadlineExceeded") and seen == []     # refused before any request, not after
