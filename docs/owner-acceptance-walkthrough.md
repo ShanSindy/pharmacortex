@@ -59,10 +59,10 @@ Invoke-RestMethod -Method Post "$base/assistant/ask" -Headers $ha -ContentType "
 ## D. Optional: the assistant with the local model
 Only **after** the other application has confirmed it is finished with the shared runtime, and without stopping, restarting or reconfiguring that runtime or downloading any model. Stop the server (part E, first line), then restart it with the model variables set in the same shell:
 ```powershell
-$env:PHARMACORTEX_OLLAMA_URL = "http://127.0.0.1:11434"; $env:PHARMACORTEX_MODEL = "qwen3:8b"; $env:PHARMACORTEX_THINK = "false"   # or remove PHARMACORTEX_THINK for the model's default
+$env:PHARMACORTEX_ASSISTANT_LLM = "on"; $env:PHARMACORTEX_OLLAMA_URL = "http://127.0.0.1:11434"; $env:PHARMACORTEX_MODEL = "qwen3:8b"; $env:PHARMACORTEX_THINK = "false"   # or remove PHARMACORTEX_THINK for the model's default
 $server = Start-Process -FilePath $py -ArgumentList "-m","uvicorn","pharmacortex.server:app","--host","127.0.0.1","--port","8001" -PassThru -WindowStyle Hidden
 ```
-The first request after a runtime restart can take over a minute; later ones take seconds. Expect an AI-labelled answer whose figures carry source ids, or the labelled fallback. Treat it as experimental. To demonstrate the runtime-unavailable fallback, run without these variables (nothing listens on the default address `127.0.0.1:11437`).
+The first request after a runtime restart can take over a minute; later ones take seconds. Expect an AI-labelled answer whose figures carry source ids, or the labelled fallback. Treat it as experimental. The model is off unless `PHARMACORTEX_ASSISTANT_LLM=on` is set; without it every answer is the deterministic summary with the reason "language model switched off". To demonstrate the runtime-unavailable fallback, set it to `on` without the other variables (nothing listens on the default address `127.0.0.1:11437`).
 
 ## E. Safe shutdown and cleanup
 ```powershell
