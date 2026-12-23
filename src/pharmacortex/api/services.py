@@ -93,6 +93,13 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
 
+def unavailable_series(location: str | None = None) -> list[dict[str, Any]]:
+    """Series that the lists cannot cover, with the records each one lacks. Their absence from a list says nothing about their risk."""
+    snap = STATE.snap
+    return [{"location_id": loc, "med_id": med, "missing": gone} for loc in snap.ds.locations.location_id  # type: ignore[attr-defined]
+            if not location or loc == location for med in snap._catalog.index if (gone := snap.missing(loc, med))]
+
+
 def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
     snap = STATE.snap
     out = []
@@ -100,6 +107,8 @@ def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int =
         if location and loc != location:
             continue
         for med in snap._catalog.index:
+            if snap.missing(loc, med):
+                continue
             r = STATE.stockout_prob(loc, med)
             if r["p_stockout"] >= min_p:
                 out.append({"location_id": loc, "med_id": med, "p_stockout_7d": round(r["p_stockout"], 3), "on_hand": r["on_hand"], "forecast_daily": r["forecast_daily"],
@@ -115,6 +124,8 @@ def expiry_risks(location: str | None = None) -> list[dict[str, Any]]:
         if location and loc != location:
             continue
         for med in snap._catalog.index:
+            if snap.missing(loc, med, ("demand",)):
+                continue
             r = snap.expiry_risk(loc, med)
             if r["at_risk"]:
                 out.append(r)
@@ -129,6 +140,8 @@ def anomalies(location: str | None = None) -> list[dict[str, Any]]:
         if location and loc != location:
             continue
         for med in snap._catalog.index:
+            if snap.missing(loc, med, ("demand",)):
+                continue
             ev = snap.anomalies(loc, med)
             if ev:
                 out.append({"location_id": loc, "med_id": med, "events": ev, "source_id": f"anomaly:{loc}:{med}:{snap.as_of.date()}"})
@@ -166,7 +179,7 @@ def overview(session: Session) -> dict[str, Any]:
     ex = expiry_risks()
     an = anomalies()
     return {"as_of": str(snap.as_of.date()), "medications": int(len(snap._catalog)), "locations": int(len(snap.ds.locations)),  # type: ignore[attr-defined]
-            "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
+            "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "unavailable_series": len(unavailable_series()), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
             "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
@@ -198,6 +211,8 @@ def make_recommendations(session: Session, location: str | None = None, only_non
         if location and loc != location:
             continue
         for med in snap._catalog.index:
+            if snap.missing(loc, med):
+                continue
             out = explain(snap, loc, med)      # one calculation: the stored advice and its structured explanation cannot disagree
             if out["recommendation"] is None:
                 continue

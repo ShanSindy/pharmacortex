@@ -291,3 +291,12 @@ describe("overview review queue", () => {
     expect(screen.queryByRole("region", { name: /waiting for review/i })).not.toBeInTheDocument();
   });
 });
+
+describe("series that cannot be assessed", () => {
+  it("are listed as unknown on the risk page", async () => {
+    await signInAs("viewer", "/risks", (url) => url.includes("/risks/stockout")
+      ? { body: { as_of: "2026-12-31", threshold: 0.15, items: [], unavailable: [{ location_id: "LOC-A", med_id: "MED-009", missing: ["inventory"] }] } }
+      : undefined);
+    expect(await screen.findByText(/risk is unknown, not low/)).toHaveTextContent("MED-009 at LOC-A (no inventory records)");
+  });
+});

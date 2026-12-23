@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApi } from "../useApi";
-import type { ExpiryRisk, StockoutRisk } from "../types";
+import type { ExpiryRisk, StockoutRisk, UnavailableSeries } from "../types";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { BarCell } from "../components/BarCell";
@@ -9,10 +9,11 @@ import { Badge, ErrorBanner, Loading } from "../components/States";
 export default function RisksPage() {
   const [loc, setLoc] = useState("");
   const [onlyAlerts, setOnlyAlerts] = useState(false);
-  const so = useApi<{ as_of: string; threshold: number; items: StockoutRisk[] }>(`/risks/stockout${qs({ location: loc, limit: 100 })}`);
+  const so = useApi<{ as_of: string; threshold: number; items: StockoutRisk[]; unavailable?: UnavailableSeries[] }>(`/risks/stockout${qs({ location: loc, limit: 100 })}`);
   const ex = useApi<{ as_of: string; items: ExpiryRisk[] }>(`/risks/expiry${qs({ location: loc })}`);
   const th = so.data?.threshold ?? 0;
   const rows = (so.data?.items ?? []).filter((r) => !onlyAlerts || r.alert);
+  const gone = so.data?.unavailable ?? [];
   return (
     <div className="page">
       <PageHeader title="Stockout and expiry risk" asOf={so.data?.as_of}>
@@ -23,6 +24,12 @@ export default function RisksPage() {
         <LocationSelect value={loc} onChange={setLoc} />
         <label className="check"><input type="checkbox" checked={onlyAlerts} onChange={(e) => setOnlyAlerts(e.target.checked)} /> Only alerts</label>
       </div>
+      {gone.length > 0 && (
+        <p role="status" className="card">
+          {gone.length} series could not be assessed, so their risk is unknown, not low:{" "}
+          {gone.map((u) => `${u.med_id} at ${u.location_id} (no ${u.missing.join(" or ")} records)`).join(", ")}.
+        </p>
+      )}
       <section className="card" aria-labelledby="so-h">
         <h2 id="so-h">Stockout risk, next 7 days</h2>
         {so.error && <ErrorBanner message={so.error} onRetry={so.reload} />}

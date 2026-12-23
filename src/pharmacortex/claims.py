@@ -212,6 +212,8 @@ def unknown_anomalies(snap: Snapshot, loc: str, med: str) -> str | None:
 def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | None:
     """The tools return 0 when there is nothing to compute from. Such a zero, and an expiry figure built on stock that has since expired, is not quoted."""
     snap, loc, med = toolbox.snap, e.entity.get("location_id"), e.entity.get("med_id")
+    if loc and m.field in ("stockout_flag_count", "expiry_flag_count", "anomaly_flag_count") and any(snap.missing(str(loc), str(x)) for x in snap._catalog.index):
+        return "some medications here lack demand or inventory records, so the count would read as complete when it is not"
     if e.prefix == "expiry" and loc and med:
         return unknown_expiry(snap, loc, med)
     if e.prefix == "anomaly" or m.field == "anomaly_flag_count":

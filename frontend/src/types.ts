@@ -9,3 +9,4 @@ export interface Medication { med_id: string; name: string; category: string; sh
 export interface Paged<T> { items: T[]; page: number; page_size: number; total: number }
 export interface Recommendation { id: number; as_of: string; location_id: string; med_id: string; advised_qty: number; status: string; reviewed_by: string | null; review_note: string | null; rationale: Record<string, unknown> | null; readiness?: Readiness; created_at?: string | null; reviewed_at?: string | null }
 export interface ModelVersion { id: number; name: string; version: number; status: string; fingerprint: string; metrics: Record<string, number> | null; provenance: Record<string, unknown> | null; created_by: string; promoted_by: string | null; promotion_note: string | null }
+export interface UnavailableSeries { location_id: string; med_id: string; missing: string[] }
