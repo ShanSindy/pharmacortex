@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { PAGES, signIn } from "./helpers";
+import { PAGES, creds, signIn } from "./helpers";
 
 const SHOTS = process.env.PHARMACORTEX_SHOTS; // directory for screenshots, opt-in
 
@@ -68,6 +68,51 @@ test.describe("real server", () => {
     await page.getByRole("link", { name: "Audit log" }).click();
     await page.getByLabel("Action").selectOption("recommendation.review");
     await expect(page.getByRole("cell", { name: "demo_analyst" }).first()).toBeVisible();
+  });
+
+  test("a review that someone else already decided is reported as a conflict, and the decision is kept with its history", async ({ page, request }) => {
+    await signIn(page, "analyst");
+    await page.getByRole("link", { name: "Replenishment" }).click();
+    await page.getByRole("button", { name: "Generate recommendations" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /advisory recommendation/ })).toBeVisible({ timeout: 30_000 });
+    await page.getByLabel("Status").selectOption("pending");
+    const open = page.getByRole("button", { name: /^Review MED-\d+ at / }).first();
+    const label = (await open.getAttribute("aria-label")) ?? "";
+    const [, med, loc] = /^Review (MED-\d+) at (.+)$/.exec(label) ?? [];
+    expect(med).toBeTruthy();
+    await open.click();
+    // The readiness evidence is part of the review form (the data the reviewer is asked to trust).
+    await expect(page.getByRole("region", { name: "Data readiness" })).toBeVisible();
+
+    // A second analyst session decides the same recommendation through the API while this form is still open.
+    const c = creds();
+    const login = await request.post("/api/auth/login", { data: { username: "demo_analyst", password: c.demo_analyst } });
+    expect(login.ok()).toBeTruthy();
+    const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
+    const list = await (await request.get("/api/recommendations?status=pending", { headers })).json();
+    const target = list.items.find((r: { med_id: string; location_id: string }) => r.med_id === med && r.location_id === loc);
+    expect(target).toBeTruthy();
+    const other = await request.post(`/api/recommendations/${target.id}/review`, { headers, data: { decision: "rejected", note: "Decided first in another session" } });
+    expect(other.ok()).toBeTruthy();
+
+    await page.getByLabel(/review note/i).fill("This note must not be saved");
+    await page.getByRole("button", { name: "Accept" }).click();
+    await expect(page.getByText(/already reviewed by someone else/i)).toBeVisible();
+
+    // The first decision stands, with its note and reviewer, in the review history.
+    await page.getByLabel("Status").selectOption("rejected");
+    const row = page.getByRole("row").filter({ hasText: med }).filter({ hasText: "Decided first in another session" });
+    await expect(row.first()).toBeVisible();
+    await expect(page.getByText("This note must not be saved")).toHaveCount(0);
+
+    // Authorization: a viewer token is refused by the server (not only hidden in the UI) and cannot alter the stored decision.
+    const vlogin = await request.post("/api/auth/login", { data: { username: "demo_viewer", password: c.demo_viewer } });
+    expect(vlogin.ok()).toBeTruthy();
+    const vheaders = { Authorization: `Bearer ${(await vlogin.json()).access_token}` };
+    const denied = await request.post(`/api/recommendations/${target.id}/review`, { headers: vheaders, data: { decision: "accepted", note: "A viewer must not be able to decide" } });
+    expect(denied.status()).toBe(403);
+    const after = await (await request.get("/api/recommendations?status=rejected", { headers: vheaders })).json();
+    expect(after.items.find((r: { id: number }) => r.id === target.id)?.review_note).toBe("Decided first in another session");
   });
 
   test("viewer cannot see review or generation controls", async ({ page }) => {
@@ -151,6 +196,21 @@ test.describe("real server", () => {
     await expect(panel).toContainText("Not ready");
     await expect(panel).toContainText("E2E blocking detail: 40% of days missing");
     await page.getByRole("button", { name: "Cancel" }).click();                   // nothing is submitted for the relabelled rows
+  });
+
+  test("without the language model, a readiness question gets a clear labelled fallback and no unrelated figures", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page, "viewer");
+    await page.getByRole("link", { name: "Assistant" }).click();
+    await page.getByLabel("Question").fill("Was the data ready when the recommendation for MED-002 at LOC-B was made?");
+    await page.getByRole("button", { name: "Ask" }).click();
+    const any = page.getByRole("region", { name: /AI explanation|Deterministic summary/ });
+    await expect(any).toBeVisible({ timeout: 90_000 });
+    test.skip(await page.getByRole("region", { name: "AI explanation" }).count() > 0, "a local model answered; this test covers the runtime-unavailable path (CI has no model)");
+    const fb = page.getByRole("region", { name: "Deterministic summary" });
+    await expect(fb).toContainText("can only be answered with the language model");
+    await expect(fb).toContainText("No figures are given here");
+    await expect(fb).not.toContainText(/chance of a stockout/);
   });
 
   test("sign-out clears the session and data", async ({ page }) => {

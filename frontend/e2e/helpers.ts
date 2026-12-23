@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 
 /** Demo credentials are generated locally into the git-ignored .local/secrets folder; they are never committed or printed. */
-function creds(): Record<string, string> {
+export function creds(): Record<string, string> {
   const f = process.env.PHARMACORTEX_DEMO_USERS ?? resolve(dirname(fileURLToPath(import.meta.url)), "../../.local/secrets/demo_users.json");
   return JSON.parse(readFileSync(f, "utf8"));
 }
