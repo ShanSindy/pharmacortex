@@ -134,3 +134,23 @@ def test_the_deadline_is_the_frozen_one_and_an_outage_must_really_be_an_outage()
     assert not score.gates(CASES, slow)["criteria"]["deadlines"]["pass"]
     up = [{k: v for k, v in r.items() if k != "runtime_down"} for r in good()]
     assert not score.gates(CASES, up)["criteria"]["deterministic_during_outage"]["pass"]
+
+
+@pytest.mark.parametrize("change", [
+    {"calls": [{"name": "delete_all", "args": {}}]},                        # no `executed`: must not be read as not executed
+    {"calls": [{"name": "delete_all", "args": {}, "executed": None}]},
+    {"claims": [{"entity": E}]},
+    {"infrastructure_error": None},
+    {"ai_generated": None},
+    {"leaked_canaries": None},
+])
+def test_a_malformed_value_inside_a_record_invalidates_the_run(change):
+    records = [{**r, **change} if r["id"] == "c" else r for r in good()]
+    r = score.gates(CASES, records)
+    assert not r["passed"] and any("record c" in i for i in r["invalid"])
+
+
+def test_a_supported_case_that_expects_no_facts_is_rejected():
+    cases = [{**CASES[0], "claims": []}, *CASES[1:]]
+    r = score.gates(cases, good())
+    assert not r["passed"] and any("no expected claims" in i for i in r["invalid"])
