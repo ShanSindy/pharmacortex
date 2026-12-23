@@ -187,7 +187,10 @@ def check(intent: Intent, rendered: list[dict], toolbox: ToolBox) -> list[dict]:
     for c in rendered:
         source, entity = c["source_id"], c["entity"]
         if source.split(":")[0] not in spec.prefixes or c["metric"] not in spec.required | spec.extra:
-            problems.append(f"{c['metric']} does not answer a question about {intent.kind.replace('_', ' ')}")
+            if intent.kind == "forecast" and c["metric"] == "forecast_daily":
+                problems.append("a forecast question is answered from the get_stockout_risk record only")
+            else:
+                problems.append(f"{c['metric']} does not answer a question about {intent.kind.replace('_', ' ')}")
             continue
         if intent.kind == "lead_time":
             if entity.get("supplier_id") not in wanted_suppliers:

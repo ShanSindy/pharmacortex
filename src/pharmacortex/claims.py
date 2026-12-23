@@ -87,7 +87,7 @@ SYSTEM = (
     "or medication is missing, set status needs_clarification. (5) You write NO prose. Answer only with claims that select evidence: for a fact give type \"fact\", "
     "source_id, metric, value and unit exactly as in that record, and its med_id, location_id or supplier_id; for a comparison give type \"comparison\", source_id, "
     "other_source_id, metric and relation (higher, lower or equal, first against second). Metrics and units by source prefix: "
-    + "; ".join(f"{p}: " + ", ".join(f"{n} ({m.unit})" for n, m in metrics.items()) for p, (_, metrics) in CATALOGUE.items()) + ". (6) Final answer is JSON only.")
+    + "; ".join(f"{p}: " + ", ".join(f"{n} ({m.unit})" for n, m in metrics.items()) for p, (_, metrics) in CATALOGUE.items()) + ". (6) A forecast-demand question is answered from get_stockout_risk. (7) Final answer is JSON only.")
 
 REPAIR_INSTRUCTIONS = ("Answer again as JSON matching the schema, with claims only and no prose. Copy source_id, metric, value, unit and ids from the tool record. "
                        "Remove any claim the records do not support. If they do not contain the answer, set status to cannot_answer.")

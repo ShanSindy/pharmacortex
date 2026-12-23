@@ -272,3 +272,15 @@ def test_an_incomplete_question_is_asked_back_without_calling_the_model(snap):
 def test_the_fixed_list_questions_still_get_their_deterministic_list(snap):
     out = assistant.ask("Which items are at risk of running out?", snap, runner=never, structured=True)
     assert "stockout" in out["answer"] and not out["ai_generated"]
+
+
+def test_the_repair_round_is_told_the_selected_location_and_why_a_forecast_was_refused(snap):
+    seen = {}
+
+    def repair(question, box, previous, problems, schema):
+        seen.update(question=question, problems=problems)
+
+    run = scripted(lambda box, r: {"status": "answered", "claims": [fact(box, r, "forecast_daily")]})
+    assistant.ask("What is the forecast for MED-001?", snap, runner=run, repairer=repair, location="LOC-A", structured=True)
+    assert "LOC-A" in seen["question"] and "get_stockout_risk" in seen["problems"][0]["reason"]
+    assert "get_stockout_risk" in claims.SYSTEM

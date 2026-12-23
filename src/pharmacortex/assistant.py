@@ -310,7 +310,7 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
             repair_budget[0] = deadline_s - float(out.get("latency_s", 0))      # the repair shares the one overall deadline; with too little left it is skipped
             if not v["ok"] and repairer is not None and repair_budget[0] >= MIN_REPAIR_S:
                 t0 = time.perf_counter()
-                fixed = repairer(question, tb, ans, v["problems"], schema)
+                fixed = repairer(told, tb, ans, v["problems"], schema)
                 out["latency_s"] = out.get("latency_s", 0) + time.perf_counter() - t0
                 if fixed is not None:
                     v2 = check(fixed, tb, question)
