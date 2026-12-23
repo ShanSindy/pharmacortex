@@ -1,0 +1,87 @@
+"""Answers to the supported question forms without a language model.
+
+`intent.parse` already says which item, figure and operation are wanted, so the application can pick the evidence itself. The result goes through the same
+`claims.verify` and `intent.check` as a model's selection, so a missing or unusable record is refused here for the same reasons."""
+from __future__ import annotations
+
+from typing import Any
+
+from . import claims, intent
+from .tools import ToolBox, ToolError
+
+_ONE_RECORD: dict[str, tuple[str, tuple[str, ...]]] = {"on_hand": ("get_stockout_risk", ("on_hand",)), "pending_orders": ("get_stockout_risk", ("pending_orders",)),
+               "forecast": ("get_stockout_risk", ("forecast_daily",)), "days_of_cover": ("get_stockout_risk", ("days_of_cover",)),
+               "stockout_probability": ("get_stockout_probability", ("stockout_probability", "on_hand")), "expiry": ("get_expiry_risk", ("expiring_units_30d", "lots_within_30d")),
+               "anomalies": ("get_anomalies", ("anomaly_events",)), "replenishment": ("get_replenishment_advice", ("advised_qty", "inventory_position", "open_orders_quantity")),
+               "readiness": ("get_recommendation_readiness", ("readiness_state", "readiness_status", "evidence_found", "checks_warning", "checks_blocking"))}
+
+
+def _fact(record: dict, metric: str) -> dict | None:
+    """A claim for one figure of one record, or None when the record does not hold it."""
+    prefix = record["source_id"].split(":")[0]
+    spec = claims.CATALOGUE[prefix][1].get(metric)
+    if spec is None or claims._get(record, spec.field) is None:
+        return None
+    entity = claims.evidence_index([record])[record["source_id"]].entity
+    return {"type": "fact", "source_id": record["source_id"], "metric": metric, "value": claims._shown(claims._get(record, spec.field), spec.unit), "unit": spec.unit, **entity}
+
+
+def _comparison(a: dict, b: dict, metric: str) -> dict:
+    spec = claims.CATALOGUE[a["source_id"].split(":")[0]][1][metric]
+    x, y = claims._get(a, spec.field), claims._get(b, spec.field)
+    relation = "higher" if x > y else "lower" if x < y else "equal"
+    return {"type": "comparison", "source_id": a["source_id"], "other_source_id": b["source_id"], "metric": metric, "relation": relation}
+
+
+def _select(asked: intent.Intent, call: Any) -> list[dict]:
+    loc, meds = asked.location, asked.meds
+    if asked.kind == "ranking":
+        result = call("rank_stockout_probability", {"location_id": loc, "top_n": asked.top_n or intent.DEFAULT_RANKING})
+        return [c for r in result["items"] if (c := _fact(r, "stockout_probability"))]
+    if asked.kind == "location_anomalies":
+        return [c for c in [_fact(call("get_location_risk_flags", {"location_id": loc}), "anomaly_flags")] if c]
+    if asked.kind == "lead_time":
+        records = [call("get_supplier_lead_time", {"med_id": m}) for m in meds] or [call("get_supplier_profile", {"supplier_id": s}) for s in asked.suppliers]
+        observed = all(r.get("p90") is not None for r in records)
+        if asked.operation == "compare":
+            return [_comparison(records[0], records[1], "lead_time_p90_days")] if observed else []
+        lead: tuple[str, ...] = ("lead_time_p50_days", "lead_time_p90_days") if observed else ("nominal_lead_days",)
+        return [c for m in lead if (c := _fact(records[0], m))]
+    tool, metrics = _ONE_RECORD[asked.kind]
+    records = [call(tool, {"location_id": loc, "med_id": m}) for m in meds]
+    if asked.operation == "compare":
+        return [_comparison(records[0], records[1], metrics[0])]
+    found = [c for m in metrics if (c := _fact(records[0], m))]
+    if asked.kind == "readiness":            # a state comes with the check count that qualifies it; a status or "found" stands in only where there is no state
+        state = records[0].get("state")
+        keep = ({"readiness_state", {"ready_with_warnings": "checks_warning", "not_ready": "checks_blocking"}.get(state)} if state
+                else {"readiness_status"} if records[0].get("readiness_status") else {"evidence_found"})
+        found = [c for c in found if c["metric"] in keep]
+    return found
+
+
+def answer(asked: intent.Intent, toolbox: ToolBox, question: str) -> dict[str, Any]:
+    """{answer, claims, sources, tool_calls} for a complete supported question; `status: cannot_answer` with the reason where the data cannot support it."""
+    made: list[tuple[str, dict]] = []
+
+    def call(name: str, args: dict) -> dict:
+        made.append((name, args))
+        return toolbox.call(name, args)
+
+    def refuse(reason: str) -> dict[str, Any]:
+        return {"status": "cannot_answer", "answer": f"No figure is given: {reason}.", "claims": [], "sources": [], "tool_calls": made}
+
+    try:
+        selected = _select(asked, call)
+    except (ToolError, KeyError, IndexError):
+        return refuse("the named item, location or supplier is not in the current data")
+    if not selected:
+        return refuse("the records do not hold that figure")
+    verified = claims.verify({"status": "answered", "claims": selected}, toolbox, question)
+    if not verified["ok"]:
+        return refuse(verified["problems"][0]["reason"])
+    if problems := intent.check(asked, verified["claims"], toolbox):
+        return refuse(problems[0]["reason"])
+    header = intent.context(asked, toolbox)
+    return {"answer": f"{header}\n{verified['answer']}" if header else verified["answer"], "claims": verified["claims"],
+            "sources": [c["source_id"] for c in verified["claims"]], "tool_calls": made}

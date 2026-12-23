@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from . import claims, intent
+from . import claims, direct, intent
 from .assistant_metrics import METRICS
 from .risk import Snapshot
 from .tools import ToolBox
@@ -267,24 +267,30 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
     if (g := guard(question)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
-    if not llm_enabled:
-        return {**result, **deterministic_summary(snap, question, location), "fallback_reason": LLM_DISABLED_REASON}
     asked = None
     if structured:                     # decided from the question before any model call, so an unanswerable question costs no inference
         asked = intent.parse(question, location)
-        if asked is None:
-            listed = deterministic_summary(snap, question, location)
-            status = {"status": "cannot_answer"} if listed["answer"] == NO_MODEL_TEXT else {}
-            return {**result, **listed, **status, "tool_calls": [], "fallback_reason": UNSUPPORTED_FORM_REASON}
-        if asked.missing:
-            return {**result, "status": "needs_clarification", "answer": NON_ANSWER_TEXT["needs_clarification"], "claims": [], "sources": [], "tool_calls": [],
-                    "fallback_reason": "the question does not say which item or location"}
+
+    def fallback() -> dict[str, Any]:  # what the user gets when the model is not used: the asked figures where the question is understood, else a fixed list or non-answer
+        if asked is not None and not asked.missing:
+            return direct.answer(asked, ToolBox(snap, notes=notes or {}, readiness=readiness), question)
+        return deterministic_summary(snap, question, location)
+
+    if asked is not None and asked.missing:
+        return {**result, "status": "needs_clarification", "answer": NON_ANSWER_TEXT["needs_clarification"], "claims": [], "sources": [], "tool_calls": [],
+                "fallback_reason": "the question does not say which item or location"}
+    if not llm_enabled:
+        return {**result, **fallback(), "fallback_reason": LLM_DISABLED_REASON}
+    if structured and asked is None:
+        listed = deterministic_summary(snap, question, location)
+        status = {"status": "cannot_answer"} if listed["answer"] == NO_MODEL_TEXT else {}
+        return {**result, **listed, **status, "tool_calls": [], "fallback_reason": UNSUPPORTED_FORM_REASON}
     repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time
     t_gate = time.perf_counter()
     got = _GATE.acquire(timeout=GATE_WAIT_S)
     seen["queue_wait_s"] = time.perf_counter() - t_gate
     if not got:
-        return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
+        return {**result, **fallback(), "fallback_reason": "assistant busy"}
     system, schema = (claims.SYSTEM, claims.SCHEMA) if structured else (ASSISTANT_SYSTEM, ANSWER_SCHEMA)
     check: Callable[[dict, ToolBox, str], dict[str, Any]] = _answers(asked) if asked is not None else verify
     try:
@@ -330,4 +336,6 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
         reason = f"assistant error: {type(e).__name__}"
     finally:
         _GATE.release()
-    return {**result, **deterministic_summary(snap, question, location), "fallback_reason": reason}
+    used = result.get("tool_calls")
+    given = fallback()
+    return {**result, **given, **({"tool_calls": used} if used is not None else {}), "fallback_reason": reason}

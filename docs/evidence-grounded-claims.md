@@ -42,7 +42,11 @@ For an accepted form the application already knows which evidence answers it. It
 ## Figures that are refused or qualified
 Some tools return 0 when there is nothing to compute from. Expiry figures are refused with no lot records for stock on hand, or when the last weekly lot snapshot holds stock that has expired since (this makes the refusal fairly common). Anomaly counts are refused without enough history for a baseline. A zero probability with no recorded demand says nothing was simulated, a probability difference smaller than the simulation's noise says so, and a missing stored recommendation is not worded as stored evidence.
 
-## What this does not establish
+## Direct answers (`src/pharmacortex/direct.py`)
+For a complete question in a supported form, the application already knows the item, figure and operation. When the model is off, busy, fails or does not pass verification, it now picks the records itself and runs them through the same `claims.verify` and `intent.check`, so the same figures are refused for the same reasons. The answer is labelled a deterministic summary, not AI. Questions outside the forms get the fixed list or non-answer as before.
+
+On the development cases' expectations (no model involved): 18 of 20 supported-form questions scored correct; the other two were read by hand and are correct (the scorer cannot compare a state). All 8 paraphrases were refused and all 13 boundary cases showed no figure. This is by construction more than evidence: the forms and the answers have the same author.
+
 * That every rendered figure matches its record says nothing about whether the model chose the facts that answer the question. Relevance is checked separately (above), only for the supported forms; a selection can match the form and still leave out context a person would want.
 * Text answers cannot express causes, advice, or anything outside the metric catalogue. Some questions that had answers before now have none.
 * Demand-based figures come from the most recent recorded days, which the sentence dates; expiry figures use the last lot snapshot, which is also dated. Projected units is not offered.
