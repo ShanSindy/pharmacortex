@@ -104,6 +104,12 @@ NO_MODEL_TEXT = ("This question needs the language model, which was not used for
                  "No figures are given here. The same figures are on the Inventory, Suppliers, Risks and Forecast pages.")
 
 
+# The deterministic lists know nothing about these, so a question about them gets no list even if it also says "risk".
+_NOT_A_LIST_TOPIC = re.compile(r"\b(suppliers?|sup-\d+|lead[- ]?times?|deliver\w*|prices?|costs?|forecasts?|purchase orders?|open orders?)\b", re.I)
+_NAMED_MED = re.compile(r"\bMED-\d+\b", re.I)
+_NAMED_LOCATION = re.compile(r"\bLOC-[A-Z0-9]+\b", re.I)
+
+
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:
     """LLM-free answer used when the model is unavailable or fails verification."""
     from .risk_prob import stockout_probability
@@ -113,15 +119,26 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
     if _ADVICE_OR_READINESS.search(q):
         # These two question types (the replenishment tools) have no deterministic wording of their own: say so instead of answering with an unrelated risk list.
         return {"answer": ADVICE_FALLBACK_TEXT, "claims": [], "sources": []}
+    if _NOT_A_LIST_TOPIC.search(q):
+        return {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
+    # A named medication or location limits the list to it; one that is not in the data is reported, never swapped for other items.
+    meds = list(dict.fromkeys(x.upper() for x in _NAMED_MED.findall(question)))
+    named_locs = list(dict.fromkeys(x.upper() for x in _NAMED_LOCATION.findall(question)))
+    if unknown := [m for m in meds if m not in snap._catalog.index] + [x for x in named_locs if x not in set(snap.ds.locations.location_id)]:  # type: ignore[attr-defined]
+        return {"answer": f"{', '.join(unknown)}: not in the current data. No figures are given.", "claims": [], "sources": []}
+    locs = named_locs or locs
+    meds = meds or list(snap._catalog.index)
     if "expir" in q or "waste" in q:
+        kind = "expiry-risk (units that may expire within 30 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
                 r = snap.expiry_risk(loc, med)
                 if r["at_risk"]:
                     lines.append(f"{loc} {med}: {r['expiring_units_30d']} units may expire within 30 days"); sources.append(r["source_id"])
     elif "anomal" in q or "spike" in q or "unusual" in q:
+        kind = "demand-anomaly (last 14 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
                 ev = snap.anomalies(loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
@@ -129,13 +146,18 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         # A figure for one item (on hand, open orders, lead time, a forecast) is not a risk list: say what happened instead of listing unrelated items.
         return {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
     else:
+        kind = "stockout-alert (at least 15% estimated chance within 7 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
                 r = stockout_probability(snap, loc, med)
                 if r["p_stockout"] >= 0.15:
                     lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"])
-    lines = lines[:15]
-    return {"answer": "\n".join(lines) if lines else "No items meet the alert criteria in the current data.", "claims": [], "sources": sources[:15]}
+    scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"
+    if not lines:
+        return {"answer": f"No item meets the {kind} criterion in the current data ({scope}).", "claims": [], "sources": []}
+    shown = f", first 15 of {len(lines)}" if len(lines) > 15 else ""
+    head = f"Deterministic list for the {kind} criterion ({scope}{shown}); it may not answer your exact question."
+    return {"answer": "\n".join([head, *lines[:15]]), "claims": [], "sources": sources[:15]}
 
 
 _CLINICAL = re.compile(r"\b(dos(e|es|age|ing)|tablets?|capsules?|mg\b|milligram|prescri\w*|treat(ment|ing)?|diagnos\w*|symptom\w*|side[- ]effects?|"

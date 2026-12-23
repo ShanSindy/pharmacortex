@@ -271,3 +271,27 @@ def test_a_failed_verification_is_reported_with_the_fixed_text_and_the_problem_l
 def test_risk_list_questions_still_get_their_deterministic_summary(snap):
     for q in ["Which medications at LOC-C are most likely to stock out this week?", "What is at risk?", "Which items are running out?", "stockout probability for MED-001 at LOC-A"]:
         assert assistant.deterministic_summary(snap, q)["answer"] != assistant.NO_MODEL_TEXT, q
+
+
+@pytest.mark.parametrize("q", ["Which supplier is at risk of delivering late?", "Is there a risk the price of MED-001 goes up?", "What is the lead time risk for SUP-1?",
+                               "Does the forecast for MED-001 carry any risk?"])
+def test_a_topic_the_lists_do_not_cover_gets_no_list_even_when_it_says_risk(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["answer"] == assistant.NO_MODEL_TEXT and out["sources"] == []
+
+
+def test_the_list_says_what_it_is_and_keeps_to_the_items_named(snap, monkeypatch):
+    from pharmacortex import risk_prob
+    monkeypatch.setattr(risk_prob, "stockout_probability", lambda sn, loc, med: {"p_stockout": 0.5, "on_hand": 3, "source_id": f"riskprob:{loc}:{med}:x"})
+    everything = assistant.deterministic_summary(snap, "which items are at risk of running out?")
+    assert everything["answer"].startswith("Deterministic list") and "may not answer your exact question" in everything["answer"]
+    named = assistant.deterministic_summary(snap, "will MED-001 run out at LOC-A?")
+    assert named["sources"] == ["riskprob:LOC-A:MED-001:x"] and "MED-002" not in named["answer"]
+    one_place = assistant.deterministic_summary(snap, "what is at risk at LOC-B?")
+    assert one_place["sources"] and all(":LOC-B:" in x for x in one_place["sources"])
+
+
+@pytest.mark.parametrize("q", ["Will MED-999 run out?", "stockout risk at LOC-Z?"])
+def test_an_unknown_item_or_location_is_reported_not_replaced_by_other_items(snap, q):
+    out = assistant.deterministic_summary(snap, q)
+    assert out["sources"] == [] and "not in the current data" in out["answer"]
