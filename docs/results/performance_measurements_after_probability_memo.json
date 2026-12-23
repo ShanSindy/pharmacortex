@@ -1,0 +1,163 @@
+{
+ "role": "measurement only; no index or setting was changed",
+ "hardware": {
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.10",
+  "logical_cpus": 20,
+  "cpu": "Intel(R) Core(TM) Ultra 7 265KF",
+  "ram_gb": "31.5"
+ },
+ "dataset": {
+  "medications": 36,
+  "locations": 3,
+  "days": 730,
+  "rows": {
+   "demand_daily": 78840,
+   "lots": 18884,
+   "purchase_orders": 6474,
+   "recommendations": 5,
+   "audit_log": 15,
+   "recommendations_at_measurement": 5
+  }
+ },
+ "generation_profile": [
+  {
+   "function": "services.py:make_recommendations",
+   "cumulative_s": 0.49,
+   "share_of_call": 1.0
+  },
+  {
+   "function": "reco_explain.py:explain",
+   "cumulative_s": 0.48,
+   "share_of_call": 0.98
+  },
+  {
+   "function": "recommend.py:compute",
+   "cumulative_s": 0.47,
+   "share_of_call": 0.97
+  },
+  {
+   "function": "risk_prob.py:stockout_probability",
+   "cumulative_s": 0.0,
+   "share_of_call": 0.01
+  }
+ ],
+ "measurements": [
+  {
+   "workload": "recommendation generation (all locations, incl. readiness snapshots)",
+   "reps": 3,
+   "ms_p50": 231.5,
+   "ms_p95": 243.3,
+   "ms_max": 243.3,
+   "sql_statements_per_call": 7,
+   "note": "creates rows; each call stores a new batch"
+  },
+  {
+   "workload": "inventory dashboard (/overview)",
+   "reps": 15,
+   "ms_p50": 82.4,
+   "ms_p95": 87.0,
+   "ms_max": 93.7,
+   "sql_statements_per_call": 2,
+   "note": ""
+  },
+  {
+   "workload": "review queue (pending list with stored readiness)",
+   "reps": 15,
+   "ms_p50": 6.2,
+   "ms_p95": 6.6,
+   "ms_max": 7.3,
+   "sql_statements_per_call": 2,
+   "note": ""
+  },
+  {
+   "workload": "recommendation list, all statuses",
+   "reps": 15,
+   "ms_p50": 6.9,
+   "ms_p95": 7.4,
+   "ms_max": 7.6,
+   "sql_statements_per_call": 2,
+   "note": ""
+  },
+  {
+   "workload": "review history (accepted list: reviewer, note, review time)",
+   "reps": 15,
+   "ms_p50": 7.7,
+   "ms_p95": 8.4,
+   "ms_max": 8.5,
+   "sql_statements_per_call": 3,
+   "note": ""
+  },
+  {
+   "workload": "audit history (/audit)",
+   "reps": 15,
+   "ms_p50": 5.9,
+   "ms_p95": 6.4,
+   "ms_max": 6.6,
+   "sql_statements_per_call": 2,
+   "note": ""
+  },
+  {
+   "workload": "forecast for one series (/forecast)",
+   "reps": 15,
+   "ms_p50": 9.3,
+   "ms_p95": 11.2,
+   "ms_max": 33.4,
+   "sql_statements_per_call": 2,
+   "note": ""
+  },
+  {
+   "workload": "stockout risks, all series (/risks/stockout)",
+   "reps": 3,
+   "ms_p50": 6.1,
+   "ms_p95": 6.3,
+   "ms_max": 6.3,
+   "sql_statements_per_call": 1,
+   "note": "Monte-Carlo per series, memoised per loaded snapshot after the first call"
+  },
+  {
+   "workload": "assistant tool: get_stockout_probability (Monte-Carlo, computed per call here)",
+   "reps": 15,
+   "ms_p50": 0.6,
+   "ms_p95": 0.7,
+   "ms_max": 0.8,
+   "sql_statements_per_call": 0,
+   "note": ""
+  },
+  {
+   "workload": "assistant tool: get_replenishment_advice",
+   "reps": 15,
+   "ms_p50": 2.8,
+   "ms_p95": 3.3,
+   "ms_max": 3.4,
+   "sql_statements_per_call": 0,
+   "note": ""
+  },
+  {
+   "workload": "assistant tool: get_recommendation_readiness (evidence read + call)",
+   "reps": 15,
+   "ms_p50": 2.1,
+   "ms_p95": 2.3,
+   "ms_max": 2.3,
+   "sql_statements_per_call": 1,
+   "note": ""
+  },
+  {
+   "workload": "readiness snapshot for one recommendation",
+   "reps": 15,
+   "ms_p50": 14.6,
+   "ms_p95": 15.4,
+   "ms_max": 15.9,
+   "sql_statements_per_call": 0,
+   "note": ""
+  },
+  {
+   "workload": "backup (pg_dump custom format) / restore into a new database",
+   "reps": 1,
+   "ms_p50": 283.0,
+   "ms_p95": 898.0,
+   "sql_statements_per_call": null,
+   "note": "ms_p50 = backup, ms_p95 column = restore (single run); dump "
+  }
+ ]
+}

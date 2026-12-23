@@ -1,0 +1,169 @@
+{
+ "role": "measurement; synthetic data; same machine and datasets for before and after",
+ "machine": {
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.10"
+ },
+ "reps": 5,
+ "workloads": [
+  {
+   "workload": "48 series",
+   "series": 48,
+   "seed": 7,
+   "before_per_generation": {
+    "n": 3,
+    "median_s": 1.527,
+    "min_s": 1.519,
+    "max_s": 1.532
+   },
+   "before_cpu_s_first": 1.5,
+   "equivalent_to_before": true,
+   "cache_after_cold_generation": {
+    "hits": 0,
+    "misses": 48,
+    "evictions": 0,
+    "entries": 48,
+    "generation_tracemalloc_peak_kib": 1160,
+    "memo_payload_json_kib": 10.3,
+    "rss_growth_mib": 1.4
+   },
+   "after_cold_memo": {
+    "n": 5,
+    "median_s": 0.364,
+    "min_s": 0.363,
+    "max_s": 0.369
+   },
+   "after_warm_memo": {
+    "n": 5,
+    "median_s": 0.084,
+    "min_s": 0.08,
+    "max_s": 0.087
+   },
+   "after_cpu_s_cold_first": 0.36,
+   "cache_after_repeats": {
+    "hits": 240,
+    "misses": 48,
+    "evictions": 0,
+    "entries": 48
+   },
+   "after_4_concurrent_generations_on_one_snapshot": {
+    "wall_s": 0.752,
+    "all_equal_to_before": true,
+    "cache": {
+     "hits": 144,
+     "misses": 48,
+     "evictions": 0,
+     "entries": 48
+    }
+   },
+   "speedup_median_cold_vs_before": 4.2,
+   "speedup_median_warm_vs_before": 18.2
+  },
+  {
+   "workload": "108 series (reported baseline)",
+   "series": 108,
+   "seed": 2026,
+   "before_per_generation": {
+    "n": 3,
+    "median_s": 3.811,
+    "min_s": 3.745,
+    "max_s": 3.872
+   },
+   "before_cpu_s_first": 3.8,
+   "equivalent_to_before": true,
+   "cache_after_cold_generation": {
+    "hits": 0,
+    "misses": 108,
+    "evictions": 0,
+    "entries": 108,
+    "generation_tracemalloc_peak_kib": 2075,
+    "memo_payload_json_kib": 23.4,
+    "rss_growth_mib": 6.1
+   },
+   "after_cold_memo": {
+    "n": 5,
+    "median_s": 1.11,
+    "min_s": 1.087,
+    "max_s": 1.133
+   },
+   "after_warm_memo": {
+    "n": 5,
+    "median_s": 0.214,
+    "min_s": 0.208,
+    "max_s": 0.218
+   },
+   "after_cpu_s_cold_first": 1.08,
+   "cache_after_repeats": {
+    "hits": 540,
+    "misses": 108,
+    "evictions": 0,
+    "entries": 108
+   },
+   "after_4_concurrent_generations_on_one_snapshot": {
+    "wall_s": 2.015,
+    "all_equal_to_before": true,
+    "cache": {
+     "hits": 324,
+     "misses": 108,
+     "evictions": 0,
+     "entries": 108
+    }
+   },
+   "speedup_median_cold_vs_before": 3.4,
+   "speedup_median_warm_vs_before": 17.8
+  },
+  {
+   "workload": "216 series (bounded larger)",
+   "series": 216,
+   "seed": 11,
+   "before_per_generation": {
+    "n": 3,
+    "median_s": 8.753,
+    "min_s": 8.71,
+    "max_s": 8.771
+   },
+   "before_cpu_s_first": 8.48,
+   "equivalent_to_before": true,
+   "cache_after_cold_generation": {
+    "hits": 0,
+    "misses": 216,
+    "evictions": 0,
+    "entries": 216,
+    "generation_tracemalloc_peak_kib": 3512,
+    "memo_payload_json_kib": 46.9,
+    "rss_growth_mib": 6.0
+   },
+   "after_cold_memo": {
+    "n": 5,
+    "median_s": 3.333,
+    "min_s": 3.297,
+    "max_s": 3.39
+   },
+   "after_warm_memo": {
+    "n": 5,
+    "median_s": 0.494,
+    "min_s": 0.488,
+    "max_s": 0.55
+   },
+   "after_cpu_s_cold_first": 3.22,
+   "cache_after_repeats": {
+    "hits": 1080,
+    "misses": 216,
+    "evictions": 0,
+    "entries": 216
+   },
+   "after_4_concurrent_generations_on_one_snapshot": {
+    "wall_s": 5.355,
+    "all_equal_to_before": true,
+    "cache": {
+     "hits": 648,
+     "misses": 216,
+     "evictions": 0,
+     "entries": 216
+    }
+   },
+   "speedup_median_cold_vs_before": 2.6,
+   "speedup_median_warm_vs_before": 17.7
+  }
+ ]
+}
