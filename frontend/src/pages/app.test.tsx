@@ -42,6 +42,22 @@ describe("replenishment review", () => {
     expect(screen.queryByRole("button", { name: /generate/i })).not.toBeInTheDocument();
   });
 
+  it("shows today's stockout estimate for pending items, labelled as an estimate with its data date", async () => {
+    await signInAs("viewer", "/recommendations");
+    expect(await screen.findByRole("columnheader", { name: /stockout risk estimate \(7 days\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /MED-001/ })).toHaveTextContent("27%");
+    expect(screen.getByText(/estimate from data up to 2026-12-31, not an observed fact/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    [0, "ready", "<1%"], [1, "ready", ">99%"], [null, "no_recent_demand", "no recent demand"],
+  ])("never presents an estimate of %s as certainty or as a figure it is not", async (p, evidence, shown) => {
+    await signInAs("viewer", "/recommendations", (url) => url.replace(/^\/api/, "").split("?")[0] === "/recommendations"
+      ? { body: { advisory_only: true, items: [{ id: 7, as_of: "2026-12-31", location_id: "LOC-A", med_id: "MED-001", advised_qty: 40, status: "pending", rationale: null, current_stockout_p_7d: p, current_stockout_evidence: evidence }] } }
+      : undefined);
+    expect(await screen.findByRole("row", { name: /MED-001/ })).toHaveTextContent(shown);
+  });
+
   it("lets analysts record a review with a note", async () => {
     let posted: unknown = null;
     const { user } = await signInAs("analyst", "/recommendations", (url, init) => {
@@ -188,6 +204,17 @@ describe("models and evaluation", () => {
     expect(await screen.findByText("Intervals under-cover respiratory items.")).toBeInTheDocument();
     expect(screen.getByText(/no model versions registered/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /interval coverage on fresh seeds/i })).toBeInTheDocument();
+  });
+
+  it("shows the report-only forecast monitoring with completeness beside the errors", async () => {
+    await signInAs("viewer", "/models");
+    const table = await screen.findByRole("table", { name: /forecast error and data completeness/i });
+    const row = within(table).getByRole("row", { name: /2026-12-31/ });
+    expect(row).toHaveTextContent("99.6%");
+    expect(row).toHaveTextContent("11.8%");
+    expect(row).toHaveTextContent("12.1%");
+    expect(screen.getByRole("heading", { name: /forecast monitoring \(report only\)/i })).toBeInTheDocument();
+    expect(screen.getByText(/Report only: there is no threshold/)).toBeInTheDocument();
   });
 
   it("shows frozen assistant hold-out results including guard refusals and false positives", async () => {

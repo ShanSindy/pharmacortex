@@ -12,3 +12,7 @@ All commands run from the repository root on synthetic data; `PY` is the project
 | Assistant grounded-answer evaluation (needs a local model) | `PY evals/ai_eval.py --seeds 2026,11,12 --repeats 2 --out <new dir>` | docs/ai-evaluation.md |
 
 Rules that keep the evidence honest: roles are separated (development, validation, sealed hold-out); the sealed hold-out and the frozen assistant hold-outs run once and refuse to run again; earlier result files are never overwritten (corrections are appended); a run that was examined is development evidence, not independent confirmation. Seeds, versions and settings are written into each result file. Runs are deterministic for a given seed and code version; timing figures depend on the machine.
+
+## Model switch
+
+The assistant calls a real model only when asked to. The evaluation harnesses under `evals/holdout*` are left as they were frozen and call `assistant.ask` without that choice, so reproducing a model run with them now needs `PHARMACORTEX_ASSISTANT_LLM=on`; without it every case is answered by the deterministic fallback. `evals/ai_eval.py` sets the choice itself.
