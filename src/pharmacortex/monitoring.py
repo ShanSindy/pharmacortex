@@ -2,8 +2,9 @@
 
 For each past 28-day window it recomputes, from the current data, the forecasts the active router would have served at non-overlapping origins (causal: only data up to the
 origin) with the same point and interval formulas the API uses, and compares them with the demand recorded afterwards. A plain 28-day moving average is scored on the same
-series and origins, so that a change in the data (both get worse) can be told apart from a change in the model's relative standing. Data completeness is reported beside the
-errors, and a target period with any unrecorded day is excluded and counted, never read as zero. There are no thresholds, alerts or verdicts, and nothing is written,
+series and origins, as a point of comparison; it cannot by itself separate a data change from a model problem. Data completeness is reported beside the
+errors, and a target period with any unrecorded day is excluded and counted, never read as zero. A recorded target with no finite forecast (too little recent data) is
+counted separately as unforecastable; the forecast endpoint shows 0 in that case, which this view does not score. There are no thresholds, alerts or verdicts, and nothing is written,
 retrained or promoted."""
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ LIMITATIONS = [
     "Report only: there is no threshold, alert or verdict, and nothing is retrained, promoted or changed by this view.",
     "These are not out-of-sample results. The active configuration may have been selected and its intervals calibrated on data that overlaps these windows.",
     "Forecasts are recomputed from today's data, so a later correction of a past record changes the window it falls in; this is not a log of what was shown at the time.",
-    "Few origins per window: differences between windows are noisy. A rise in error for both the active model and the simple reference suggests the data changed, not proof of it.",
+    "Few origins per window: differences between windows are noisy. A rise in both errors suggests the data changed; a rise only in the active model can also be a data change that its method adapts to slowly.",
+    "Today's active configuration is applied to every window, including windows from before it was promoted.",
     "Synthetic data: nothing here is evidence of real-world accuracy.",
 ]
 
@@ -82,13 +84,14 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
     for last, origins in reversed(plans):                                  # oldest first
         a, p, r = actual.iloc[origins].to_numpy(dtype=float), served.iloc[origins].to_numpy(dtype=float), reference.iloc[origins].to_numpy(dtype=float)
         lo, hi = lower.iloc[origins].to_numpy(dtype=float), upper.iloc[origins].to_numpy(dtype=float)
-        use = np.isfinite(a) & np.isfinite(p) & np.isfinite(r)
+        recorded_target = np.isfinite(a)
+        use = recorded_target & np.isfinite(p) & np.isfinite(r)
         span = W.iloc[last - WINDOW_DAYS + 1:last + 1]
         expected = int(span.shape[0] * span.shape[1])
         recorded = int(span.count().sum())
         rows.append({"first_target_day": str(span.index[0].date()), "last_target_day": str(span.index[-1].date()),
                      "data": {"completeness": round(recorded / expected, 4) if expected else None, "missing_series_days": expected - recorded},
-                     "active": {**_score(a[use], p[use], lo[use], hi[use]), "excluded": int((~use).sum())},
+                     "active": {**_score(a[use], p[use], lo[use], hi[use]), "excluded": int((~recorded_target).sum()), "unforecastable": int((recorded_target & ~use).sum())},
                      "reference": _score(a[use], r[use])})
         for c in np.unique(cls):
             m = use & (cls == c)[None, :]

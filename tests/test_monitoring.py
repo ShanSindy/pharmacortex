@@ -91,3 +91,10 @@ def test_the_endpoint_needs_authentication_and_changes_nothing(client, tokens):
     r = client.get("/monitoring/forecast", headers=tokens["vera"])
     assert r.status_code == 200 and r.json()["windows"] and r.json()["model"]["fingerprint"]
     assert client.get("/models", headers=tokens["vera"]).json() == before
+
+
+def test_a_recorded_target_without_a_forecast_is_counted_apart_from_a_missing_target(W, ds):
+    holes = W.astype(float).copy()
+    holes.iloc[-60:-10, 0] = np.nan                                                # too little recent data to forecast, targets after it recorded
+    active = report(holes, ds, windows=1)["windows"][-1]["active"]
+    assert active["unforecastable"] >= 1 and active["n"] + active["excluded"] + active["unforecastable"] == 4 * W.shape[1]
