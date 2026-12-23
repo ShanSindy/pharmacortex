@@ -204,8 +204,9 @@ def test_stockout_simulation_is_computed_once_per_loaded_snapshot(client, tokens
     """The Monte Carlo stockout estimate is deterministic for a snapshot, so repeated requests must reuse it; a data refresh must recompute."""
     from pharmacortex.api import db, services
     calls = []
-    real = services.stockout_probability
-    monkeypatch.setattr(services, "stockout_probability", lambda snap, loc, med: calls.append((loc, med)) or real(snap, loc, med))
+    from pharmacortex import risk_prob
+    real = risk_prob._compute_stockout_probability       # the memo now lives inside risk_prob.stockout_probability, so count actual computations
+    monkeypatch.setattr(risk_prob, "_compute_stockout_probability", lambda snap, loc, med, *a, **k: calls.append((loc, med)) or real(snap, loc, med, *a, **k))
     with db.session() as s:
         services.STATE.refresh(s)
     first = services.stockout_risks(limit=500)
