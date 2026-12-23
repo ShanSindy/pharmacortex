@@ -161,10 +161,14 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         return {"answer": f"{', '.join(unknown)}: not in the current data. No figures are given.", "claims": [], "sources": []}
     locs = named_locs or locs
     meds = meds or list(snap._catalog.index)
+    unreadable = 0                                 # items whose records cannot support a figure: reported as unknown, never counted as "not at risk"
     if asked == "expiry":
         kind = "expiry-risk (at least 5 units forecast to remain unsold when they expire within 30 days)"
         for loc in locs:
             for med in meds:
+                if claims.unknown_expiry(snap, loc, med):
+                    unreadable += 1
+                    continue
                 r = snap.expiry_risk(loc, med)
                 if r["at_risk"]:
                     lines.append(f"{loc} {med}: {r['expiring_units_30d']} units forecast to expire unsold within 30 days"); sources.append(r["source_id"]); ranks.append(r["expiring_units_30d"])
@@ -172,6 +176,9 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         kind = "demand-anomaly (last 14 days)"
         for loc in locs:
             for med in meds:
+                if claims.unknown_anomalies(snap, loc, med):
+                    unreadable += 1
+                    continue
                 ev = snap.anomalies(loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
@@ -183,13 +190,15 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
                 if r["p_stockout"] >= 0.15:
                     lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
     scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"
+    gap = f" {unreadable} item(s) unknown: their records cannot support a figure, so they are not counted either way." if unreadable else ""
     if not lines:
-        return {"answer": f"No item meets the {kind} criterion in the current data ({scope}).", "claims": [], "sources": []}
+        return {"answer": f"No item with usable records meets the {kind} criterion ({scope}).{gap}" if unreadable else f"No item meets the {kind} criterion in the current data ({scope}).",
+                "claims": [], "sources": []}
     if ranks:                                      # highest first before cutting, so the most severe items cannot be left out
         order = sorted(range(len(lines)), key=lambda i: -ranks[i])
         lines, sources = [lines[i] for i in order], [sources[i] for i in order]
     shown = (f", highest first, 15 of {len(lines)}" if ranks else f", first 15 of {len(lines)}") if len(lines) > 15 else ""
-    head = f"Deterministic list for the {kind} criterion ({scope}{shown}); it may not answer your exact question."
+    head = f"Deterministic list for the {kind} criterion ({scope}{shown}); it may not answer your exact question.{gap}"
     return {"answer": "\n".join([head, *lines[:15]]), "claims": [], "sources": sources[:15]}
 
 

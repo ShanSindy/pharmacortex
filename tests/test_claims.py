@@ -338,3 +338,17 @@ def test_a_zero_probability_from_no_demand_says_nothing_was_simulated(snap):
     box.results[0].update(p_stockout=0.0, forecast_daily=0.0, n_sims=0)
     out = check(box, one(box, "stockout_probability"))
     assert out["ok"] and "nothing was simulated" in out["answer"]
+
+
+def test_the_fallback_list_does_not_repeat_a_figure_the_verified_path_refuses(snap):
+    lots = snap.ds.lots[~((snap.ds.lots.location_id == "LOC-A") & (snap.ds.lots.med_id == "MED-001"))]
+    out = assistant.deterministic_summary(altered(snap, lots=lots), "What is the expiry risk for MED-001 at LOC-A?")
+    assert "No item meets" not in out["answer"] or "unknown" in out["answer"]
+    assert "1 item(s) unknown" in out["answer"] and out["sources"] == []
+
+
+def test_the_fallback_does_not_count_anomalies_without_a_baseline(snap):
+    demand = snap.ds.demand
+    short = demand[~((demand.location_id == "LOC-A") & (demand.med_id == "MED-001") & (demand.date <= snap.as_of - pd.Timedelta(days=20)))]
+    out = assistant.deterministic_summary(altered(snap, demand=short), "demand anomalies at LOC-A")
+    assert "1 item(s) unknown" in out["answer"]
