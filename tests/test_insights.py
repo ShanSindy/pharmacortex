@@ -140,7 +140,7 @@ def test_an_old_lot_snapshot_supports_no_expiry_count():
 def test_lots_that_do_not_cover_the_stock_are_unknown():
     lots = DS.lots[DS.lots.date == DS.lots.date.max()].assign(qty=1)
     snap = Snapshot(dataset(lots=lots), LAST)
-    assert any("less than the stock" in u["reason"] for u in ask(snap, "expiry")["completeness"]["unknown"])
+    assert any("lot record" in u["reason"] for u in ask(snap, "expiry")["completeness"]["unknown"])
     assert not ask(snap, "completeness")["completeness"]["complete"]
 
 
