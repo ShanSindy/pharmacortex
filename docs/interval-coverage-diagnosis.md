@@ -25,7 +25,7 @@ Standardised residual: (actual − forecast) / √forecast. Positive means deman
 
 At 28 days in Sep–Dec even the fixed interval covers only 0.55, and pooled quantiles 0.17. In Mar–Jun, when demand falls (mean residual −1.00), the fixed interval covers 0.70, pooled 0.18 and by class 0.62. The averages above make own-class quantiles look better than their worst quarters (0.57 and 0.62 at 28 days).
 
-## Allergy, the other seasonal class
+## Allergy, the other strongly seasonal class
 The "other classes" column pools five classes and hides one that also has a season in the generator, with the opposite sign (winter amplitude −0.5).
 
 | Allergy, 28 days | n | Mean residual | Fixed ±1.3 | Pooled | By class |
@@ -35,7 +35,7 @@ The "other classes" column pools five classes and hides one that also has a seas
 | Jun–Sep | 135 | +0.10 | 1.00 | 0.87 | 0.88 |
 | Sep–Dec | 180 | **−0.45** | 0.99 | **0.69** | **0.53** |
 
-So the shortfall is not peculiar to respiratory, and by-class quantiles can make allergy worse than pooled ones. At 7 days allergy covers 0.69–0.85 under the recalibrated intervals. The other four classes' quarters are in the results file (`rolling_quarters_by_class`). Every row rests on 135–180 observations from only 3–4 origin dates per seed, the seeds share calendar dates, and no uncertainty range is given.
+So the shortfall is not peculiar to respiratory, and by-class quantiles can make allergy worse than pooled ones. Antibiotic, with a weaker season, also falls to 0.68 by class in Sep–Dec at 28 days. At 7 days allergy covers 0.69–0.85 under the recalibrated intervals. The other four classes' quarters are in the results file (`rolling_quarters_by_class`). Every row rests on 135–180 observations from only 3–4 origin dates per seed, the seeds share calendar dates, and no uncertainty range is given.
 
 ## Ablation: the same generator without a respiratory season
 One parameter changed: the respiratory winter amplitude set to zero (`without_season`), same seeds and windows. Random draws also differ, which moves other classes' figures slightly.
