@@ -239,3 +239,9 @@ def test_lots_that_did_not_cover_the_stock_when_counted_stay_incomplete(monkeypa
     inventory.loc[mine(inventory) & (inventory.date == AS_OF), "on_hand"] = 1
     use(monkeypatch, lots=lots, inventory=inventory)
     assert gap("expiry")["state"] == "incomplete_data"
+
+
+def test_lots_without_an_inventory_record_cannot_show_that_nothing_is_expiring(monkeypatch):
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()].assign(expiry=AS_OF + pd.Timedelta(days=300))
+    use(monkeypatch, lots=lots, inventory=DS.inventory[~(mine(DS.inventory) & (DS.inventory.date == AS_OF))])
+    assert gap("expiry")["state"] == "missing_data"

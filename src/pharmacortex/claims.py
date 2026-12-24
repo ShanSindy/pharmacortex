@@ -219,6 +219,8 @@ def _lot_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
     stale = age > 0
     if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
         return "stale_data", "the last lot snapshot holds stock that has since expired, so the figure would mislead"
+    if lots and no_stock_row and not snap.missing(loc, med, ("demand",)) and not snap.expiry_risk(loc, med)["at_risk"]:
+        return "missing_data", "no inventory record for the data date, so the lots cannot be checked against stock"
     # Some stock has no lot record. A risk found in the recorded lots still stands; "no risk" would not.
     if lots and lots_short_of_stock(snap, loc, med) and not snap.missing(loc, med, ("demand",)) and not snap.expiry_risk(loc, med)["at_risk"]:
         since = f" (lots are as of {snap._lot_date.date()}; later receipts are not in them)" if stale else ""
