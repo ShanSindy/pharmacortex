@@ -165,7 +165,7 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         kind = "expiry-risk (at least 5 units forecast to remain unsold when they expire within 30 days)"
         for loc in locs:
             for med in meds:
-                if snap.missing(loc, med, ("demand",)) or claims.unknown_expiry(snap, loc, med) or claims.stale_demand(snap, loc, med):
+                if claims.expiry_gap(snap, loc, med):
                     unreadable += 1
                     continue
                 r = snap.expiry_risk(loc, med)
@@ -185,10 +185,13 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         kind = "stockout-alert (at least 15% estimated chance within 7 days)"
         for loc in locs:
             for med in meds:
-                if snap.missing(loc, med) or claims.unsupported_probability(snap, loc, med):
+                if claims.stockout_gap(snap, loc, med):
                     unreadable += 1
                     continue
                 r = stockout_probability(snap, loc, med)
+                if r.get("n_sims") == 0:                 # no recent demand: nothing was simulated, so this is not "no risk"
+                    unreadable += 1
+                    continue
                 if r["p_stockout"] >= 0.15:
                     lines.append(f"{loc} {med}: {claims.probability_text(round(r['p_stockout'] * 100))} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
     scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"

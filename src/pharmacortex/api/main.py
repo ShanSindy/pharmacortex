@@ -267,19 +267,19 @@ def create_app() -> FastAPI:
     def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
         ensure_loaded(session)
         return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit),
-                "unavailable": services.unavailable_series(location)}
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("stockout", location), "series": services.series_count(location)}
 
     @app.get("/risks/expiry")
     def risks_expiry(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
         return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location),
-                "unavailable": services.unavailable_series(location)}
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("expiry", location), "series": services.series_count(location)}
 
     @app.get("/anomalies")
     def anomalies(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
         return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location),
-                "unavailable": services.unavailable_series(location)}
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("anomaly", location), "series": services.series_count(location)}
 
     # ---- recommendations (advisory, human review) --------------------------------------------
     @app.get("/recommendations")

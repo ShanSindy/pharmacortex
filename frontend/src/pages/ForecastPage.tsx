@@ -3,9 +3,10 @@ import { useApi } from "../useApi";
 import type { Medication, Paged } from "../types";
 import { LocationSelect, PageHeader } from "../components/Page";
 import { ForecastChart } from "../components/ForecastChart";
+import { STATE_LABEL } from "../components/NotAssessedNotice";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 
-interface Forecast { location_id: string; med_id: string; category: string; as_of: string; horizon_days: number; unit: string; forecast: number; interval_80: [number, number];
+interface Forecast { location_id: string; med_id: string; category: string; as_of: string; horizon_days: number; unit: string; computed?: boolean; state?: string; reason?: string | null; forecast: number | null; interval_80: [number, number] | null;
   method: string; model_version_id: number | null; model_fingerprint: string; history: { date: string; units: number | null }[]; limitations: string[]; source_id: string }
 
 export default function ForecastPage() {
@@ -33,9 +34,12 @@ export default function ForecastPage() {
       {f && (
         <section className="card" aria-labelledby="fc-h">
           <h2 id="fc-h">{f.med_id} at {f.location_id} <span className="muted">({f.category})</span></h2>
+          {f.forecast === null && (
+            <p role="status"><Badge tone="warning">No forecast</Badge> <strong>{STATE_LABEL[f.state ?? ""] ?? "Not assessed"}</strong>: {f.reason}. This is not a forecast of zero demand.</p>
+          )}
           <dl className="kv kv-row">
-            <div><dt>Forecast (mean per day, next {f.horizon_days} days)</dt><dd className="num big">{f.forecast}</dd></div>
-            <div><dt>80% interval</dt><dd className="num">{f.interval_80[0]} – {f.interval_80[1]}</dd></div>
+            <div><dt>Forecast (mean per day, next {f.horizon_days} days)</dt><dd className="num big">{f.forecast ?? "—"}</dd></div>
+            <div><dt>80% interval</dt><dd className="num">{f.interval_80 ? `${f.interval_80[0]} – ${f.interval_80[1]}` : "—"}</dd></div>
             <div><dt>Method</dt><dd><code>{f.method}</code></dd></div>
             <div><dt>Model</dt><dd>{f.model_version_id ? `version #${f.model_version_id}` : <Badge tone="neutral">built-in fallback</Badge>} <code>{f.model_fingerprint.length > 16 ? f.model_fingerprint.slice(0, 12) + "…" : f.model_fingerprint}</code></dd></div>
           </dl>

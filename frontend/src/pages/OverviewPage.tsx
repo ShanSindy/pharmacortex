@@ -28,6 +28,8 @@ function ReviewQueueCard({ q }: { q: ReviewQueue }) {
 
 export function OverviewPage() {
   const { data, error, loading, reload } = useApi<Overview>("/overview");
+  const soGaps = (data?.series ?? 0) - (data?.stockout_assessed ?? data?.series ?? 0);
+  const exGaps = (data?.series ?? 0) - (data?.expiry_assessed ?? data?.series ?? 0);
   return (
     <div className="page">
       <PageHeader title="Overview" asOf={data?.as_of}>Current alerts from the deterministic risk models. Probabilities are model estimates on synthetic data.</PageHeader>
@@ -35,13 +37,18 @@ export function OverviewPage() {
       {loading && !data && <Loading />}
       {data && (
         <>
-          {!!data.unavailable_series && (
-            <p role="status" className="card">{data.unavailable_series} series lack records and could not be assessed. The figures and lists below leave them out; their risk is unknown, not low. <Link to="/risks">See which</Link></p>
+          {(soGaps > 0 || exGaps > 0) && (
+            <p role="status" className="card">
+              {soGaps > 0 && `${soGaps} of ${data.series} items could not be assessed for stockout risk. `}
+              {exGaps > 0 && `${exGaps} of ${data.series} items could not be assessed for expiry risk. `}
+              The figures and lists below leave them out; their risk is unknown, not low.
+              {!!data.stockout_check_first && ` ${data.stockout_check_first} of them should be checked first.`} <Link to="/risks">See which</Link>
+            </p>
           )}
           <section className="stats" aria-label="Key figures">
-            <Stat label="Stockout alerts" value={data.stockout_alerts} hint={`7-day probability ≥ ${(data.stockout_alert_threshold * 100).toFixed(0)}%`} />
-            <Stat label="Expiry alerts" value={data.expiry_alerts} hint="≥ 5 units likely to expire unsold in 30 days" />
-            <Stat label="Units at expiry risk" value={data.expiring_units_30d} unit="units" hint="next 30 days" />
+            <Stat label="Stockout alerts" value={data.stockout_assessed === 0 ? "—" : data.stockout_alerts} hint={data.stockout_assessed === 0 ? "nothing could be assessed" : `7-day probability ≥ ${(data.stockout_alert_threshold * 100).toFixed(0)}%${soGaps ? `, among ${data.stockout_assessed} assessed` : ""}`} />
+            <Stat label="Expiry alerts" value={data.expiry_assessed === 0 ? "—" : data.expiry_alerts} hint={data.expiry_assessed === 0 ? "nothing could be assessed" : `≥ 5 units likely to expire unsold in 30 days${exGaps ? `, among ${data.expiry_assessed} assessed` : ""}`} />
+            <Stat label="Units at expiry risk" value={data.expiry_assessed === 0 ? "—" : data.expiring_units_30d} unit="units" hint={exGaps ? "next 30 days, assessed items only" : "next 30 days"} />
             <Stat label="Series with anomalies" value={data.anomaly_series} hint="last 14 days" />
             {data.review_queue && <Stat label="Pending review" value={data.review_queue.truncated ? `${data.review_queue.pending}+` : data.review_queue.pending} hint="advisory recommendations" />}
             {data.outstanding_orders && <Stat label="Open purchase orders" value={data.outstanding_orders.open_orders} hint={`${data.outstanding_orders.open_units} units; ${data.outstanding_orders.overdue_orders} past expected date`} />}
@@ -51,7 +58,7 @@ export function OverviewPage() {
           <div className="grid-2">
             <section className="card" aria-labelledby="top-so">
               <h2 id="top-so">Highest stockout risk</h2>
-              <DataTable<StockoutRisk> caption="Highest stockout risk, next 7 days" captionHidden rows={data.top_stockout} rowKey={(r) => r.source_id} empty="No series above the alert threshold."
+              <DataTable<StockoutRisk> caption="Highest stockout risk, next 7 days" captionHidden rows={data.top_stockout} rowKey={(r) => r.source_id} empty={soGaps ? "No assessed item is above the alert threshold." : "No series above the alert threshold."}
                 columns={[
                   { key: "med_id", header: "Medication" }, { key: "location_id", header: "Location" },
                   { key: "p_stockout_7d", header: "P(stockout 7d)", numeric: true, render: (r) => <BarCell value={r.p_stockout_7d} threshold={data.stockout_alert_threshold} /> },
@@ -61,7 +68,7 @@ export function OverviewPage() {
             </section>
             <section className="card" aria-labelledby="top-ex">
               <h2 id="top-ex">Highest expiry risk</h2>
-              <DataTable<ExpiryRisk> caption="Highest expiry risk, next 30 days" captionHidden rows={data.top_expiry} rowKey={(r) => r.source_id} empty="No series expected to waste 5 or more units in the next 30 days."
+              <DataTable<ExpiryRisk> caption="Highest expiry risk, next 30 days" captionHidden rows={data.top_expiry} rowKey={(r) => r.source_id} empty={exGaps ? "No assessed item is expected to waste 5 or more units." : "No series expected to waste 5 or more units in the next 30 days."}
                 columns={[
                   { key: "med", header: "Medication" }, { key: "loc", header: "Location" },
                   { key: "expiring_units_30d", header: "Units likely to expire", numeric: true }, { key: "lots_within_30d", header: "Lots expiring", numeric: true },
