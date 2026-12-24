@@ -186,3 +186,18 @@ def test_one_series_with_a_tiny_scale_does_not_set_the_windows_scaled_error(W, d
     spiky.iloc[-20:, 0] = 5.0                       # ... then demand that the trailing forecast lags
     active = report(spiky, ds, windows=1)["windows"][-1]["active"]
     assert active["median_scaled_error"] < 3 and report(spiky, ds, windows=1)["series"]["largest_scaled_error"][0]["med_id"] == W.columns[0][1]
+
+
+def test_each_window_shows_every_group_and_which_group_lost_its_data(W, ds):
+    kinds = classes(ds)
+    group = sorted(set(kinds.values()))[0]
+    holes = W.copy()
+    holes.iloc[-10:, [i for i, key in enumerate(W.columns) if kinds[key[1]] == group]] = float("nan")
+    r = report(holes, ds, windows=2)
+    for w in r["windows"]:
+        assert set(w["by_class"]) == set(kinds.values())
+        assert sum(g["n"] for g in w["by_class"].values()) == w["active"]["n"]
+        assert sum(g["excluded"] for g in w["by_class"].values()) == w["active"]["excluded"]
+    last = r["windows"][-1]["by_class"]
+    assert last[group]["excluded"] > 0 and all(v["excluded"] == 0 for k, v in last.items() if k != group)
+    assert r["by_class"][group]["active"]["excluded"] > 0

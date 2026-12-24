@@ -8,7 +8,7 @@ interface Score {
 }
 interface SeriesError { location_id: string; med_id: string; n: number; scaled_mae: number; reference_scaled_mae: number }
 interface SeriesSummary { scored: number; scale_undefined: number; no_scored_forecast: number; scaled_mae_quartiles: number[] | null; above_reference: number; largest_scaled_error: SeriesError[]; meaning: string }
-interface Window { first_target_day: string; last_target_day: string; data: { completeness: number | null; missing_series_days: number; input_completeness?: number | null }; active: Score; reference: Score }
+interface Window { first_target_day: string; last_target_day: string; data: { completeness: number | null; missing_series_days: number; input_completeness?: number | null }; active: Score; reference: Score; by_class?: Record<string, Score> }
 interface Report {
   as_of: string; model: { model_version_id: number | null; fingerprint: string }; reference_method: string; window_days: number; windows: Window[];
   demand_level: { series_compared: number; ratio_quartiles: number[] | null; meaning: string }; limitations: string[]; note: string | null;
@@ -57,10 +57,26 @@ export function MonitoringPanel() {
               { key: "bias", header: "Bias", numeric: true, sortValue: (r) => r.active.bias ?? 0, render: (r) => pct(r.active.bias) },
               { key: "cov", header: "80% interval held", numeric: true, sortValue: (r) => r.active.interval_coverage ?? -1, render: (r) => pct(r.active.interval_coverage) },
               { key: "width", header: "Interval width (units per day)", numeric: true, sortValue: (r) => r.active.interval_width ?? -1, render: (r) => num(r.active.interval_width) },
+              { key: "score", header: "Interval score", numeric: true, sortValue: (r) => r.active.interval_score ?? -1, render: (r) => num(r.active.interval_score) },
+              { key: "ref", header: "28-day average error", numeric: true, sortValue: (r) => r.reference.wape ?? -1, render: (r) => pct(r.reference.wape) },
+              { key: "excluded", header: "Excluded (incomplete)", numeric: true, sortValue: (r) => r.active.excluded ?? 0, render: (r) => String(r.active.excluded ?? 0) },
+              { key: "unforecastable", header: "Not scored", numeric: true, sortValue: (r) => r.active.unforecastable ?? 0, render: (r) => String(r.active.unforecastable ?? 0) },
+            ]} />
+          <h3>By medication group and window</h3>
+          <p className="muted small">A figure for all windows together can hide one group getting worse. Each window holds few forecast dates, so differences are noisy.</p>
+          <DataTable<{ group: string; end: string; active: Score }> caption="Forecast error and interval results by group and window" captionHidden
+            rows={data.windows.flatMap((w) => Object.entries(w.by_class ?? {}).map(([group, active]) => ({ group, end: w.last_target_day, active })))} rowKey={(r) => `${r.group}:${r.end}`} columns={[
+              { key: "group", header: "Group" },
+              { key: "end", header: "Window ending" },
+              { key: "n", header: "Forecasts scored", numeric: true, sortValue: (r) => r.active.n, render: (r) => String(r.active.n) },
+              { key: "wape", header: "Active model error", numeric: true, sortValue: (r) => r.active.wape ?? -1, render: (r) => pct(r.active.wape) },
+              { key: "bias", header: "Bias", numeric: true, sortValue: (r) => r.active.bias ?? 0, render: (r) => pct(r.active.bias) },
+              { key: "cov", header: "80% interval held", numeric: true, sortValue: (r) => r.active.interval_coverage ?? -1, render: (r) => pct(r.active.interval_coverage) },
+              { key: "excluded", header: "Excluded (incomplete)", numeric: true, sortValue: (r) => r.active.excluded ?? 0, render: (r) => String(r.active.excluded ?? 0) },
             ]} />
         </>
       )}
-      {data?.series && data.series.largest_scaled_error.length > 0 && (
+      {data?.series && (
         <>
           <h3>Series with the largest scaled error</h3>
           <p className="muted small">Scaled error is {data.series.meaning}. Median over {data.series.scored} series: {num(data.series.scaled_mae_quartiles?.[1])}. Scale not computable for {data.series.scale_undefined} series; no scored forecast for {data.series.no_scored_forecast}. A place on this list is not a verdict: some series are always last.</p>

@@ -120,6 +120,7 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
     cls = np.array([classes[k[1]] for k in W.columns])
     rows: list[dict[str, Any]] = []
     pooled: dict[str, list[tuple[np.ndarray, ...]]] = {}
+    missing_by_class: dict[str, dict[str, int]] = {}
     scale = _scales(W, h, plans[-1][1][0] + 1)                              # rows up to and including the oldest window's first origin
     absolute: list[np.ndarray] = []
     absolute_ref: list[np.ndarray] = []
@@ -138,13 +139,21 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
                               "input_completeness": round(int(inputs.count().sum()) / inputs.size, 4) if inputs.size else None},
                      "active": {**_score(a[use], p[use], lo[use], hi[use]), **_scaled(absolute[-1], scale), "excluded": int((~recorded_target).sum()), "unforecastable": int((recorded_target & ~use).sum())},
                      "reference": {**_score(a[use], r[use]), **_scaled(absolute_ref[-1], scale)}})
+        groups: dict[str, dict[str, Any]] = {}            # pooled figures can hide a group getting worse, or losing its data, in one window
         for c in np.unique(cls):
-            m = use & (cls == c)[None, :]
+            mine = (cls == c)[None, :]
+            m = use & mine
             pooled.setdefault(str(c), []).append((a[m], p[m], r[m], lo[m], hi[m]))
+            gaps = {"excluded": int((~recorded_target & mine).sum()), "unforecastable": int((recorded_target & ~use & mine).sum())}
+            missing_by_class.setdefault(str(c), {"excluded": 0, "unforecastable": 0})
+            for gap, count in gaps.items():
+                missing_by_class[str(c)][gap] += count
+            groups[str(c)] = {**_score(a[m], p[m], lo[m], hi[m]), **gaps}
+        rows[-1]["by_class"] = groups
     by_class = {}
     for c, parts in sorted(pooled.items()):
         a, p, r, lo, hi = (np.concatenate([x[i] for x in parts]) for i in range(5))
-        by_class[c] = {"active": _score(a, p, lo, hi), "reference": _score(a, r)}
+        by_class[c] = {"active": {**_score(a, p, lo, hi), **missing_by_class[c]}, "reference": _score(a, r)}
     return {**base, "windows": rows, "by_class": by_class, "series": _series_summary(W.columns, np.vstack(absolute), np.vstack(absolute_ref), scale), "note": None}
 
 
