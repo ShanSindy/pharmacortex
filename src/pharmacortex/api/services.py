@@ -77,8 +77,9 @@ def active_router(session: Session) -> tuple[dict[str, Any], int | None]:
 
 def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> dict[str, Any]:
     cfg, model_id = active_router(session)
-    ds, W = STATE.ds, STATE.W
+    ds = STATE.ds
     assert ds is not None
+    W = STATE.W if len(ds.demand) else pd.DataFrame(index=pd.DatetimeIndex([STATE.snap.as_of]))
     key = (loc, med)
     if key not in W.columns:
         if loc not in set(ds.locations.location_id) or med not in set(ds.catalog.med_id):
@@ -243,7 +244,7 @@ def anomalies(location: str | None = None) -> list[dict[str, Any]]:
         for med in snap._catalog.index:
             if (loc, med) in gaps:
                 continue
-            ev = snap.anomalies(loc, med)
+            ev = claims.recent_anomalies(snap, loc, med)
             if ev:
                 out.append({"location_id": loc, "med_id": med, "events": ev, "source_id": f"anomaly:{loc}:{med}:{snap.as_of.date()}"})
     return out

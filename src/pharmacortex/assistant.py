@@ -181,7 +181,7 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
                 if claims.unknown_anomalies(snap, loc, med):
                     unreadable += 1
                     continue
-                ev = snap.anomalies(loc, med)
+                ev = claims.recent_anomalies(snap, loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
     else:

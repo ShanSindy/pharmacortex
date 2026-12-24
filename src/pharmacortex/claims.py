@@ -228,17 +228,25 @@ def unknown_anomalies(snap: Snapshot, loc: str, med: str) -> str | None:
     return gap[1] if gap else None
 
 
+def recent_anomalies(snap: Snapshot, loc: str, med: str) -> list[dict]:
+    """Anomalies dated within the last 14 calendar days. The detector looks at the last 14 records, which reach further back when days are missing."""
+    since = snap.as_of - pd.Timedelta(days=ANOMALY_LOOKBACK)
+    return [e for e in snap.anomalies(loc, med) if pd.Timestamp(e["date"]) > since]
+
+
 def anomaly_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
     s = snap._series.get((loc, med))
     if s is None or len(s) == 0:
         return "missing_data", "no demand records, so a count of anomalies is unknown (not zero)"
     if len(s) < ANOMALY_LOOKBACK + MIN_BASELINE_DAYS:
         return "insufficient_history", "too little recorded history for a baseline, so a count of anomalies is unknown (not zero)"
+    if recent_anomalies(snap, loc, med):
+        return None                            # something was found: it stands, whatever else is missing
     if (snap.as_of - s.index.max()).days > 1 and stale_demand(snap, loc, med):
         return "stale_data", "recent demand is not recorded, so the last 14 days cannot be checked"
     # With days missing, an anomaly that was found still stands; "none" would not.
     observed = int((s.index > snap.as_of - pd.Timedelta(days=ANOMALY_LOOKBACK)).sum())
-    if observed < ANOMALY_LOOKBACK - 1 and not snap.anomalies(loc, med):
+    if observed < ANOMALY_LOOKBACK - 1:
         return "incomplete_data", f"demand is recorded on only {observed} of the last {ANOMALY_LOOKBACK} days, so whether there were anomalies is unknown"
     return None
 

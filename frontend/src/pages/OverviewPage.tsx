@@ -45,7 +45,7 @@ export function OverviewPage() {
               {exGaps > 0 && `${exGaps} of ${data.series} items could not be assessed for expiry risk. `}
               {!!data.expiry_check_first && `Check ${data.expiry_check_first} of those first for expiry. `}
               {anGaps > 0 && `${anGaps} of ${data.series} items could not be checked for anomalies. `}
-              The figures and lists below leave them out; their risk is unknown, not low. <Link to="/risks">See which</Link>
+              The figures and lists below leave them out; their risk is unknown, not low. {(soGaps > 0 || exGaps > 0) && <Link to="/risks">See which</Link>}{anGaps > 0 && <> <Link to="/anomalies">See the anomaly gaps</Link></>}
             </p>
           )}
           <section className="stats" aria-label="Key figures">

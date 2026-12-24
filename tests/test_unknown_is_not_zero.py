@@ -189,3 +189,29 @@ def test_one_loaded_snapshot_never_receives_another_ones_gaps(monkeypatch):
 def test_an_unknown_location_is_refused_not_answered_as_clean(client, tokens):
     for path in ("/risks/stockout", "/risks/expiry", "/anomalies"):
         assert client.get(path, params={"location": "LOC-Z"}, headers=tokens["vera"]).status_code == 404
+
+
+def with_spike(days_back: int, drop):
+    days_ago = (AS_OF - DEMAND.date).dt.days
+    d = DEMAND.assign(demanded=DEMAND.demanded.where(~(mine(DEMAND) & (days_ago == days_back)), 900))
+    return d[~(mine(d) & drop(days_ago))]
+
+
+def test_an_old_anomaly_is_not_reported_as_recent(monkeypatch):
+    use(monkeypatch, demand=with_spike(20, lambda ago: (ago > 0) & (ago < 14)))
+    assert all(r["med_id"] != KEY[1] or r["location_id"] != KEY[0] for r in services.anomalies())
+    assert gap("anomaly")["state"] == "incomplete_data"
+
+
+def test_a_recent_anomaly_is_listed_even_when_later_days_are_missing(monkeypatch):
+    use(monkeypatch, demand=with_spike(6, lambda ago: ago < 4))
+    assert any((r["location_id"], r["med_id"]) == KEY for r in services.anomalies())
+    assert gap("anomaly") == {}
+
+
+def test_a_forecast_with_no_demand_records_at_all_is_missing_data(monkeypatch):
+    use(monkeypatch, demand=DEMAND.iloc[0:0])
+    del services.STATE.W
+    monkeypatch.setattr(services, "active_router", lambda session: ({"routes": {}, "fallback": {"method": "m", "z_lo": -1, "z_hi": 1}, "horizon_days": 7, "fingerprint": "f"}, None))
+    r = services.forecast(None, *KEY)
+    assert (r["computed"], r["forecast"], r["state"]) == (False, None, "missing_data")
