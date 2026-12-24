@@ -266,6 +266,16 @@ test.describe("real server", () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-risks.png`, fullPage: true });
   });
 
+  test("the header stays on screen on narrow phones @mobile", async ({ page }) => {
+    await signIn(page, "analyst");                       // the longest role name
+    for (const width of [412, 360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Compare with the device width, not window.innerWidth: phone emulation widens the layout viewport to fit overflowing content.
+      const box = await page.getByRole("button", { name: "Sign out" }).boundingBox();
+      expect(box!.x + box!.width, `Sign out at ${width}px`).toBeLessThanOrEqual(width);
+    }
+  });
+
   test("touch targets are at least 44 px tall on a touch screen @mobile", async ({ page }) => {
     const small = async (where: string) => page.evaluate((w) => [...document.querySelectorAll<HTMLElement>("button, a[href], select, input:not([type=checkbox]), summary, .check")]
       .filter((el) => el.offsetParent !== null && !el.closest(".table-wrap thead")   // visible; sort headers are dense table cells, not standalone targets
