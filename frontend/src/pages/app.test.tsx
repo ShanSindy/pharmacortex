@@ -326,4 +326,11 @@ describe("series that cannot be assessed", () => {
       : undefined);
     expect(await screen.findByText(/risk is unknown, not low/)).toHaveTextContent("MED-009 at LOC-A (no inventory records)");
   });
+
+  it("are disclosed on the overview and the anomaly page", async () => {
+    await signInAs("viewer", "/anomalies", (url) => url.includes("/anomalies")
+      ? { body: { as_of: "2026-12-31", items: [], unavailable: [{ location_id: "LOC-A", med_id: "MED-009", missing: ["demand"] }] } }
+      : undefined);
+    expect(await screen.findByText(/anomalies is unknown/)).toHaveTextContent("MED-009 at LOC-A");
+  });
 });

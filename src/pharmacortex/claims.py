@@ -198,7 +198,7 @@ def unknown_expiry(snap: Snapshot, loc: str, med: str) -> str | None:
     if pd.isna(snap._lot_date):
         return "there is no lot snapshot, so expiry exposure is unknown (not zero)"
     lots = snap.lots(loc, med)
-    if not lots and snap.on_hand(loc, med) > 0:
+    if not lots and (snap.missing(loc, med, ("inventory",)) or snap.on_hand(loc, med) > 0):   # no inventory row: the stock is unknown
         return "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
     stale = snap._lot_date < snap.as_of
     if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):

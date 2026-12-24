@@ -3,6 +3,7 @@ import pytest
 
 from pharmacortex.api import services
 from pharmacortex.assistant import deterministic_summary
+from pharmacortex.claims import unknown_expiry, verify
 from pharmacortex.risk import Snapshot
 from pharmacortex.risk_prob import stockout_probability
 from pharmacortex.synth import generate
@@ -56,3 +57,16 @@ def test_the_tools_and_the_fallback_list_count_the_series_as_unknown(table):
 def test_complete_data_gains_no_new_tool_fields():
     box = ToolBox(Snapshot(DS, DS.inventory.date.max()))
     assert all("series_unavailable" not in box.call(name, {"location_id": "LOC-A"}) for name in ("rank_stockout_probability", "get_location_risk_flags"))
+
+
+def test_neither_inventory_nor_lots_is_unknown_not_a_crash():
+    """Found in review: with demand but no inventory and no lots, the expiry paths still raised IndexError."""
+    keep = lambda df: df[~((df.location_id == GONE[0]) & (df.med_id == GONE[1]))]  # noqa: E731
+    snap = Snapshot(type(DS)(**{**vars(DS), "inventory": keep(DS.inventory), "lots": keep(DS.lots)}), DS.inventory.date.max())
+    assert "unknown" in unknown_expiry(snap, *GONE)
+    assert "MED-001:" not in deterministic_summary(snap, "Show expiry risk at LOC-A")["answer"]
+    box = ToolBox(snap)
+    box.call("get_expiry_risk", {"location_id": "LOC-A", "med_id": "MED-001"})
+    source = box.results[-1]["source_id"]
+    verified = verify({"status": "answered", "claims": [{"type": "fact", "source_id": source, "metric": "expiring_units_30d", "value": 0, "unit": "units", "location_id": "LOC-A", "med_id": "MED-001"}]}, box)
+    assert not verified["ok"]

@@ -3,7 +3,7 @@ export interface StockoutRisk { location_id: string; med_id: string; p_stockout_
 export interface ExpiryRisk { loc: string; med: string; expiring_units_30d: number; lots_within_30d: number; at_risk: boolean; source_id: string }
 export interface ReviewQueue { pending: number; truncated: boolean; by_readiness: Record<string, number> }
 export interface OutstandingOrders { open_orders: number; open_units: number; overdue_orders: number; invalid_quantity_orders: number }
-export interface Overview { review_queue?: ReviewQueue; outstanding_orders?: OutstandingOrders; as_of: string; medications: number; locations: number; stockout_alerts: number; expiry_alerts: number; anomaly_series: number; expiring_units_30d: number;
+export interface Overview { unavailable_series?: number; review_queue?: ReviewQueue; outstanding_orders?: OutstandingOrders; as_of: string; medications: number; locations: number; stockout_alerts: number; expiry_alerts: number; anomaly_series: number; expiring_units_30d: number;
   top_stockout: StockoutRisk[]; top_expiry: ExpiryRisk[]; stockout_alert_threshold: number; note: string }
 export interface Medication { med_id: string; name: string; category: string; shelf_life_days: number; unit_cost: number; supplier_id: string }
 export interface Paged<T> { items: T[]; page: number; page_size: number; total: number }

@@ -313,9 +313,10 @@ def create_app() -> FastAPI:
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
         created = services.make_recommendations(session, location)
-        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created))
+        skipped = len(services.unavailable_series(location))
+        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created), skipped=skipped)
         session.commit()
-        return {"created": len(created)}
+        return {"created": len(created), "skipped": skipped}
 
     class Review(BaseModel):
         decision: Annotated[str, Field(pattern="^(accepted|rejected)$")]
