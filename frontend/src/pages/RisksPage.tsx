@@ -10,7 +10,7 @@ import { NotAssessedNotice } from "../components/NotAssessedNotice";
 export default function RisksPage() {
   const [loc, setLoc] = useState("");
   const [onlyAlerts, setOnlyAlerts] = useState(false);
-  const so = useApi<{ as_of: string; threshold: number; items: StockoutRisk[]; unassessed?: Unassessed[]; series?: number }>(`/risks/stockout${qs({ location: loc, limit: 100 })}`);
+  const so = useApi<{ as_of: string; threshold: number; items: StockoutRisk[]; unassessed?: Unassessed[]; series?: number; ranked?: number }>(`/risks/stockout${qs({ location: loc, limit: 1000 })}`);
   const ex = useApi<{ as_of: string; items: ExpiryRisk[]; unassessed?: Unassessed[]; series?: number }>(`/risks/expiry${qs({ location: loc })}`);
   const th = so.data?.threshold ?? 0;
   const rows = (so.data?.items ?? []).filter((r) => !onlyAlerts || r.alert);
@@ -33,6 +33,7 @@ export default function RisksPage() {
         {so.data && (
           <>
             <NotAssessedNotice items={gone} total={so.data.series} unknown="their stockout risk is unknown, not low" />
+            {(so.data.ranked ?? 0) > so.data.items.length && <p role="status">Showing the {so.data.items.length} highest of {so.data.ranked} assessed items. Choose a location to see the rest.</p>}
             <p className="muted small">Alert threshold {(th * 100).toFixed(0)}% (chosen on validation data). The marker on each bar shows the threshold.</p>
             <DataTable<StockoutRisk> caption="Stockout risk ranking" captionHidden rows={rows} rowKey={(r) => r.source_id} empty={gone.length ? "No assessed item matches. Items that could not be assessed are listed above." : "No series match."} columns={[
               { key: "med_id", header: "Medication" }, { key: "location_id", header: "Location" },

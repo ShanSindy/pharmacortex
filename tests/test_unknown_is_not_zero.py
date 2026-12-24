@@ -126,3 +126,66 @@ def test_the_overview_says_how_much_was_assessed(monkeypatch):
     r = services.overview(None)
     total = len(DS.locations) * 3
     assert r["series"] == total and r["stockout_assessed"] == total - 1 and r["expiry_assessed"] == total - 1
+
+
+# ---- found in independent review ----------------------------------------------------------------------------------------------------------------------
+def expiring(extra_expired: bool = True):
+    """Lots that will plainly expire unused, plus one unit that already has."""
+    latest = DS.lots[DS.lots.date == DS.lots.date.max()]
+    rows = [{"date": AS_OF, "location_id": KEY[0], "med_id": KEY[1], "qty": 5000, "expiry": AS_OF + pd.Timedelta(days=5)}]
+    if extra_expired:
+        rows.append({**rows[0], "qty": 1, "expiry": AS_OF - pd.Timedelta(days=1)})
+    return pd.concat([latest[~mine(latest)], pd.DataFrame(rows).reindex(columns=latest.columns)], ignore_index=True)
+
+
+@pytest.mark.parametrize("demand", [DEMAND, CASES["incomplete_data"]], ids=["expired-lot", "patchy-demand"])
+def test_an_expiry_risk_that_cannot_be_quantified_is_still_flagged(monkeypatch, demand):
+    snap = use(monkeypatch, lots=expiring(), demand=demand)
+    assert gap("expiry")["check_first"] is True
+    assert f"{KEY[1]} at {KEY[0]}" in deterministic_summary(snap, "Show expiry risk at LOC-A")["answer"]
+    monkeypatch.setattr(services, "review_queue", lambda session: {})
+    assert services.overview(None)["expiry_check_first"] == 1
+
+
+def test_a_partial_expiry_figure_keeps_its_caveat_in_the_fallback_answer(monkeypatch):
+    lots = expiring(extra_expired=False)
+    inv = DS.inventory.assign(on_hand=DS.inventory.on_hand.where(~mine(DS.inventory), 9000))
+    snap = use(monkeypatch, lots=lots, inventory=inv)
+    assert next(r for r in services.expiry_risks("LOC-A") if r["med"] == KEY[1])["partial"] is True
+    assert "no lot record" in deterministic_summary(snap, "Show expiry risk at LOC-A")["answer"]
+
+
+def test_anomalies_are_not_none_when_recent_days_are_missing(monkeypatch):
+    days_ago = (AS_OF - DEMAND.date).dt.days
+    use(monkeypatch, demand=DEMAND[~(mine(DEMAND) & (days_ago > 0) & (days_ago < 14))])
+    assert gap("anomaly")["state"] == "incomplete_data"
+    monkeypatch.setattr(services, "review_queue", lambda session: {})
+    r = services.overview(None)
+    assert r["anomaly_assessed"] == r["series"] - 1
+
+
+def test_a_cut_off_ranking_says_how_many_were_ranked(monkeypatch):
+    use(monkeypatch)
+    assert services.ranked_count("stockout") == len(DS.locations) * 3
+    assert services.ranked_count("stockout", "LOC-A") == 3
+
+
+def test_one_loaded_snapshot_never_receives_another_ones_gaps(monkeypatch):
+    old = use(monkeypatch, demand=CASES["missing_data"])
+    real, swapped = services.claims.stockout_gap, []
+
+    def refresh_midway(snap, loc, med):
+        if not swapped:
+            swapped.append(use(monkeypatch))          # a reload arrives while the old snapshot is still being assessed
+            services.unassessed("expiry")             # and another request is served from the new one
+        assert snap is old or swapped[0] is snap
+        return real(snap, loc, med)
+
+    monkeypatch.setattr(services.claims, "stockout_gap", refresh_midway)
+    services.unassessed("stockout")
+    assert services.unassessed("stockout") == []
+
+
+def test_an_unknown_location_is_refused_not_answered_as_clean(client, tokens):
+    for path in ("/risks/stockout", "/risks/expiry", "/anomalies"):
+        assert client.get(path, params={"location": "LOC-Z"}, headers=tokens["vera"]).status_code == 404

@@ -146,32 +146,39 @@ def forecast_monitoring(session: Session) -> dict[str, Any]:
 
 
 _gaps: tuple[Any, dict[str, dict[tuple[str, str], dict[str, Any]]]] = (None, {})     # per loaded snapshot; a refresh replaces the snapshot
+_gap_lock = threading.Lock()
 
 
-def _gaps_of(kind: str) -> dict[tuple[str, str], dict[str, Any]]:
+def _gaps_of(kind: str, snap: Snapshot | None = None) -> dict[tuple[str, str], dict[str, Any]]:
     """Every series a list cannot give a figure for, with the state and reason."""
     global _gaps
-    snap = STATE.snap
-    if _gaps[0] is not snap:
-        _gaps = (snap, {})
-    if kind not in _gaps[1]:
+    snap = snap or STATE.snap
+    with _gap_lock:
+        if _gaps[0] is not snap:
+            _gaps = (snap, {})
+        cache = _gaps[1]                      # held locally, so a newer snapshot's cache is never written with these results
+    if kind not in cache:
         rule = {"stockout": claims.stockout_gap, "expiry": claims.expiry_gap, "anomaly": claims.anomaly_gap}[kind]
         found: dict[tuple[str, str], dict[str, Any]] = {}
-        for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
+        for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined, union-attr]
             for med in snap._catalog.index:
                 gap = rule(snap, loc, med)
-                if kind == "stockout":
-                    estimate = None if snap.missing(loc, med) else STATE.stockout_prob(loc, med)
-                    if not gap and estimate is not None and estimate.get("n_sims") == 0:
+                estimate = None
+                if kind == "stockout" and not snap.missing(loc, med):
+                    estimate = STATE.stockout_prob(loc, med)
+                    if not gap and estimate.get("n_sims") == 0:
                         gap = ("not_applicable", "no recent demand, so no probability is estimated")
-                if gap:
-                    entry: dict[str, Any] = {"location_id": loc, "med_id": med, "state": gap[0], "reason": gap[1]}
-                    # No figure is shown, but an item whose raw simulation crosses the alert line should not slip out of view.
-                    if kind == "stockout" and estimate is not None:
-                        entry["check_first"] = bool(estimate["p_stockout"] >= P_THRESHOLD)
-                    found[(loc, med)] = entry
-        _gaps[1][kind] = found
-    return _gaps[1][kind]
+                if not gap:
+                    continue
+                entry: dict[str, Any] = {"location_id": loc, "med_id": med, "state": gap[0], "reason": gap[1]}
+                # No figure is shown, but an item whose raw calculation crosses the alert line should not slip out of view.
+                if estimate is not None:
+                    entry["check_first"] = bool(estimate["p_stockout"] >= P_THRESHOLD)
+                elif kind == "expiry" and not snap.missing(loc, med, ("demand",)):
+                    entry["check_first"] = bool(snap.expiry_risk(loc, med)["at_risk"])
+                found[(loc, med)] = entry
+        cache[kind] = found
+    return cache[kind]
 
 
 def unassessed(kind: str, location: str | None = None) -> list[dict[str, Any]]:
@@ -183,14 +190,23 @@ def series_count(location: str | None = None) -> int:
     return (1 if location else len(snap.ds.locations)) * len(snap._catalog)  # type: ignore[attr-defined]
 
 
+def ranked_count(kind: str, location: str | None = None) -> int:
+    return series_count(location) - len(unassessed(kind, location))
+
+
+def known_location(location: str) -> bool:
+    return location in set(STATE.snap.ds.locations.location_id)  # type: ignore[attr-defined]
+
+
 def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
     snap = STATE.snap
+    gaps = _gaps_of("stockout", snap)
     out = []
     for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
         if location and loc != location:
             continue
         for med in snap._catalog.index:
-            if (loc, med) in _gaps_of("stockout"):
+            if (loc, med) in gaps:
                 continue
             r = STATE.stockout_prob(loc, med)
             if r["p_stockout"] >= min_p:
@@ -202,29 +218,30 @@ def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int =
 
 def expiry_risks(location: str | None = None) -> list[dict[str, Any]]:
     snap = STATE.snap
+    gaps = _gaps_of("expiry", snap)
     out = []
     for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
         if location and loc != location:
             continue
         for med in snap._catalog.index:
-            if (loc, med) in _gaps_of("expiry"):
+            if (loc, med) in gaps:
                 continue
             r = snap.expiry_risk(loc, med)
             if r["at_risk"]:
-                lots = sum(lot["qty"] for lot in snap.lots(loc, med))
-                out.append({**r, "partial": not snap.missing(loc, med, ("inventory",)) and lots < snap.on_hand(loc, med)})
+                out.append({**r, "partial": claims.lots_short_of_stock(snap, loc, med)})
     out.sort(key=lambda x: -x["expiring_units_30d"])
     return out
 
 
 def anomalies(location: str | None = None) -> list[dict[str, Any]]:
     snap = STATE.snap
+    gaps = _gaps_of("anomaly", snap)
     out = []
     for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
         if location and loc != location:
             continue
         for med in snap._catalog.index:
-            if (loc, med) in _gaps_of("anomaly"):
+            if (loc, med) in gaps:
                 continue
             ev = snap.anomalies(loc, med)
             if ev:
@@ -265,7 +282,9 @@ def overview(session: Session) -> dict[str, Any]:
     return {"as_of": str(snap.as_of.date()), "medications": int(len(snap._catalog)), "locations": int(len(snap.ds.locations)),  # type: ignore[attr-defined]
             "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "unavailable_series": len(unavailable_series()), "series": series_count(),
             "stockout_assessed": series_count() - len(unassessed("stockout")), "expiry_assessed": series_count() - len(unassessed("expiry")),
-            "stockout_check_first": sum(1 for u in unassessed("stockout") if u.get("check_first")), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
+            "stockout_check_first": sum(1 for u in unassessed("stockout") if u.get("check_first")),
+            "expiry_check_first": sum(1 for u in unassessed("expiry") if u.get("check_first")), "expiry_partial": sum(1 for e in ex if e["partial"]),
+            "anomaly_assessed": ranked_count("anomaly"), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
             "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
