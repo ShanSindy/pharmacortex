@@ -73,11 +73,17 @@ class ToolBox:
             raise ToolError(f"unknown location {args['location_id']}")
         if "supplier_id" in args and args["supplier_id"] not in set(s.ds.suppliers.supplier_id):  # type: ignore[attr-defined]
             raise ToolError(f"unknown supplier {args['supplier_id']}")
+        needs = {"get_anomalies": ("demand",), "get_expiry_risk": ("demand",), "get_stockout_risk": ("demand", "inventory"),
+                 "get_stockout_probability": ("demand", "inventory"), "get_replenishment_advice": ("demand", "inventory")}.get(name)
+        if needs and (gone := s.missing(args["location_id"], args["med_id"], needs)):
+            raise ToolError(f"no {' or '.join(gone)} records for this series, so no figure")
         if name == "get_location_risk_flags":
             out = s.location_flags(args["location_id"])
             out = {**out, "stockout": [self._slim(r) for r in out["stockout"]], "expiry": out["expiry"],
                    "stockout_flag_count": len(out["stockout"]), "expiry_flag_count": len(out["expiry"]), "anomaly_flag_count": len(out["anomaly"]),
                    "source_id": f"flags:{args['location_id']}:{s.as_of.date()}"}
+            if gone := out.pop("unavailable", []):
+                out["series_unavailable"] = len(gone)
         elif name == "get_stockout_risk":
             out = self._with_notes(s.stockout_risk(args["location_id"], args["med_id"]), args["med_id"])
         elif name == "get_expiry_risk":
@@ -94,10 +100,12 @@ class ToolBox:
             from .risk_prob import stockout_probability
             loc, n = args["location_id"], int(args.get("top_n", 5))
             keys = ("p_stockout", "on_hand", "pending_orders", "forecast_daily", "source_id")
-            rows = [{"loc": loc, "med": med, **{k: r[k] for k in keys}} for med in s._catalog.index for r in [stockout_probability(s, loc, med)]]
+            usable = [med for med in s._catalog.index if not s.missing(loc, med)]
+            rows = [{"loc": loc, "med": med, **{k: r[k] for k in keys}} for med in usable for r in [stockout_probability(s, loc, med)]]
             ranked = sorted(rows, key=lambda r: -r["p_stockout"])[:n]
-            out = {"location_id": loc, "items": ranked, "series_ranked": int(len(s._catalog.index)),
-                   "source_id": f"riskrank:{loc}:{s.as_of.date()}"}
+            out = {"location_id": loc, "items": ranked, "series_ranked": len(usable), "source_id": f"riskrank:{loc}:{s.as_of.date()}"}
+            if len(usable) < len(s._catalog.index):
+                out["series_unavailable"] = len(s._catalog.index) - len(usable)
         elif name == "get_stockout_probability":
             from .risk_prob import stockout_probability
             out = self._with_notes(stockout_probability(s, args["location_id"], args["med_id"]), args["med_id"])
