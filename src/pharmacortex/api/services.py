@@ -207,6 +207,17 @@ def outstanding_orders() -> dict[str, Any]:
     return {"open_orders": int(len(po)), "open_units": int(valid.qty_ordered.sum()), "overdue_orders": int((po.expected_date < snap.as_of).sum()), "invalid_quantity_orders": int(len(po) - len(valid))}
 
 
+def recommendation_rows(session: Session, location: str | None) -> list[dict[str, Any]]:
+    """The newest recommendations of one location as plain rows, without review notes or reviewer names (the review queue holds those)."""
+    stmt = select(m.Recommendation).where(m.Recommendation.location_id == location).order_by(m.Recommendation.id.desc()).limit(QUEUE_SCAN_LIMIT)
+    out = []
+    for r in session.scalars(stmt):
+        v = read_snapshot(r.rationale)
+        out.append({"id": r.id, "location_id": r.location_id, "med_id": r.med_id, "as_of": str(r.as_of), "advised_qty": r.advised_qty, "status": r.status,
+                    "readiness": str(v.get("state") if v.get("status") == "assessed" else v.get("status")).replace("_", " ")})
+    return out
+
+
 def overview(session: Session) -> dict[str, Any]:
     snap = STATE.snap
     so = stockout_risks(min_p=P_THRESHOLD)

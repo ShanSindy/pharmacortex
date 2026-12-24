@@ -32,6 +32,8 @@ export function routes(url: string, role: string): { status?: number; body: unkn
     windows: [{ first_target_day: "2026-12-04", last_target_day: "2026-12-31", data: { completeness: 0.996, missing_series_days: 10 }, active: { n: 356, wape: 0.1184, bias: -0.0336, interval_coverage: 0.961, excluded: 4 }, reference: { n: 356, wape: 0.1213, bias: -0.03 } }] } };
   if (p.startsWith("/forecast/")) return { body: { location_id: "LOC-A", med_id: "MED-001", category: "allergy", as_of: "2026-12-31", horizon_days: 7, unit: "u", forecast: 5, interval_80: [3, 7], method: "robust_ma28",
     model_version_id: p.includes("MED-002") ? 3 : null, model_fingerprint: "builtin-fallback", history: [{ date: "2026-12-30", units: 4 }, { date: "2026-12-31", units: 6 }], limitations: [], source_id: "forecast:x" } };
+  if (p === "/assistant/categories") return { body: { items: [{ category: "inventory", label: "Current inventory", filters: ["location_id"] }] } };
+  if (p === "/suppliers") return { body: { items: [] } };
   if (p === "/medications") return { body: { items: [{ med_id: "MED-001", name: "A" }, { med_id: "MED-002", name: "B" }], page: 1, page_size: 200, total: 2 } };
   if (p === "/evaluation/summary") return { body: { forecast: {}, stockout: {}, assistant: {}, limitations: ["Intervals under-cover respiratory items."], sources: [],
     interval_confirmation: { seeds: [8301], nominal: 0.8, variants: { B_train_plus_validation: { coverage: 0.792, width: 3.8, by_class: { allergy: { coverage: 0.71, width: 3.6, n: 10 } } } } },

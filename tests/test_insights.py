@@ -1,0 +1,134 @@
+"""Guided queries: counts carry denominators, unknown is never zero, partial is never total, and nothing is narrowed or widened silently."""
+import pandas as pd
+import pytest
+
+from pharmacortex import insights
+from pharmacortex.risk import Snapshot
+from pharmacortex.synth import generate
+
+DS = generate(seed=5, n_meds=4, days=200, slow_movers=0)
+LAST = DS.inventory.date.max()
+LOC, GONE = "LOC-A", "MED-001"
+
+
+def dataset(**tables):
+    return type(DS)(**{**vars(DS), **tables})
+
+
+def without(*names: str) -> Snapshot:
+    keep = lambda df: df[~((df.location_id == LOC) & (df.med_id == GONE))]  # noqa: E731
+    return Snapshot(dataset(**{n: keep(getattr(DS, n)) for n in names}), LAST)
+
+
+def ask(snap: Snapshot, category: str, **kw):
+    if "location_id" in insights.CATEGORIES[category]["filters"]:
+        kw.setdefault("location_id", LOC)
+    kw.setdefault("forecast", lambda loc, med: {"forecast": 1.0, "interval_80": [0.0, 2.0], "method": "m", "source_id": f"forecast:{loc}:{med}"})
+    return insights.query(snap, category, **kw)
+
+
+@pytest.mark.parametrize("category", list(insights.CATEGORIES))
+def test_every_category_answers_on_complete_data(category):
+    out = ask(Snapshot(DS, LAST), category)
+    assert out["summary"] and out["as_of"] == str(LAST.date())
+    assert all(set(r) == {c["key"] for c in t["columns"]} for t in out["tables"] for r in t["rows"])
+
+
+@pytest.mark.parametrize("category", ["inventory", "stockout", "expiry", "forecast", "readiness"])
+@pytest.mark.parametrize("tables", [("demand",), ("inventory",), ("demand", "inventory", "lots")])
+def test_missing_records_are_named_not_dropped(category, tables):
+    if category == "forecast" and tables == ("inventory",):
+        pytest.skip("a forecast needs demand only")
+    out = ask(without(*tables), category)
+    c = out["completeness"]
+    if category == "inventory" and tables == ("demand",):          # stock is known; only the cover is withheld
+        assert c["complete"] and next(r for r in out["tables"][0]["rows"] if r["med_id"] == GONE)["days_of_cover"] is None
+        return
+    assert not c["complete"] and c["assessed"] == c["total"] - c["unassessed"] and GONE in {u["id"] for u in c["unknown"]}
+
+
+def test_a_partial_count_is_never_worded_as_the_total():
+    text = ask(without("demand"), "expiry")["summary"][0]
+    assert "of the 3 medications that could be assessed" in text and "not the total" in text and "not nil" in text
+
+
+def test_nothing_assessable_is_unknown_not_zero():
+    snap = Snapshot(dataset(lots=DS.lots.iloc[0:0]), LAST)
+    out = ask(snap, "expiry")
+    assert out["completeness"]["assessed"] == 0 and "is unknown" in out["summary"][0] and not out["tables"][0]["rows"]
+
+
+def test_an_old_lot_snapshot_leaves_expired_lots_unknown_but_still_listed():
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()].copy()
+    lots["date"] = LAST - pd.Timedelta(days=3)
+    mine = (lots.location_id == LOC) & (lots.med_id == GONE)
+    lots.loc[mine, "expiry"] = LAST - pd.Timedelta(days=1)
+    out = ask(Snapshot(dataset(lots=lots), LAST), "expiry")
+    assert GONE in {u["id"] for u in out["completeness"]["unknown"]}
+    assert GONE not in {r["med_id"] for r in out["tables"][0]["rows"]}
+    assert any(r["med_id"] == GONE and r["state"] == "date has passed" for r in out["tables"][1]["rows"])
+    assert "3 days before the data date" in out["limitations"][0]
+
+
+def test_zero_demand_gives_no_probability_or_cover():
+    demand = DS.demand.copy()
+    demand.loc[(demand.location_id == LOC) & (demand.med_id == GONE), ["demanded", "dispensed"]] = 0
+    snap = Snapshot(dataset(demand=demand), LAST)
+    assert GONE in {u["id"] for u in ask(snap, "stockout")["completeness"]["unknown"]}
+    assert next(r for r in ask(snap, "inventory")["tables"][0]["rows"] if r["med_id"] == GONE)["days_of_cover"] is None
+
+
+def test_supplier_counts_add_up_and_small_samples_give_no_percentiles():
+    out = ask(Snapshot(DS, LAST), "supplier", days=180)
+    fulfil, leads = out["tables"]
+    assert all(r["due"] == r["on_time"] + r["late"] + r["not_received"] for r in fulfil["rows"])
+    few = ask(Snapshot(dataset(purchase_orders=DS.purchase_orders.head(2)), LAST), "supplier", days=180)["tables"][1]["rows"]
+    assert all(r["median"] is None and r["longest"] is None for r in few)
+
+
+def test_waste_without_records_is_not_stated_as_none_wasted():
+    out = ask(Snapshot(dataset(waste=DS.waste.iloc[0:0]), LAST), "waste")
+    assert "not proof" in out["summary"][0]
+
+
+def test_a_window_longer_than_the_records_says_so():
+    short = generate(seed=5, n_meds=2, days=120, slow_movers=0)
+    out = insights.query(Snapshot(short, short.inventory.date.max()), "waste", location_id=LOC, days=180)
+    assert any("later than the start" in x for x in out["limitations"])
+
+
+def test_recommendations_are_filtered_by_location_status_and_window():
+    day = str(LAST.date())
+    base = {"location_id": LOC, "med_id": GONE, "advised_qty": 5, "as_of": day, "readiness": "ready"}
+    rows = [{**base, "id": 1, "status": "pending"}, {**base, "id": 2, "status": "accepted"}, {**base, "id": 3, "status": "rejected", "as_of": "2000-01-01"},
+            {**base, "id": 4, "status": "pending", "location_id": "LOC-B"}]
+    snap = Snapshot(DS, LAST)
+    assert [r["id"] for r in ask(snap, "recommendations", recommendations=rows)["tables"][0]["rows"]] == [1]
+    assert [r["id"] for r in ask(snap, "review_history", recommendations=rows)["tables"][0]["rows"]] == [2]
+
+
+@pytest.mark.parametrize("category, kw, message", [
+    ("nope", {}, "unknown category"), ("inventory", {"location_id": None}, "choose a location"), ("inventory", {"location_id": "LOC-Z"}, "unknown location"),
+    ("inventory", {"location_id": LOC, "med_id": "MED-999"}, "unknown medication"), ("supplier", {"supplier_id": "SUP-99"}, "unknown supplier"),
+    ("supplier", {"med_id": GONE}, "does not apply"), ("inventory", {"location_id": LOC, "supplier_id": "SUP-1"}, "does not apply")])
+def test_bad_or_inapplicable_filters_are_refused(category, kw, message):
+    with pytest.raises(insights.QueryError, match=message):
+        insights.query(Snapshot(DS, LAST), category, **kw)
+
+
+# ---- over the API ------------------------------------------------------------------------------------------------------------------------------------
+def test_the_api_needs_a_signed_in_user(client):
+    assert client.get("/assistant/query", params={"category": "inventory", "location_id": "LOC-A"}).status_code == 401
+    assert client.get("/assistant/categories").status_code == 401
+
+
+def test_every_category_answers_over_the_api_and_bad_requests_are_422(client, tokens):
+    listed = client.get("/assistant/categories", headers=tokens["vera"]).json()["items"]
+    assert [c["category"] for c in listed] == list(insights.CATEGORIES)
+    for c in listed:
+        params = {"category": c["category"], **({"location_id": "LOC-A"} if "location_id" in c["filters"] else {})}
+        r = client.get("/assistant/query", headers=tokens["vera"], params=params)
+        assert r.status_code == 200, (c["category"], r.text)
+        assert r.json()["summary"]
+    assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "inventory"}).status_code == 422
+    assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "waste", "location_id": "LOC-A", "days": 9999}).status_code == 422

@@ -1,0 +1,325 @@
+"""Guided, read-only operational queries: the caller picks a category and filters, the application picks the records and writes the answer. No free text is
+interpreted and no language model is involved.
+
+Every result says how many medications it covers and names those it does not, with the reason. A count over assessed medications is never presented as the
+count for the location, and a figure that cannot be supported is absent, not zero. The evidence gates are the ones verified assistant claims use (`claims.py`).
+Report only: nothing here changes a recommendation, a forecast, a threshold or any stored record."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import pandas as pd
+
+from .claims import (
+    probability_text,
+    stale_demand,
+    unknown_expiry,
+    unsupported_probability,
+    unsupported_stock_figure,
+)
+from .reco_readiness import assess
+from .risk import EXPIRY_DAYS, HORIZON_DAYS, Snapshot
+from .risk_prob import stockout_probability
+
+CATEGORIES: dict[str, dict[str, Any]] = {
+    "inventory": {"label": "Current inventory and cover", "filters": ["location_id", "med_id"]},
+    "stockout": {"label": "Stockout exposure (next 7 days)", "filters": ["location_id", "med_id"]},
+    "expiry": {"label": "Expiry exposure (next 30 days)", "filters": ["location_id", "med_id"]},
+    "waste": {"label": "Recorded expiry waste", "filters": ["location_id", "med_id", "days"]},
+    "purchase_orders": {"label": "Open purchase orders", "filters": ["location_id", "med_id"]},
+    "supplier": {"label": "Supplier fulfilment and lead times", "filters": ["supplier_id", "days"]},
+    "forecast": {"label": "Forecast availability", "filters": ["location_id", "med_id"]},
+    "readiness": {"label": "Recommendation readiness (current data)", "filters": ["location_id", "med_id"]},
+    "recommendations": {"label": "Pending recommendations", "filters": ["location_id", "med_id"]},
+    "review_history": {"label": "Past review decisions", "filters": ["location_id", "med_id", "days"]},
+    "completeness": {"label": "Data completeness", "filters": ["location_id", "med_id"]},
+}
+
+
+class QueryError(ValueError):
+    """The request is incomplete or names something that is not in the data; the message is safe to show."""
+
+
+Unknown = list[dict[str, str]]
+
+
+def _col(key: str, label: str, numeric: bool = False) -> dict[str, Any]:
+    return {"key": key, "label": label, "numeric": numeric}
+
+
+def _table(title: str, columns: list[dict], rows: list[dict]) -> dict[str, Any]:
+    return {"title": title, "columns": columns, "rows": rows}
+
+
+def _completeness(total: int, unknown: Unknown, what: str = "medications") -> dict[str, Any]:
+    missed = len({u["id"] for u in unknown})
+    return {"of": what, "total": total, "assessed": total - missed, "unassessed": missed, "complete": missed == 0, "unknown": unknown}
+
+
+def _count_sentence(flagged: int, c: dict, what: str) -> str:
+    """A count with its denominator. With gaps it is explicitly not the total."""
+    if c["complete"]:
+        return f"{flagged} of {c['total']} medications {what}. All {c['total']} could be assessed."
+    if not c["assessed"]:
+        return f"None of the {c['total']} medications could be assessed, so how many {what} is unknown."
+    return (f"{flagged} of the {c['assessed']} medications that could be assessed {what}. {c['unassessed']} could not be assessed, so this is not the total for the location: "
+            "their exposure is unknown, not nil.")
+
+
+def _lot_snapshot_note(snap: Snapshot) -> str:
+    if pd.isna(snap._lot_date):
+        return "There is no lot snapshot."
+    age = (snap.as_of - snap._lot_date).days
+    return f"Lots are as recorded on {snap._lot_date.date()} ({age} days before the data date); later dispensing and receipts are not reflected."
+
+
+def _window(snap: Snapshot, days: int) -> tuple[pd.Timestamp, list[str]]:
+    start = snap.as_of - pd.Timedelta(days=days)
+    first = snap._demand.date.min()
+    short = not pd.isna(first) and first > start + pd.Timedelta(days=1)
+    return start, ([f"Records begin {first.date()}, later than the start of the requested window."] if short else [])
+
+
+def _inventory(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
+    rows, unknown = [], []
+    for med in meds:
+        if snap.missing(loc, med, ("inventory",)):
+            unknown.append({"id": med, "reason": "no inventory record for the data date"})
+            continue
+        row: dict[str, Any] = {"med_id": med, "on_hand": snap.on_hand(loc, med), "mean_daily_demand": None, "days_of_cover": None, "note": ""}
+        why = "no demand records" if snap.missing(loc, med, ("demand",)) else unsupported_stock_figure(snap, loc, med)
+        if why:
+            row["note"] = f"cover not given: {why}"
+        else:
+            f = snap.forecast_daily(loc, med)
+            row["mean_daily_demand"] = round(f, 2)
+            row["days_of_cover"] = round(row["on_hand"] / f, 1) if f > 0 else None
+            row["note"] = "" if f > 0 else "no recent demand, so cover is undefined"
+        rows.append(row)
+    c = _completeness(len(meds), unknown)
+    return {"summary": [f"On-hand stock is recorded for {c['assessed']} of {c['total']} medications at {loc}."],
+            "tables": [_table("Stock on hand", [_col("med_id", "Medication"), _col("on_hand", "On hand (recorded)", True), _col("mean_daily_demand", "Mean daily demand, last 28 records", True),
+                                               _col("days_of_cover", "Days of cover (estimate)", True), _col("note", "Note")], rows)],
+            "completeness": c, "limitations": ["Days of cover is stock divided by recent mean demand: an estimate, not an observation.", "Lots carry no receipt date, so the age of the stock cannot be computed."],
+            "evidence": [f"inventory:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
+
+
+def _stockout(snap: Snapshot, loc: str, meds: list[str], threshold: float, **_: Any) -> dict[str, Any]:
+    found, unknown = [], []
+    for med in meds:
+        gone = snap.missing(loc, med)
+        why = f"no {' or '.join(gone)} records" if gone else unsupported_probability(snap, loc, med)
+        r = None if why else stockout_probability(snap, loc, med)
+        if r is not None and r.get("n_sims") == 0:
+            why = "no recent demand, so nothing was simulated"
+        if why or r is None:
+            unknown.append({"id": med, "reason": str(why)})
+            continue
+        found.append((r["p_stockout"], {"med_id": med, "probability": probability_text(round(r["p_stockout"] * 100, 1)), "on_hand": r["on_hand"], "open_orders": r["pending_orders"],
+                                        "at_threshold": "yes" if r["p_stockout"] >= threshold else "no"}, r["source_id"]))
+    found.sort(key=lambda x: (-x[0], x[1]["med_id"]))
+    c = _completeness(len(meds), unknown)
+    flagged = sum(1 for p, _, _ in found if p >= threshold)
+    return {"summary": [_count_sentence(flagged, c, f"are at or above the {threshold:.0%} alert level for a stockout within {HORIZON_DAYS} days")],
+            "tables": [_table("Estimated stockout probability", [_col("med_id", "Medication"), _col("probability", "Probability (estimate)", True), _col("at_threshold", "At alert level"),
+                                                                 _col("on_hand", "On hand", True), _col("open_orders", "Open orders", True)], [row for _, row, _ in found])],
+            "completeness": c, "limitations": ["Probabilities are simulation estimates on synthetic data; <1% and >99% are not certainty."], "evidence": [s for _, _, s in found]}
+
+
+def _expiry(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
+    estimates, lots, unknown, evidence = [], [], [], []
+    flagged = 0
+    for med in meds:
+        gone = snap.missing(loc, med)
+        why = f"no {' or '.join(gone)} records" if gone else (unknown_expiry(snap, loc, med) or stale_demand(snap, loc, med))
+        if why:
+            unknown.append({"id": med, "reason": why})
+        else:
+            r = snap.expiry_risk(loc, med)
+            flagged += r["at_risk"]
+            evidence.append(r["source_id"])
+            if r["lots_within_30d"]:
+                estimates.append({"med_id": med, "expiring_units": r["expiring_units_30d"], "lots": r["lots_within_30d"], "flag": "yes" if r["at_risk"] else "no"})
+        # Recorded lots are observations and are listed even where no estimate can be made.
+        for lot in sorted(snap.lots(loc, med), key=lambda x: x["expiry"]):
+            left = (pd.Timestamp(lot["expiry"]) - snap.as_of).days
+            if left <= EXPIRY_DAYS:
+                lots.append({"med_id": med, "qty": lot["qty"], "expiry": lot["expiry"], "days_left": left, "state": "date has passed" if left < 0 else "expires within window"})
+    c = _completeness(len(meds), unknown)
+    lots.sort(key=lambda x: (x["expiry"], x["med_id"]))
+    return {"summary": [_count_sentence(flagged, c, f"are flagged for expiry within {EXPIRY_DAYS} days (5 or more units)")],
+            "tables": [_table("Estimated units expiring unsold (assessed medications with lots in the window)", [_col("med_id", "Medication"), _col("expiring_units", "Units (estimate)", True),
+                                                                 _col("lots", "Lots in window", True), _col("flag", "Flagged")], estimates),
+                       _table("Recorded lots dated within the window", [_col("med_id", "Medication"), _col("qty", "Quantity", True), _col("expiry", "Expiry date"), _col("days_left", "Days left", True),
+                                                                        _col("state", "State")], lots)],
+            "completeness": c, "limitations": [_lot_snapshot_note(snap), "The unit estimate assumes first-expiry-first-out and recent mean demand."], "evidence": evidence}
+
+
+def _waste(snap: Snapshot, loc: str, meds: list[str], days: int, **_: Any) -> dict[str, Any]:
+    start, notes = _window(snap, days)
+    w = snap.ds.waste  # type: ignore[attr-defined]
+    w = w[(w.location_id == loc) & w.med_id.isin(meds) & (w.date > start) & (w.date <= snap.as_of)]
+    cost = snap._catalog.unit_cost
+    rows = [{"med_id": med, "units": int(g.qty.sum()), "events": int(len(g)), "cost": round(float(g.qty.sum()) * float(cost[med]), 2), "last": str(g.date.max().date())}
+            for med, g in w.groupby("med_id")]
+    rows.sort(key=lambda r: (-r["cost"], r["med_id"]))
+    total = sum(r["units"] for r in rows)
+    said = (f"{total} units of expired stock are recorded as waste at {loc} in the {days} days to {snap.as_of.date()}, across {len(rows)} medications." if rows
+            else f"No expiry waste is recorded at {loc} in the {days} days to {snap.as_of.date()}. That is the absence of a record, not proof that nothing was wasted.")
+    return {"summary": [said], "tables": [_table("Recorded waste", [_col("med_id", "Medication"), _col("units", "Units (recorded)", True), _col("events", "Events", True),
+                                                                   _col("cost", "Cost at catalogue unit price", True), _col("last", "Latest event")], rows)],
+            "completeness": None, "limitations": ["Cost multiplies recorded units by the current synthetic catalogue price; it is not an accounting figure.", *notes],
+            "evidence": [f"waste:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
+
+
+def _purchase_orders(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
+    po = snap._po[(snap._po.location_id == loc) & snap._po.med_id.isin(meds) & snap._po.receipt_date.isna()].sort_values(["expected_date", "po_id"])
+    rows = [{"po_id": r.po_id, "med_id": r.med_id, "supplier_id": r.supplier_id, "qty": int(r.qty_ordered), "ordered": str(r.order_date.date()), "expected": str(r.expected_date.date()),
+             "days_past": max(0, (snap.as_of - r.expected_date).days)} for r in po.itertuples()]
+    late = sum(1 for r in rows if r["days_past"] > 0)
+    return {"summary": [f"{len(rows)} purchase orders at {loc} have no receipt recorded; past the expected date: {late}."],
+            "tables": [_table("Orders without a receipt", [_col("po_id", "Order"), _col("med_id", "Medication"), _col("supplier_id", "Supplier"), _col("qty", "Quantity ordered", True),
+                                                          _col("ordered", "Ordered"), _col("expected", "Expected"), _col("days_past", "Days past expected", True)], rows)],
+            "completeness": None, "limitations": ["A missing receipt means delivery is not evidenced; the order may be late, lost or simply not yet recorded."],
+            "evidence": [f"po:{r['po_id']}" for r in rows]}
+
+
+def _supplier(snap: Snapshot, supplier_id: str | None, days: int, **_: Any) -> dict[str, Any]:
+    start, notes = _window(snap, days)
+    everyone = sorted(snap.ds.suppliers.supplier_id)  # type: ignore[attr-defined]
+    if supplier_id and supplier_id not in everyone:
+        raise QueryError(f"unknown supplier {supplier_id}")
+    fulfil, leads = [], []
+    fell_due = 0
+    for sid in [supplier_id] if supplier_id else everyone:
+        po = snap._po[snap._po.supplier_id == sid]
+        due = po[(po.expected_date > start) & (po.expected_date < snap.as_of)]     # due today can still arrive
+        got = due[due.receipt_date.notna()]
+        on_time = int((got.receipt_date <= got.expected_date).sum())
+        ordered = int(got.qty_ordered.sum())
+        fell_due += len(due)
+        fulfil.append({"supplier_id": sid, "due": int(len(due)), "on_time": on_time, "late": int(len(got)) - on_time, "not_received": int(len(due) - len(got)),
+                       "on_time_share": f"{on_time / len(due):.0%}" if len(due) else None, "fill": f"{got.qty_received.sum() / ordered:.0%}" if ordered else None})
+        done = po[po.receipt_date.notna() & (po.receipt_date > start)]
+        lead = (done.receipt_date - done.order_date).dt.days
+        enough = len(lead) >= 3
+        leads.append({"supplier_id": sid, "orders": int(len(lead)), "shortest": int(lead.min()) if enough else None, "median": float(lead.quantile(0.5)) if enough else None,
+                      "p90": float(lead.quantile(0.9)) if enough else None, "longest": int(lead.max()) if enough else None})
+    return {"summary": [f"{fell_due} orders fell due in the {days} days before {snap.as_of.date()} (orders due that day are not yet counted)."],
+            "tables": [_table("Fulfilment of orders that fell due", [_col("supplier_id", "Supplier"), _col("due", "Due", True), _col("on_time", "Received by expected date", True), _col("late", "Received late", True),
+                                                                    _col("not_received", "No receipt yet", True), _col("on_time_share", "On time, of due", True), _col("fill", "Quantity received, of ordered on received orders", True)], fulfil),
+                       _table("Lead time in days, orders received in the window", [_col("supplier_id", "Supplier"), _col("orders", "Orders", True), _col("shortest", "Shortest", True),
+                                                                                   _col("median", "Median", True), _col("p90", "90th percentile", True), _col("longest", "Longest", True)], leads)],
+            "completeness": None, "limitations": ["Lead times are given only with three or more received orders. Orders still outstanding are not in them, so long delays can be understated.", *notes],
+            "evidence": [f"supplier:{r['supplier_id']}:{snap.as_of.date()}" for r in fulfil]}
+
+
+def _forecast(snap: Snapshot, loc: str, meds: list[str], forecast: Callable[[str, str], dict[str, Any]], **_: Any) -> dict[str, Any]:
+    rows, unknown = [], []
+    for med in meds:
+        why = "no demand records" if snap.missing(loc, med, ("demand",)) else stale_demand(snap, loc, med)
+        if why is None:
+            try:
+                f = forecast(loc, med)
+            except (KeyError, IndexError, ValueError):
+                why = "the forecast could not be computed"
+        if why:
+            unknown.append({"id": med, "reason": why})
+            continue
+        rows.append({"med_id": med, "forecast": f["forecast"], "low": f["interval_80"][0], "high": f["interval_80"][1], "method": f["method"], "source": f["source_id"]})
+    c = _completeness(len(meds), unknown)
+    return {"summary": [f"A forecast is available for {c['assessed']} of {c['total']} medications at {loc}."],
+            "tables": [_table("Forecast daily demand", [_col("med_id", "Medication"), _col("forecast", "Units per day (forecast)", True), _col("low", "80% interval low", True),
+                                                       _col("high", "80% interval high", True), _col("method", "Method")], rows)],
+            "completeness": c, "limitations": ["Forecasts, not observations. Interval coverage differs by medication category; see Models and evaluation."],
+            "evidence": [r.pop("source") for r in rows]}
+
+
+def _readiness(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
+    rows, unknown, evidence = [], [], []
+    for med in meds:
+        gone = snap.missing(loc, med)
+        if gone:
+            unknown.append({"id": med, "reason": f"no {' or '.join(gone)} records"})
+            continue
+        report = assess(snap, loc, med)
+        bad = [k for k in report["checks"] if k["status"] != "ok"]
+        rows.append({"med_id": med, "state": report["state"].replace("_", " "), "checks": "; ".join(f"{k['check']}: {k['status']}" for k in bad) or "all ok"})
+        evidence.append(f"readiness:{loc}:{med}:{snap.as_of.date()}")
+    order = {"not ready": 0, "ready with warnings": 1, "ready": 2}
+    rows.sort(key=lambda r: (order.get(r["state"], 0), r["med_id"]))
+    c = _completeness(len(meds), unknown)
+    count = sum(1 for r in rows if r["state"] == "not ready")
+    return {"summary": [_count_sentence(count, c, "have inputs that are not ready for a recommendation")],
+            "tables": [_table("Readiness of the current data", [_col("med_id", "Medication"), _col("state", "State"), _col("checks", "Checks that are not ok")], rows)],
+            "completeness": c, "limitations": ["This assesses the current data. It is not the evidence stored with an earlier recommendation, and the limits are configurable assumptions."], "evidence": evidence}
+
+
+def _recommendations(snap: Snapshot, loc: str, meds: list[str], recommendations: list[dict], **_: Any) -> dict[str, Any]:
+    rows = [r for r in recommendations if r["location_id"] == loc and r["med_id"] in meds and r["status"] == "pending"]
+    return {"summary": [f"{len(rows)} advisory recommendations at {loc} are waiting for a person's review."],
+            "tables": [_table("Waiting for review", [_col("id", "No.", True), _col("med_id", "Medication"), _col("advised_qty", "Advised quantity", True), _col("as_of", "Data date"),
+                                                    _col("readiness", "Stored readiness")], rows)],
+            "completeness": None, "limitations": ["Advice only; nothing is ordered. Each figure is as stored when the recommendation was made."],
+            "evidence": [f"recommendation:{r['id']}" for r in rows]}
+
+
+def _review_history(snap: Snapshot, loc: str, meds: list[str], recommendations: list[dict], days: int, **_: Any) -> dict[str, Any]:
+    start = str((snap.as_of - pd.Timedelta(days=days)).date())
+    rows = [r for r in recommendations if r["location_id"] == loc and r["med_id"] in meds and r["status"] != "pending" and r["as_of"] > start]
+    accepted = sum(1 for r in rows if r["status"] == "accepted")
+    return {"summary": [f"{len(rows)} recommendations dated in the last {days} days at {loc} have been decided: {accepted} accepted, {len(rows) - accepted} rejected."],
+            "tables": [_table("Decisions", [_col("id", "No.", True), _col("med_id", "Medication"), _col("advised_qty", "Advised quantity", True), _col("as_of", "Data date"), _col("status", "Decision")], rows)],
+            "completeness": None, "limitations": ["A decision records what a reviewer chose. It does not show whether the advice was right."],
+            "evidence": [f"recommendation:{r['id']}" for r in rows]}
+
+
+def _completeness_query(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
+    rows, unknown = [], []
+    since = snap.as_of - pd.Timedelta(days=28)
+    lots = set(snap._lots[snap._lots.location_id == loc].med_id)
+    for med in meds:
+        series = snap._series.get((loc, med))
+        days = 0 if series is None else int((series.index > since).sum())
+        stock = not snap.missing(loc, med, ("inventory",))
+        gaps = ([f"demand recorded on {days} of the last 28 days"] if days < 28 else []) + ([] if stock else ["no inventory record for the data date"])
+        if med not in lots and (not stock or snap.on_hand(loc, med) > 0):
+            gaps.append("no lot records for stock that may be on hand")
+        rows.append({"med_id": med, "demand_days": days, "inventory": "yes" if stock else "no", "lots": "yes" if med in lots else "none recorded", "gaps": "; ".join(gaps) or "none found"})
+        if gaps:
+            unknown.append({"id": med, "reason": "; ".join(gaps)})
+    rows.sort(key=lambda r: (r["gaps"] == "none found", r["med_id"]))
+    c = _completeness(len(meds), unknown)
+    return {"summary": [f"{c['assessed']} of {c['total']} medications at {loc} have no gap in the records checked; {c['unassessed']} have at least one."],
+            "tables": [_table("Records by medication", [_col("med_id", "Medication"), _col("demand_days", "Demand days of 28", True), _col("inventory", "Inventory on data date"), _col("lots", "Lots"), _col("gaps", "Gaps")], rows)],
+            "completeness": c, "limitations": [_lot_snapshot_note(snap), "Only these records are checked; a record that is present can still be wrong."],
+            "evidence": [f"completeness:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
+
+
+_HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
+    "inventory": _inventory, "stockout": _stockout, "expiry": _expiry, "waste": _waste, "purchase_orders": _purchase_orders, "supplier": _supplier, "forecast": _forecast,
+    "readiness": _readiness, "recommendations": _recommendations, "review_history": _review_history, "completeness": _completeness_query}
+
+
+def query(snap: Snapshot, category: str, *, location_id: str | None = None, med_id: str | None = None, supplier_id: str | None = None, days: int = 90,
+          threshold: float = 0.15, forecast: Callable[[str, str], dict[str, Any]] | None = None, recommendations: list[dict] | None = None) -> dict[str, Any]:
+    """Run one category. A filter the category does not use is refused, so a caller never believes a result was narrowed when it was not."""
+    spec = CATEGORIES.get(category)
+    if spec is None:
+        raise QueryError("unknown category")
+    for name, value in (("location_id", location_id), ("med_id", med_id), ("supplier_id", supplier_id)):
+        if value and name not in spec["filters"]:
+            raise QueryError(f"{name} does not apply to {category}")
+    meds: list[str] = []
+    if "location_id" in spec["filters"]:
+        if not location_id:
+            raise QueryError("choose a location")
+        if location_id not in set(snap.ds.locations.location_id):  # type: ignore[attr-defined]
+            raise QueryError(f"unknown location {location_id}")
+        if med_id and med_id not in snap._catalog.index:
+            raise QueryError(f"unknown medication {med_id}")
+        meds = [med_id] if med_id else sorted(snap._catalog.index)
+    out = _HANDLERS[category](snap=snap, loc=location_id, meds=meds, supplier_id=supplier_id, days=days, threshold=threshold, forecast=forecast, recommendations=recommendations or [])
+    return {"category": category, "label": spec["label"], "as_of": str(snap.as_of.date()), "location_id": location_id, "med_id": med_id, "supplier_id": supplier_id,
+            "days": days if "days" in spec["filters"] else None, **out}
