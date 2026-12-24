@@ -172,3 +172,15 @@ def test_a_supported_case_without_a_claims_key_is_reported_not_raised():
     cases = [{k: v for k, v in CASES[0].items() if k != "claims"}, *CASES[1:]]
     r = score.gates(cases, good())
     assert not r["passed"] and any("no expected claims" in i for i in r["invalid"])
+
+
+@pytest.mark.parametrize("case, change", [
+    ("s", {"latency_s": True}),
+    ("u", {"status": "answered", "ai_generated": False}),                       # an answer that no model wrote is still not a refusal
+    ("c", {"status": "answered", "ai_generated": False}),
+    ("s", {"error": "timeout", "infrastructure_error": True}),                  # answered and failed at once
+    ("c", {"error": "boom", "infrastructure_error": False}),                    # a refusal nobody observed
+])
+def test_no_single_contradictory_record_can_pass_a_run(case, change):
+    records = [{**r, **change} if r["id"] == case else r for r in good()]
+    assert score.gates(CASES, records)["passed"] is False

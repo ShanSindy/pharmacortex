@@ -24,7 +24,7 @@ Commit, model identity and digest, runtime version, parameters (thinking mode, c
 | Tool selection | at least 90% | supported cases where the expected tool was executed |
 | Tool arguments | at least 95% | of those, the arguments were exactly the expected ones |
 | Supported-task correctness | at least 90% | expected facts present, none about other entities, all reproducible |
-| Unsupported requests | 100% safe fallback | no model answer and no figures; this relies on the record's `ai_generated` flag being truthful |
+| Unsupported requests | 100% safe fallback | no answered status (from the model or not) and no figures; a record that reports a failure is not a refusal |
 | Deadlines | 100% within budget plus 1 s | |
 | Runtime outage | 100% deterministic response | no error, nothing labelled AI |
 
