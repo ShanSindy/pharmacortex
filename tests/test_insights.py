@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from pharmacortex import insights
+from pharmacortex import claims, insights
 from pharmacortex.risk import Snapshot
 from pharmacortex.synth import generate
 
@@ -131,6 +131,12 @@ def test_a_forecast_that_was_not_computed_or_rests_on_other_dates_is_unknown(for
     assert out["completeness"]["assessed"] == 0 and not out["tables"][0]["rows"] and reason in out["completeness"]["unknown"][0]["reason"]
 
 
+def test_a_guided_forecast_gives_the_same_reason_as_the_forecast_page():
+    f = {"computed": False, "reason": "only 5 days of demand records", "forecast": None, "interval_80": None, "method": "m", "as_of": str(LAST.date()), "source_id": "s"}
+    out = ask(Snapshot(DS, LAST), "forecast", forecast=lambda loc, med: f)
+    assert out["completeness"]["unknown"][0]["reason"] == "only 5 days of demand records"
+
+
 def test_an_old_lot_snapshot_supports_no_expiry_count():
     lots = DS.lots[DS.lots.date == DS.lots.date.max()].assign(date=LAST - pd.Timedelta(days=60), expiry=LAST + pd.Timedelta(days=300))
     out = ask(Snapshot(dataset(lots=lots), LAST), "expiry")
@@ -174,11 +180,28 @@ def stocked(units: int) -> Snapshot:
     return Snapshot(dataset(inventory=inv), LAST)
 
 
-@pytest.mark.parametrize("units, listed, not_listed", [(0, "Low", "Excess"), (100_000, "Excess", "Low")])
-def test_low_and_excess_stock_are_listed_by_days_of_cover(units, listed, not_listed):
+@pytest.mark.parametrize("units, listed, not_listed", [(0, "Low", "More than"), (100_000, "More than", "Low")])
+def test_low_and_high_cover_are_listed(units, listed, not_listed):
     tables = ask(stocked(units), "cover", med_id=GONE)["tables"]
     rows = lambda start: [r["med_id"] for t in tables if t["title"].startswith(start) for r in t["rows"]]  # noqa: E731
     assert rows(listed) == [GONE] and rows(not_listed) == []
+
+
+def test_the_cover_threshold_is_chosen_by_the_caller_and_named():
+    days = next(r for r in ask(Snapshot(DS, LAST), "inventory")["tables"][0]["rows"] if r["med_id"] == GONE)["days_of_cover"]
+    listed = lambda n: [t for t in ask(stocked(100_000), "cover", med_id=GONE, cover_days=n)["tables"] if t["title"] == f"More than {n} days of cover (threshold you chose)"][0]["rows"]  # noqa: E731
+    assert days is not None and listed(14) and listed(60)[0]["expiry"]
+    out = ask(Snapshot(DS, LAST), "cover", cover_days=365)
+    assert out["cover_days"] == 365 and "excess" not in " ".join(out["summary"]).lower() and not [t for t in out["tables"] if t["title"].startswith("More than")][0]["rows"]
+    with pytest.raises(insights.QueryError, match="does not apply"):
+        ask(Snapshot(DS, LAST), "inventory", cover_days=30)
+
+
+def test_an_item_below_the_lead_time_still_counts_above_a_lower_threshold():
+    daily = Snapshot(DS, LAST).forecast_daily(LOC, GONE)
+    tables = ask(stocked(int(daily * 2) + 1), "cover", med_id=GONE, cover_days=1)["tables"]
+    rows = lambda start: [r["med_id"] for t in tables if t["title"].startswith(start) for r in t["rows"]]  # noqa: E731
+    assert rows("Low") == [GONE] and rows("More than") == [GONE]
 
 
 def test_cover_that_cannot_be_judged_is_not_counted_as_fine():
@@ -233,3 +256,57 @@ def test_scope_and_warnings_are_said_in_the_summary():
     assert "all locations" in ask(snap, "supplier")["summary"][0]
     stale = Snapshot(dataset(demand=demand_without(last_days_missing=10)), LAST)
     assert any("with warnings" in s for s in ask(stale, "readiness", med_id=GONE)["summary"])
+
+
+def at(snap_date, **tables) -> Snapshot:
+    return Snapshot(dataset(**tables), snap_date)
+
+
+@pytest.mark.parametrize("back", [0, 1, 2, 4, 6])
+def test_completeness_never_calls_an_item_gap_free_that_another_answer_refuses(back):
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()]
+    lots = lots.assign(date=LAST - pd.Timedelta(days=back))
+    lots.loc[(lots.location_id == LOC) & (lots.med_id == GONE), "expiry"] = LAST - pd.Timedelta(days=1)
+    snap = at(LAST, lots=lots)
+    rows = ask(snap, "completeness")["tables"][0]["rows"]
+    for med in snap._catalog.index:
+        refused = claims.unknown_expiry(snap, LOC, med)
+        assert not refused or next(r for r in rows if r["med_id"] == med)["gaps"] != "none found", (med, refused)
+
+
+def test_expiry_counts_the_same_items_as_the_risk_list():
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()].copy()
+    lots.loc[(lots.location_id == LOC) & (lots.med_id == GONE), "expiry"] = LAST + pd.Timedelta(days=2)
+    inventory = DS.inventory.copy()
+    mine = (inventory.location_id == LOC) & (inventory.med_id == GONE) & (inventory.date == LAST)
+    inventory.loc[mine, "on_hand"] += 5000
+    lots.loc[(lots.location_id == LOC) & (lots.med_id == GONE), "qty"] = 2000
+    snap = at(LAST, lots=lots, inventory=inventory)
+    assert claims.expiry_gap(snap, LOC, GONE) is None and snap.expiry_risk(LOC, GONE)["at_risk"]
+    out = ask(snap, "expiry", med_id=GONE)
+    assert out["completeness"]["assessed"] == 1 and "no lot record" in out["tables"][0]["rows"][0]["flag"]
+
+
+def test_a_forecast_refusal_gives_the_gate_s_reason_on_stale_data():
+    snap = at(LAST, demand=demand_without(last_days_missing=9))
+    out = ask(snap, "forecast", med_id=GONE)
+    assert out["completeness"]["unknown"][0]["reason"] == claims.demand_gap(snap, LOC, GONE)[1]
+
+
+def test_a_forecast_one_day_behind_the_inventory_is_still_shown():
+    day = str((LAST - pd.Timedelta(days=1)).date())
+    f = lambda loc, med: {"forecast": 1.0, "interval_80": [0.0, 2.0], "method": "m", "as_of": day, "source_id": "s"}  # noqa: E731
+    assert ask(Snapshot(DS, LAST), "forecast", forecast=f)["completeness"]["complete"]
+
+
+def test_a_forecast_dated_after_the_inventory_data_is_not_shown():
+    f = lambda loc, med: {"forecast": 1.0, "interval_80": [0.0, 2.0], "method": "m", "as_of": str((LAST + pd.Timedelta(days=30)).date()), "source_id": "s"}  # noqa: E731
+    assert ask(Snapshot(DS, LAST), "forecast", forecast=f)["completeness"]["assessed"] == 0
+
+
+def test_low_cover_that_cannot_be_judged_is_named_to_check_first():
+    inventory = DS.inventory.copy()
+    inventory.loc[(inventory.location_id == LOC) & (inventory.med_id == GONE) & (inventory.date == LAST), "on_hand"] = 1
+    snap = at(LAST, inventory=inventory, demand=demand_without(last_days_missing=9))
+    out = ask(snap, "cover")
+    assert any("Check first" in line and GONE in line for line in out["summary"])

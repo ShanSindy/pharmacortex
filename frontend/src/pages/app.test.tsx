@@ -320,24 +320,47 @@ describe("overview review queue", () => {
 });
 
 describe("series that cannot be assessed", () => {
-  it("are listed as unknown on the risk page", async () => {
+  const gap = (state: string, reason: string, extra = {}) => ({ location_id: "LOC-A", med_id: "MED-009", state, reason, ...extra });
+
+  it("are listed with their reason on the risk page, never as a zero", async () => {
     await signInAs("viewer", "/risks", (url) => url.includes("/risks/stockout")
-      ? { body: { as_of: "2026-12-31", threshold: 0.15, items: [], unavailable: [{ location_id: "LOC-A", med_id: "MED-009", missing: ["inventory"] }] } }
-      : undefined);
-    expect(await screen.findByText(/risk is unknown, not low/)).toHaveTextContent("MED-009 at LOC-A (no inventory records)");
+      ? { body: { as_of: "2026-12-31", threshold: 0.15, items: [], series: 3, unassessed: [gap("stale_data", "the latest demand record is 9 days old", { check_first: true })] } }
+      : url.includes("/risks/expiry") ? { body: { as_of: "2026-12-31", items: [], series: 3, unassessed: [gap("missing_data", "no lot records for stock that is on hand")] } } : undefined);
+    expect(await screen.findByText(/risk is unknown, not low/)).toHaveTextContent("1 of 3 items could not be assessed");
+    expect(await screen.findByText(/exposure is unknown, not zero/)).toBeInTheDocument();
+    expect(screen.getByText(/Check these first/)).toHaveTextContent("MED-009 at LOC-A");
+    expect(screen.getByText("Out of date")).toBeInTheDocument();
+    expect(screen.getByText("Missing data")).toBeInTheDocument();
+    expect(screen.queryByText("No series match.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No series expected to waste/)).not.toBeInTheDocument();
   });
 
-  it("are counted on the overview", async () => {
+  it("are counted on the overview, and nothing assessed is not zero alerts", async () => {
     const { routes } = await import("../test/harness");
-    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? { body: { ...(routes(url, "viewer")!.body as object), unavailable_series: 2 } } : undefined);
-    expect(await screen.findByText(/could not be assessed/)).toHaveTextContent("2 series lack records");
+    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? { body: { ...(routes(url, "viewer")!.body as object), series: 3, stockout_assessed: 0, expiry_assessed: 3, stockout_alerts: 0 } } : undefined);
+    expect(await screen.findByText(/could not be assessed for stockout risk/)).toHaveTextContent("3 of 3 items");
+    expect(screen.getByRole("group", { name: /stockout alerts/i })).toHaveTextContent("—");
   });
 
   it("are disclosed on the anomaly page", async () => {
     await signInAs("viewer", "/anomalies", (url) => url.includes("/anomalies")
-      ? { body: { as_of: "2026-12-31", items: [], unavailable: [{ location_id: "LOC-A", med_id: "MED-009", missing: ["demand"] }] } }
+      ? { body: { as_of: "2026-12-31", items: [], series: 3, unassessed: [gap("insufficient_history", "too little recorded history")] } }
       : undefined);
-    expect(await screen.findByText(/anomalies is unknown/)).toHaveTextContent("MED-009 at LOC-A");
+    expect(await screen.findByText(/anomalies is unknown/)).toBeInTheDocument();
+    expect(screen.getByText("Not enough history")).toBeInTheDocument();
+    expect(screen.queryByText("No anomalies in the last 14 days.")).not.toBeInTheDocument();
+  });
+});
+
+describe("a forecast that could not be computed", () => {
+  it("says why and shows no number", async () => {
+    await signInAs("viewer", "/forecast", (url) => url.includes("/forecast/") ? { body: {
+      location_id: "LOC-A", med_id: "MED-001", category: "analgesic", as_of: "2026-12-31", horizon_days: 7, unit: "units per day", computed: false, state: "stale_data",
+      reason: "the latest demand record is 9 days old", forecast: null, interval_80: null, method: "m", model_version_id: null, model_fingerprint: "f",
+      history: [{ date: "2026-12-31", units: null }], limitations: [], source_id: "s" } } : undefined);
+    expect(await screen.findByText(/not a forecast of zero demand/)).toHaveTextContent("Out of date: the latest demand record is 9 days old");
+    expect(screen.getByRole("img", { name: /No forecast could be computed/ })).toBeInTheDocument();
+    expect(screen.queryByText(/^Forecast 0/)).not.toBeInTheDocument();
   });
 });
 

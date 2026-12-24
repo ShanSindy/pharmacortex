@@ -9,7 +9,7 @@ import { ErrorBanner } from "./States";
 interface Category { category: string; label: string; filters: string[] }
 type Row = Record<string, string | number | null>;
 export interface QueryResult {
-  category: string; label: string; as_of: string; location_id: string | null; med_id: string | null; supplier_id: string | null; days: number | null;
+  category: string; label: string; as_of: string; location_id: string | null; med_id: string | null; supplier_id: string | null; days: number | null; cover_days?: number | null;
   summary: string[];
   tables: { title: string; columns: { key: string; label: string; numeric: boolean }[]; rows: Row[] }[];
   completeness: { of: string; total: number; assessed: number; unassessed: number; complete: boolean; unknown: { id: string; reason: string }[] } | null;
@@ -25,7 +25,7 @@ export const sortKey = (v: string | number | null): string | number => {
 
 function Result({ r }: { r: QueryResult }) {
   const c = r.completeness;
-  const scope = [r.location_id, r.med_id, r.supplier_id, r.days ? `last ${r.days} days` : null].filter(Boolean).join(" · ");
+  const scope = [r.location_id, r.med_id, r.supplier_id, r.days ? `last ${r.days} days` : null, r.cover_days ? `cover threshold ${r.cover_days} days` : null].filter(Boolean).join(" · ");
   return (
     <section className="card" aria-label="Query result">
       <h3>{r.label}</h3>
@@ -65,6 +65,7 @@ export function GuidedQuery() {
   const [med, setMed] = useState("");
   const [sup, setSup] = useState("");
   const [days, setDays] = useState("90");
+  const [cover, setCover] = useState("30");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [result, setResult] = useState<QueryResult | null>(null);
@@ -76,7 +77,7 @@ export function GuidedQuery() {
     setBusy(true); setErr(null); setResult(null);
     const used = (name: string, value: string) => (filters.includes(name) ? value : undefined);
     try {
-      setResult(await client.get<QueryResult>(`/assistant/query${qs({ category, location_id: used("location_id", loc), med_id: used("med_id", med), supplier_id: used("supplier_id", sup), days: used("days", days) })}`));
+      setResult(await client.get<QueryResult>(`/assistant/query${qs({ category, location_id: used("location_id", loc), med_id: used("med_id", med), supplier_id: used("supplier_id", sup), days: used("days", days), cover_days: used("cover_days", cover) })}`));
     } catch (x) { setErr(x instanceof ApiError ? x.message : "The query failed."); } finally { setBusy(false); }
   }
 
@@ -109,6 +110,12 @@ export function GuidedQuery() {
             <div className="field"><label htmlFor="gq-days">Period</label>
               <select id="gq-days" value={days} onChange={(e) => setDays(e.target.value)}>
                 {["30", "90", "180"].map((d) => <option key={d} value={d}>Last {d} days</option>)}
+              </select></div>
+          )}
+          {filters.includes("cover_days") && (
+            <div className="field"><label htmlFor="gq-cover">List cover above</label>
+              <select id="gq-cover" value={cover} onChange={(e) => { setCover(e.target.value); setResult(null); }}>
+                {["14", "30", "60", "90", "180"].map((d) => <option key={d} value={d}>{d} days</option>)}
               </select></div>
           )}
           <button type="submit" className="btn btn-primary" disabled={busy || !cats.data}>{busy ? "Working…" : "Show"}</button>

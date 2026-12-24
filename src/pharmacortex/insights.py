@@ -12,8 +12,10 @@ from typing import Any
 import pandas as pd
 
 from .claims import (
+    demand_gap,
+    expiry_gap,
+    lots_short_of_stock,
     probability_text,
-    stale_demand,
     unknown_expiry,
     unsupported_probability,
     unsupported_stock_figure,
@@ -24,7 +26,7 @@ from .risk_prob import stockout_probability
 
 CATEGORIES: dict[str, dict[str, Any]] = {
     "inventory": {"label": "Current inventory and cover", "filters": ["location_id", "med_id"]},
-    "cover": {"label": "Low and excess stock", "filters": ["location_id", "med_id"]},
+    "cover": {"label": "Low stock and days of cover", "filters": ["location_id", "med_id", "cover_days"]},
     "stockout": {"label": "Stockout exposure (next 7 days)", "filters": ["location_id", "med_id"]},
     "expiry": {"label": "Expiry exposure (next 30 days)", "filters": ["location_id", "med_id"]},
     "waste": {"label": "Recorded expiry waste", "filters": ["location_id", "med_id", "days"]},
@@ -75,24 +77,6 @@ def _lot_snapshot_note(snap: Snapshot) -> str:
     return f"Lots are as recorded on {snap._lot_date.date()} ({age} days before the data date); later dispensing and receipts are not reflected."
 
 
-LOT_MAX_AGE_DAYS = 7          # the age past which the readiness assessment already warns about a lot snapshot
-
-
-def _lot_problem(snap: Snapshot, loc: str, med: str) -> str | None:
-    """Why the recorded lots cannot stand for the stock of this medication, beyond the checks verified claims make."""
-    if pd.isna(snap._lot_date):
-        return None                                   # reported by unknown_expiry
-    age = (snap.as_of - snap._lot_date).days
-    if age > LOT_MAX_AGE_DAYS:
-        return f"the lot snapshot is {age} days old, so lots received since are not in it"
-    stock = snap._inv_hist[(snap._inv_hist.date == snap._lot_date) & (snap._inv_hist.location_id == loc) & (snap._inv_hist.med_id == med)].on_hand
-    if stock.empty:
-        return "no inventory record on the lot snapshot date, so the lots cannot be reconciled with stock"
-    if sum(lot["qty"] for lot in snap.lots(loc, med)) < int(stock.iloc[0]):
-        return "the lot records account for less than the stock on hand, so some expiry dates are unknown"
-    return None
-
-
 def _window(snap: Snapshot, days: int, records: pd.Series, what: str) -> tuple[pd.Timestamp, list[str]]:
     start = snap.as_of - pd.Timedelta(days=days)
     first = records.min()
@@ -125,7 +109,7 @@ def _inventory(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str,
             "evidence": [f"inventory:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
 
 
-EXCESS_COVER_DAYS = 30        # an assumption for the demo, not a pharmacy standard; matches the expiry look-ahead
+COVER_DAYS_DEFAULT = 30       # where the adjustable cover filter starts: an illustration, not a policy for what counts as too much stock
 
 
 def _check_first(meds: list[str]) -> list[str]:
@@ -133,20 +117,33 @@ def _check_first(meds: list[str]) -> list[str]:
     return [f"Check first, the records are too weak for a figure but these may be at risk: {', '.join(meds)}."] if meds else []
 
 
-def _cover(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
-    """Low: recorded stock lasts fewer days, at recent mean demand, than the supplier's observed 90th-percentile lead time. Excess: more than EXCESS_COVER_DAYS."""
+def _expiry_position(snap: Snapshot, loc: str, med: str) -> str:
+    """What the expiry gate can say about this stock: an estimate, none flagged, or not assessed."""
+    if expiry_gap(snap, loc, med):
+        return "not assessed"
+    r = snap.expiry_risk(loc, med)
+    partial = " (some stock has no lot record)" if lots_short_of_stock(snap, loc, med) else ""
+    return (f"{r['expiring_units_30d']} units (estimate)" if r["at_risk"] else "none flagged") + partial
+
+
+def _cover(snap: Snapshot, loc: str, meds: list[str], cover_days: int, **_: Any) -> dict[str, Any]:
+    """Low: recorded stock lasts fewer days, at recent mean demand, than the supplier's observed 90th-percentile lead time. The second list is every medication with more cover than the
+    days the caller chose, shown with its lead time and expiry position; it is not a finding that the stock is excess."""
     low, excess, idle, unknown, evidence = [], [], [], [], []
     empty: list[dict] = []
+    check: list[str] = []
     for med in meds:
         if not snap.missing(loc, med, ("inventory",)) and snap.on_hand(loc, med) == 0:       # a recorded fact: it needs no demand figure
             empty.append({"med_id": med, "open_qty": sum(o["qty_ordered"] for o in snap.pipeline(loc, med))})
         gone = snap.missing(loc, med)
         why = f"no {' or '.join(gone)} records" if gone else unsupported_stock_figure(snap, loc, med)
+        lead = snap.lead_stats(snap._catalog.supplier_id[med])["p90"]
         if why:
             unknown.append({"id": med, "reason": why})
+            if not gone and lead is not None and snap.on_hand(loc, med) > 0 and snap.forecast_daily(loc, med) > 0 and snap.on_hand(loc, med) / snap.forecast_daily(loc, med) < lead:
+                check.append(med)
             continue
         stock, daily = snap.on_hand(loc, med), snap.forecast_daily(loc, med)
-        lead = snap.lead_stats(snap._catalog.supplier_id[med])["p90"]
         if daily <= 0:
             idle.append({"med_id": med, "on_hand": stock})
             unknown.append({"id": med, "reason": "no recent demand, so cover is undefined"})
@@ -162,27 +159,28 @@ def _cover(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any
                    "expected": None if due is None else f"{due} (past)" if pd.Timestamp(due) < snap.as_of else due}
             if days_cover < lead:
                 low.append(row)
-            elif days_cover > EXCESS_COVER_DAYS:
-                excess.append(row)
+            if days_cover > cover_days:           # not exclusive: the chosen threshold can be below the lead time
+                excess.append({**row, "expiry": _expiry_position(snap, loc, med)})
         evidence.append(f"cover:{loc}:{med}:{snap.as_of.date()}")
     low.sort(key=lambda r: (r["days_of_cover"], r["med_id"]))
     excess.sort(key=lambda r: (-r["days_of_cover"], r["med_id"]))
     c = _completeness(len(meds), unknown)
-    columns = [_col("med_id", "Medication"), _col("on_hand", "On hand", True), _col("days_of_cover", "Days of cover (estimate)", True), _col("lead_p90", "Supplier lead time, days (p90)", True),
-               _col("open_qty", "Units on open orders", True), _col("expected", "Earliest expected")]
+    columns = [_col("med_id", "Medication"), _col("days_of_cover", "Days of cover", True), _col("lead_p90", "Lead time, days (p90)", True), _col("on_hand", "On hand", True),
+               _col("open_qty", "On order", True), _col("expected", "Earliest expected")]
     tables = [_table("No stock on hand on the data date", [_col("med_id", "Medication"), _col("open_qty", "Units on open orders", True)], empty),
-              _table("Low: less cover than the supplier's lead time", columns, low), _table(f"Excess: more than {EXCESS_COVER_DAYS} days of cover", columns, excess)]
+              _table("Low: less cover than the supplier's lead time", columns, low), _table(f"More than {cover_days} days of cover (threshold you chose)", [*columns, _col("expiry", "Expiring unsold within 30 days")], excess)]
     if idle:
         tables.append(_table("No recent demand: cover is undefined", [_col("med_id", "Medication"), _col("on_hand", "On hand", True)], idle))
     ordered = sum(1 for r in low if r["open_qty"])
-    summary = [_count_sentence(len(low), c, "have less cover than the supplier's lead time"), _count_sentence(len(excess), c, f"have more than {EXCESS_COVER_DAYS} days of cover")]
+    summary = [_count_sentence(len(low), c, "have less cover than the supplier's lead time"), _count_sentence(len(excess), c, f"have more than {cover_days} days of cover, the threshold chosen here"),
+               *_check_first(check)]
     if empty:
         summary.insert(0, f"Recorded with no stock on hand: {len(empty)} ({', '.join(r['med_id'] for r in empty)}).")
     if ordered:
         summary.append(f"Of those with low cover, {ordered} already have units on order: check the order before placing another.")
     return {"summary": summary,
             "tables": tables, "completeness": c,
-            "limitations": [f"Cover is recorded stock divided by mean demand over the last 28 records. The {EXCESS_COVER_DAYS}-day excess limit is an assumption, not a standard.",
+            "limitations": [f"Cover is recorded stock divided by mean demand over the last 28 records. The days-of-cover threshold is a filter you choose ({COVER_DAYS_DEFAULT} is only the starting value). More cover than it does not mean the stock is excess: check the lead time, expiry and how the demand behaves.",
                             "Open orders are shown but not added to cover. This is not a recommendation to order or to return stock.",
                             "Lead time is the 90th percentile over all recorded receipts, as the replenishment policy uses; the supplier view, limited to a window, can differ.",
                             "Shelf life is not considered."], "evidence": evidence}
@@ -219,7 +217,8 @@ def _expiry(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, An
     check: list[str] = []
     for med in meds:
         gone = snap.missing(loc, med)
-        why = f"no {' or '.join(gone)} records" if gone else (unknown_expiry(snap, loc, med) or _lot_problem(snap, loc, med) or stale_demand(snap, loc, med))
+        gap = None if gone else expiry_gap(snap, loc, med)                  # the same gate as the Risks page
+        why = f"no {' or '.join(gone)} records" if gone else gap[1] if gap else None
         if why:
             unknown.append({"id": med, "reason": why})
             if not snap.missing(loc, med, ("demand",)) and snap.expiry_risk(loc, med)["at_risk"]:
@@ -229,7 +228,7 @@ def _expiry(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, An
             flagged += r["at_risk"]
             evidence.append(r["source_id"])
             if r["lots_within_30d"]:
-                estimates.append({"med_id": med, "expiring_units": r["expiring_units_30d"], "lots": r["lots_within_30d"], "flag": "yes" if r["at_risk"] else "no"})
+                estimates.append({"med_id": med, "expiring_units": r["expiring_units_30d"], "lots": r["lots_within_30d"], "flag": ("yes" if r["at_risk"] else "no") + (" (some stock has no lot record)" if lots_short_of_stock(snap, loc, med) else "")})
         # Recorded lots are observations and are listed even where no estimate can be made.
         for lot in sorted(snap.lots(loc, med), key=lambda x: x["expiry"]):
             left = (pd.Timestamp(lot["expiry"]) - snap.as_of).days
@@ -319,7 +318,8 @@ def _supplier(snap: Snapshot, supplier_id: str | None, days: int, **_: Any) -> d
 def _forecast(snap: Snapshot, loc: str, meds: list[str], forecast: Callable[[str, str], dict[str, Any]], **_: Any) -> dict[str, Any]:
     rows, unknown = [], []
     for med in meds:
-        why = "no demand records" if snap.missing(loc, med, ("demand",)) else stale_demand(snap, loc, med)
+        gap = demand_gap(snap, loc, med)                                    # the same gate, and words, as the forecast page
+        why = gap[1] if gap else None
         if why is None:
             try:
                 f = forecast(loc, med)
@@ -327,8 +327,8 @@ def _forecast(snap: Snapshot, loc: str, meds: list[str], forecast: Callable[[str
                 why = "the forecast could not be computed"
             else:
                 if not f.get("computed", True):
-                    why = "the forecast method could not produce a figure from the recorded demand"
-                elif f["as_of"] != str(snap.as_of.date()):
+                    why = f.get("reason") or "the forecast method could not produce a figure from the recorded demand"
+                elif not 0 <= (snap.as_of - pd.Timestamp(f["as_of"])).days <= 1:
                     why = "the demand records end on a different date from the inventory data"
         if why:
             unknown.append({"id": med, "reason": why})
@@ -398,8 +398,10 @@ def _completeness_query(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> 
         gaps = ([f"demand recorded on {days} of the last 28 days"] if days < 28 else []) + ([] if stock else ["no inventory record for the data date"])
         if med not in lots and (not stock or snap.on_hand(loc, med) > 0):
             gaps.append("no lot records for stock that may be on hand")
-        elif stock and (problem := _lot_problem(snap, loc, med)):
+        elif problem := unknown_expiry(snap, loc, med):
             gaps.append(problem)
+        elif lots_short_of_stock(snap, loc, med):
+            gaps.append("the lot records account for less than the stock on hand, so some expiry dates are unknown")
         rows.append({"med_id": med, "demand_days": days, "inventory": "yes" if stock else "no", "lots": "yes" if med in lots else "none recorded", "gaps": "; ".join(gaps) or "none found"})
         if gaps:
             unknown.append({"id": med, "reason": "; ".join(gaps)})
@@ -417,7 +419,7 @@ _HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
 
 
 def query(snap: Snapshot, category: str, *, location_id: str | None = None, med_id: str | None = None, supplier_id: str | None = None, days: int = 90,
-          threshold: float = 0.15, forecast: Callable[[str, str], dict[str, Any]] | None = None, recommendations: list[dict] | None = None) -> dict[str, Any]:
+          cover_days: int | None = None, threshold: float = 0.15, forecast: Callable[[str, str], dict[str, Any]] | None = None, recommendations: list[dict] | None = None) -> dict[str, Any]:
     """Run one category. A filter the category does not use is refused, so a caller never believes a result was narrowed when it was not."""
     spec = CATEGORIES.get(category)
     if spec is None:
@@ -425,6 +427,8 @@ def query(snap: Snapshot, category: str, *, location_id: str | None = None, med_
     for name, value in (("location_id", location_id), ("med_id", med_id), ("supplier_id", supplier_id)):
         if value and name not in spec["filters"]:
             raise QueryError(f"{name} does not apply to {category}")
+    if cover_days is not None and "cover_days" not in spec["filters"]:
+        raise QueryError(f"cover_days does not apply to {category}")
     meds: list[str] = []
     if "location_id" in spec["filters"]:
         if not location_id:
@@ -434,8 +438,9 @@ def query(snap: Snapshot, category: str, *, location_id: str | None = None, med_
         if med_id and med_id not in snap._catalog.index:
             raise QueryError(f"unknown medication {med_id}")
         meds = [med_id] if med_id else sorted(snap._catalog.index)
-    out = _HANDLERS[category](snap=snap, loc=location_id, meds=meds, supplier_id=supplier_id, days=days, threshold=threshold, forecast=forecast, recommendations=recommendations or [])
+    out = _HANDLERS[category](snap=snap, loc=location_id, meds=meds, supplier_id=supplier_id, days=days, cover_days=cover_days or COVER_DAYS_DEFAULT, threshold=threshold, forecast=forecast, recommendations=recommendations or [])
     if narrowed := med_id or supplier_id:
         out["summary"] = [f"{narrowed} only: {s}" for s in out["summary"]]
     return {"category": category, "label": spec["label"], "as_of": str(snap.as_of.date()), "location_id": location_id, "med_id": med_id, "supplier_id": supplier_id,
-            "days": days if "days" in spec["filters"] else None, **out}
+            "days": days if "days" in spec["filters"] else None,
+            "cover_days": (cover_days or COVER_DAYS_DEFAULT) if "cover_days" in spec["filters"] else None, **out}

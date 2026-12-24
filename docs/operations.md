@@ -18,7 +18,7 @@ Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Py
 | Database | `PY tools/dev_db.py start` | `PY tools/dev_db.py status` -> running |
 | Local model (optional) | `PY tools/ollama_ctl.py start` | `... status` -> running; loopback 127.0.0.1:11437 only |
 | App (API + UI) | `PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000` with `PYTHONPATH=src` | `http://127.0.0.1:8000/api/health` -> `{"status":"ok"}`; UI at `http://127.0.0.1:8000/` |
-| Frontend dev server (optional) | `cd frontend && npm run dev` | Vite proxies `/api` to 127.0.0.1:8000 |
+| Frontend dev server (optional) | `cd frontend && npm run dev` | Serves http://127.0.0.1:5183 (override with `PHARMACORTEX_UI_PORT`; fails if the port is taken). Vite proxies `/api` to 127.0.0.1:8000 |
 
 Without the local model, or without `PHARMACORTEX_ASSISTANT_LLM=on`, the assistant still works: every answer is the labelled deterministic summary. The model is experimental and measured only on synthetic development cases.
 
