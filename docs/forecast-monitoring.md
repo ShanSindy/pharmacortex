@@ -24,3 +24,19 @@ Not out-of-sample (the active configuration may have been chosen and calibrated 
 
 ## First observation (default synthetic data, seed 2026, built-in fallback forecaster)
 The fallback's "80%" interval contained 91-98% of actuals in the six windows: its fixed bounds (±1.3·√forecast) are far wider than nominal for a 7-day mean. This is consistent with the UI's existing statement that those bounds are uncalibrated. It is reported here, not changed: a calibrated router is registered and promoted through the existing gate. Active and reference errors stayed close (12-15% against 12-15%). Computation took 0.07 s for 90 series over two years.
+
+## Demand pattern groups
+
+Each series is classified from the days before the oldest scored window: mean days between demands (limit 1.32) and squared variation of demand sizes
+(limit 0.49) give smooth, erratic, intermittent or lumpy; fewer than 8 demand days is "not classified". Percentage error is unstable where demand is sparse.
+
+Development data only (seed 2026, 730 days, 30 catalogue and 6 sparse items, built-in fallback router, not a trained one; six 28-day windows, 2026-12):
+
+| Pattern | Series | Error (fallback) | Error (28-day average) | Bias | 80% interval held |
+|---|---|---|---|---|---|
+| Smooth | 81 | 12.8% | 13.3% | -2.3% | 95.9% |
+| Erratic | 9 | 20.7% | 20.1% | -16.8% | 85.2% |
+| Lumpy | 18 | 71.9% | 72.3% | -0.9% | 96.5% |
+
+No series fell in the intermittent group. Lumpy items are barely forecast better than by the average, erratic items are under-forecast and slightly worse than
+the average, and the intervals are far wider than 80% requires for smooth and lumpy demand. These are synthetic-data findings; no policy was changed.

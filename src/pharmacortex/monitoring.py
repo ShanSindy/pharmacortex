@@ -4,7 +4,7 @@ For each past 28-day window it recomputes, from the current data, the forecasts 
 origin) with the same point and interval formulas the API uses, and compares them with the demand recorded afterwards. A plain 28-day moving average is scored on the same
 series and origins, as a point of comparison; it cannot by itself separate a data change from a model problem. Data completeness is reported beside the
 errors, and a target period with any unrecorded day is excluded and counted, never read as zero. A recorded target with no finite forecast (too little recent data) is
-counted separately as unforecastable; the forecast endpoint shows 0 in that case, which this view does not score. There are no thresholds, alerts or verdicts, and nothing is written,
+counted separately as unforecastable and is not scored. There are no thresholds, alerts or verdicts, and nothing is written,
 retrained or promoted."""
 from __future__ import annotations
 
@@ -22,6 +22,9 @@ REFERENCE = "ma28"
 NOMINAL_COVERAGE = 0.8    # what the served bounds are labelled as; the interval score penalises a miss by 2 / (1 - nominal) per unit
 MIN_SCALE_PAIRS = 28
 LARGEST_SERIES = 5
+ADI_LIMIT, CV2_LIMIT = 1.32, 0.49     # the Syntetos-Boylan cut-offs: mean days between demands, and squared variation of the demand sizes
+MIN_DEMAND_DAYS = 8                   # fewer days with demand than this are not enough to describe a pattern
+PATTERNS = ("smooth", "erratic", "intermittent", "lumpy", "not classified")
 LIMITATIONS = [
     "Report only: there is no threshold, alert or verdict, and nothing is retrained, promoted or changed by this view.",
     "These are not out-of-sample results. The active configuration may have been selected and its intervals calibrated on data that overlaps these windows.",
@@ -29,6 +32,7 @@ LIMITATIONS = [
     "Few origins per window: differences between windows are noisy. A rise in both errors suggests the data changed; a rise only in the active model can also be a data change that its method adapts to slowly.",
     "Today's active configuration is applied to every window, including windows from before it was promoted.",
     "Unrecorded days in the history change the forecasts themselves (for example missing weekends raise or lower the level); see the completeness before each window.",
+    "Demand pattern is fixed from the days before the oldest window (cut-offs: 1.32 days between demands, squared size variation 0.49). Percentage error is unstable where demand is sparse.",
     "Synthetic data: nothing here is evidence of real-world accuracy.",
 ]
 
@@ -53,6 +57,18 @@ def _scales(W: pd.DataFrame, h: int, before: int) -> np.ndarray:
     errors = (_targets(W, h) - past).abs().iloc[: max(before - h, 0)]
     scale = errors.mean()
     return np.where((errors.count() >= MIN_SCALE_PAIRS) & (scale > 1e-12), scale, np.nan)
+
+
+def _demand_patterns(W: pd.DataFrame, before: int) -> np.ndarray:
+    """Each series' demand pattern from the recorded days before row `before` only, so nothing inside the scored windows can move a series between groups."""
+    past = W.iloc[:before]
+    sizes = past.where(past > 0)
+    demand_days = sizes.count()
+    adi = past.count() / demand_days.where(demand_days > 0)
+    cv2 = (sizes.std(ddof=0) / sizes.mean()) ** 2
+    sporadic, variable = adi >= ADI_LIMIT, cv2 >= CV2_LIMIT
+    names = np.select([sporadic & variable, sporadic, variable], ["lumpy", "intermittent", "erratic"], "smooth")
+    return np.where(demand_days >= MIN_DEMAND_DAYS, names, "not classified")
 
 
 def _series_errors(absolute: np.ndarray, scale: np.ndarray) -> np.ndarray:
@@ -100,7 +116,7 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         plans.append((last, origins))
     base = {"horizon_days": h, "nominal_coverage": NOMINAL_COVERAGE, "window_days": WINDOW_DAYS, "reference_method": REFERENCE, "limitations": LIMITATIONS, "demand_level": _demand_level(W)}
     if not plans:
-        return {**base, "windows": [], "by_class": {}, "series": None, "note": "not enough history for one window"}
+        return {**base, "windows": [], "by_class": {}, "by_pattern": {}, "series": None, "note": "not enough history for one window"}
 
     routes = {key: cfg["routes"].get(classes[key[1]], cfg["fallback"]) for key in W.columns}
     frames: dict[str, pd.DataFrame] = {}
@@ -124,6 +140,7 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
     scale = _scales(W, h, plans[-1][1][0] + 1)                              # rows up to and including the oldest window's first origin
     absolute: list[np.ndarray] = []
     absolute_ref: list[np.ndarray] = []
+    scored: list[tuple[np.ndarray, ...]] = []                               # per window: actual, point, reference, low, high, usable
     for last, origins in reversed(plans):                                  # oldest first
         a, p, r = actual.iloc[origins].to_numpy(dtype=float), served.iloc[origins].to_numpy(dtype=float), reference.iloc[origins].to_numpy(dtype=float)
         lo, hi = lower.iloc[origins].to_numpy(dtype=float), upper.iloc[origins].to_numpy(dtype=float)
@@ -132,6 +149,7 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         span = W.iloc[last - WINDOW_DAYS + 1:last + 1]
         expected = int(span.shape[0] * span.shape[1])
         recorded = int(span.count().sum())
+        scored.append((a, p, r, lo, hi, use))
         absolute.append(np.where(use, np.abs(p - a), np.nan)); absolute_ref.append(np.where(use, np.abs(r - a), np.nan))
         inputs = W.iloc[max(last - 2 * WINDOW_DAYS + 1, 0):last - WINDOW_DAYS + 1]      # the 28 days before the first origin (some methods also read further back)
         rows.append({"first_target_day": str(span.index[0].date()), "last_target_day": str(span.index[-1].date()),
@@ -154,7 +172,16 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
     for c, parts in sorted(pooled.items()):
         a, p, r, lo, hi = (np.concatenate([x[i] for x in parts]) for i in range(5))
         by_class[c] = {"active": {**_score(a, p, lo, hi), **missing_by_class[c]}, "reference": _score(a, r)}
-    return {**base, "windows": rows, "by_class": by_class, "series": _series_summary(W.columns, np.vstack(absolute), np.vstack(absolute_ref), scale), "note": None}
+    a, p, r, lo, hi, use = (np.vstack([x[i] for x in scored]) for i in range(6))
+    pattern = _demand_patterns(W, plans[-1][1][0] + 1)
+    by_pattern = {}
+    for name in PATTERNS:
+        mine = pattern == name
+        if not mine.any():
+            continue
+        m = use & mine[None, :]
+        by_pattern[name] = {"series": int(mine.sum()), "active": _score(a[m], p[m], lo[m], hi[m]), "reference": _score(a[m], r[m])}
+    return {**base, "windows": rows, "by_class": by_class, "by_pattern": by_pattern, "series": _series_summary(W.columns, np.vstack(absolute), np.vstack(absolute_ref), scale), "note": None}
 
 
 def _series_summary(columns: pd.Index, absolute: np.ndarray, absolute_ref: np.ndarray, scale: np.ndarray) -> dict[str, Any]:

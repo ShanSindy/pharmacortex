@@ -201,3 +201,24 @@ def test_each_window_shows_every_group_and_which_group_lost_its_data(W, ds):
     last = r["windows"][-1]["by_class"]
     assert last[group]["excluded"] > 0 and all(v["excluded"] == 0 for k, v in last.items() if k != group)
     assert r["by_class"][group]["active"]["excluded"] > 0
+
+
+def test_series_are_classified_by_demand_pattern_without_reading_the_scored_windows():
+    days = pd.date_range("2026-01-01", periods=200)
+    smooth = np.full(200, 10.0)
+    erratic = np.where(np.arange(200) % 2 == 0, 1.0, 30.0)
+    intermittent = np.where(np.arange(200) % 3 == 0, 5.0, 0.0)
+    lumpy = np.where(np.arange(200) % 3 == 0, np.where(np.arange(200) % 2 == 0, 1.0, 30.0), 0.0)
+    silent = np.where(np.arange(200) < 100, 0.0, 4.0)                 # no demand before the cut: unclassified, not "smooth" at zero
+    frame = pd.DataFrame(np.column_stack([smooth, erratic, intermittent, lumpy, silent]), index=days)
+    assert list(monitoring._demand_patterns(frame, before=100)) == ["smooth", "erratic", "intermittent", "lumpy", "not classified"]
+    changed = frame.copy()
+    changed.iloc[100:, 0] = 0.0
+    assert list(monitoring._demand_patterns(changed, before=100)) == list(monitoring._demand_patterns(frame, before=100))
+
+
+def test_the_pattern_groups_cover_every_scored_forecast_once(W, ds):
+    r = report(W, ds, windows=3)
+    assert sum(g["active"]["n"] for g in r["by_pattern"].values()) == sum(w["active"]["n"] for w in r["windows"])
+    assert sum(g["series"] for g in r["by_pattern"].values()) == W.shape[1]
+    assert set(r["by_pattern"]) <= {"smooth", "erratic", "intermittent", "lumpy", "not classified"}
