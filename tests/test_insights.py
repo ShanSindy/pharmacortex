@@ -174,10 +174,11 @@ def stocked(units: int) -> Snapshot:
     return Snapshot(dataset(inventory=inv), LAST)
 
 
-@pytest.mark.parametrize("units, table", [(0, 0), (100_000, 1)])
-def test_low_and_excess_stock_are_listed_by_days_of_cover(units, table):
-    out = ask(stocked(units), "cover", med_id=GONE)
-    assert [r["med_id"] for r in out["tables"][table]["rows"]] == [GONE] and out["tables"][1 - table]["rows"] == []
+@pytest.mark.parametrize("units, listed, not_listed", [(0, "Low", "Excess"), (100_000, "Excess", "Low")])
+def test_low_and_excess_stock_are_listed_by_days_of_cover(units, listed, not_listed):
+    tables = ask(stocked(units), "cover", med_id=GONE)["tables"]
+    rows = lambda start: [r["med_id"] for t in tables if t["title"].startswith(start) for r in t["rows"]]  # noqa: E731
+    assert rows(listed) == [GONE] and rows(not_listed) == []
 
 
 def test_cover_that_cannot_be_judged_is_not_counted_as_fine():
@@ -194,3 +195,41 @@ def test_waste_periods_are_whole_and_add_up_to_the_window():
 
 def test_periods_before_the_records_begin_are_not_shown_as_zero():
     assert len(ask(Snapshot(DS, LAST), "waste", days=365)["tables"][1]["rows"]) == len(DS.demand.date.unique()) // 30
+
+
+# ---- found in independent review ----------------------------------------------------------------------------------------------------------------------
+def demand_without(last_days_missing: int = 0, zero_days: int = 0) -> pd.DataFrame:
+    d = DS.demand
+    ago = (LAST - d.date).dt.days
+    mine = (d.location_id == LOC) & (d.med_id == GONE)
+    d = d.assign(demanded=d.demanded.where(~(mine & (ago < zero_days)), 0))
+    return d[~(mine & (ago < last_days_missing))]
+
+
+def test_unused_stock_is_not_reported_as_having_no_excess():
+    inv = DS.inventory.assign(on_hand=DS.inventory.on_hand.where(~((DS.inventory.location_id == LOC) & (DS.inventory.med_id == GONE)), 5000))
+    out = ask(Snapshot(dataset(demand=demand_without(zero_days=28), inventory=inv), LAST), "cover", med_id=GONE)
+    assert not out["completeness"]["complete"] and all("All 1 could be assessed" not in s for s in out["summary"])
+
+
+def test_recorded_zero_stock_is_shown_even_when_demand_is_patchy():
+    inv = DS.inventory.assign(on_hand=DS.inventory.on_hand.where(~((DS.inventory.location_id == LOC) & (DS.inventory.med_id == GONE)), 0))
+    snap = Snapshot(dataset(demand=demand_without(last_days_missing=6), inventory=inv), LAST)
+    cover = ask(snap, "cover")
+    assert [r["med_id"] for t in cover["tables"] if t["title"].startswith("No stock") for r in t["rows"]] == [GONE]
+    assert any(s.startswith("Check first") and GONE in s for s in ask(snap, "stockout")["summary"])
+
+
+def test_an_expiry_risk_without_a_figure_is_named_to_check_first():
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()]
+    soon = lots[(lots.location_id == LOC) & (lots.med_id == GONE)].head(1).assign(qty=5000, expiry=LAST + pd.Timedelta(days=2))
+    lots = pd.concat([lots[~((lots.location_id == LOC) & (lots.med_id == GONE))], soon])
+    out = ask(Snapshot(dataset(demand=demand_without(last_days_missing=6), lots=lots), LAST), "expiry")
+    assert any(s.startswith("Check first") and GONE in s for s in out["summary"])
+
+
+def test_scope_and_warnings_are_said_in_the_summary():
+    snap = Snapshot(DS, LAST)
+    assert "all locations" in ask(snap, "supplier")["summary"][0]
+    stale = Snapshot(dataset(demand=demand_without(last_days_missing=10)), LAST)
+    assert any("with warnings" in s for s in ask(stale, "readiness", med_id=GONE)["summary"])

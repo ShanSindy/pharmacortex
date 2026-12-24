@@ -6,9 +6,9 @@ chosen medication; the answer then starts "<id> only:"). A medication that canno
 | View | Definition | Excluded from the count (and named) | Freshness | Limits |
 |---|---|---|---|---|
 | Inventory and cover | On hand on the data date; cover = on hand / mean demand of the last 28 records | No inventory record; cover withheld for stale or patchy demand or expired lots | Inventory dated the data date | Estimate, not an observation |
-| Low stock | Cover < the supplier's observed 90th-percentile lead time | No inventory or demand; stale or patchy demand; fewer than 3 received orders | As above | Open orders shown, not added. No recent demand: listed separately, cover undefined |
+| Low stock | Cover < the supplier's observed 90th-percentile lead time | No inventory or demand; stale, patchy or no recent demand; expired lots; fewer than 3 received orders | As above | Lead time over all receipts. Recorded zero stock is always listed. Open orders shown, not added |
 | Excess stock | Cover > 30 days | As above | As above | 30 days is an assumption, not a standard; shelf life is not considered |
-| Stockout exposure | Simulated probability within 7 days, flagged at the alert threshold | Evidence checks fail, or no recent demand | Latest demand at most 1 day old | Simulation estimate |
+| Stockout exposure | Simulated probability within 7 days, flagged at the alert threshold | Evidence checks fail, or no recent demand | Recent demand within the readiness limits (a day or two may be missing) | Simulation estimate |
 | Expiry exposure | Units in lots expiring within 30 days that recent demand would not use, first-expiry-first-out; flagged at 5 or more | No lot snapshot, snapshot over 7 days old, lots not covering stock, stale demand | Lot snapshot at most 7 days old | Recorded lots are also listed |
 | Recorded waste | Units recorded as expired in the window; also by whole 30-day period | None | Records up to the data date | No record is not proof of no waste. Cost uses the current catalogue price |
 | Open purchase orders | Orders with no receipt; days past expected | None | As recorded | A missing receipt does not prove non-delivery |
