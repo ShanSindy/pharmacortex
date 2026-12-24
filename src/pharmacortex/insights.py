@@ -24,6 +24,7 @@ from .risk_prob import stockout_probability
 
 CATEGORIES: dict[str, dict[str, Any]] = {
     "inventory": {"label": "Current inventory and cover", "filters": ["location_id", "med_id"]},
+    "cover": {"label": "Low and excess stock", "filters": ["location_id", "med_id"]},
     "stockout": {"label": "Stockout exposure (next 7 days)", "filters": ["location_id", "med_id"]},
     "expiry": {"label": "Expiry exposure (next 30 days)", "filters": ["location_id", "med_id"]},
     "waste": {"label": "Recorded expiry waste", "filters": ["location_id", "med_id", "days"]},
@@ -124,6 +125,48 @@ def _inventory(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str,
             "evidence": [f"inventory:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
 
 
+EXCESS_COVER_DAYS = 30        # an assumption for the demo, not a pharmacy standard; matches the expiry look-ahead
+
+
+def _cover(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
+    """Low: recorded stock lasts fewer days, at recent mean demand, than the supplier's observed 90th-percentile lead time. Excess: more than EXCESS_COVER_DAYS."""
+    low, excess, idle, unknown, evidence = [], [], [], [], []
+    for med in meds:
+        gone = snap.missing(loc, med)
+        why = f"no {' or '.join(gone)} records" if gone else unsupported_stock_figure(snap, loc, med)
+        if why:
+            unknown.append({"id": med, "reason": why})
+            continue
+        stock, daily = snap.on_hand(loc, med), snap.forecast_daily(loc, med)
+        lead = snap.lead_stats(snap._catalog.supplier_id[med])["p90"]
+        if daily <= 0:
+            idle.append({"med_id": med, "on_hand": stock})
+        elif lead is None:
+            unknown.append({"id": med, "reason": "fewer than three received orders from the supplier, so there is no observed lead time to compare with"})
+            continue
+        else:
+            days_cover = stock / daily
+            row = {"med_id": med, "on_hand": stock, "days_of_cover": round(days_cover, 1), "lead_p90": round(lead, 1),
+                   "open_qty": sum(o["qty_ordered"] for o in snap.pipeline(loc, med))}
+            if days_cover < lead:
+                low.append(row)
+            elif days_cover > EXCESS_COVER_DAYS:
+                excess.append(row)
+        evidence.append(f"cover:{loc}:{med}:{snap.as_of.date()}")
+    low.sort(key=lambda r: (r["days_of_cover"], r["med_id"]))
+    excess.sort(key=lambda r: (-r["days_of_cover"], r["med_id"]))
+    c = _completeness(len(meds), unknown)
+    columns = [_col("med_id", "Medication"), _col("on_hand", "On hand", True), _col("days_of_cover", "Days of cover (estimate)", True), _col("lead_p90", "Supplier lead time, days (p90)", True),
+               _col("open_qty", "Units on open orders", True)]
+    tables = [_table("Low: stock may run out before a new order could arrive", columns, low), _table(f"Excess: more than {EXCESS_COVER_DAYS} days of cover", columns, excess)]
+    if idle:
+        tables.append(_table("No recent demand: cover is undefined", [_col("med_id", "Medication"), _col("on_hand", "On hand", True)], idle))
+    return {"summary": [_count_sentence(len(low), c, "have less cover than the supplier's lead time"), _count_sentence(len(excess), c, f"have more than {EXCESS_COVER_DAYS} days of cover")],
+            "tables": tables, "completeness": c,
+            "limitations": [f"Cover is recorded stock divided by mean demand over the last 28 records. The {EXCESS_COVER_DAYS}-day excess limit is an assumption, not a standard.",
+                            "Open orders are shown but not added to cover. This is not a recommendation to order or to return stock."], "evidence": evidence}
+
+
 def _stockout(snap: Snapshot, loc: str, meds: list[str], threshold: float, **_: Any) -> dict[str, Any]:
     found, unknown = [], []
     for med in meds:
@@ -184,11 +227,22 @@ def _waste(snap: Snapshot, loc: str, meds: list[str], days: int, **_: Any) -> di
             for med, g in w.groupby("med_id")]
     rows.sort(key=lambda r: (-r["cost"], r["med_id"]))
     total = sum(r["units"] for r in rows)
+    periods = []                                  # whole 30-day periods inside both the window and the records, newest first
+    first = snap._demand.date.min()
+    for n in range(days // 30):
+        end = snap.as_of - pd.Timedelta(days=30 * n)
+        begin = end - pd.Timedelta(days=30)
+        if pd.isna(first) or begin + pd.Timedelta(days=1) < first:
+            break
+        g = w[(w.date > begin) & (w.date <= end)]
+        periods.append({"from": str((begin + pd.Timedelta(days=1)).date()), "to": str(end.date()), "units": int(g.qty.sum()), "events": int(len(g))})
     said = (f"{total} units of expired stock are recorded as waste at {loc} in the {days} days to {snap.as_of.date()}, across {len(rows)} medications." if rows
             else f"No expiry waste is recorded at {loc} in the {days} days to {snap.as_of.date()}. That is the absence of a record, not proof that nothing was wasted.")
     return {"summary": [said], "tables": [_table("Recorded waste", [_col("med_id", "Medication"), _col("units", "Units (recorded)", True), _col("events", "Events", True),
-                                                                   _col("cost", "Cost at catalogue unit price", True), _col("last", "Latest event")], rows)],
-            "completeness": None, "limitations": ["Cost multiplies recorded units by the current synthetic catalogue price; it is not an accounting figure.", *notes],
+                                                                   _col("cost", "Cost at catalogue unit price", True), _col("last", "Latest event")], rows),
+                                          _table("Recorded waste by 30-day period", [_col("from", "From"), _col("to", "To"), _col("units", "Units (recorded)", True), _col("events", "Events", True)], periods)],
+            "completeness": None, "limitations": ["Cost multiplies recorded units by the current synthetic catalogue price; it is not an accounting figure.",
+                                                   "A period with no recorded waste shows 0 records, which does not prove nothing was wasted. Only whole periods are listed.", *notes],
             "evidence": [f"waste:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
 
 
@@ -330,7 +384,7 @@ def _completeness_query(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> 
 
 
 _HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
-    "inventory": _inventory, "stockout": _stockout, "expiry": _expiry, "waste": _waste, "purchase_orders": _purchase_orders, "supplier": _supplier, "forecast": _forecast,
+    "inventory": _inventory, "cover": _cover, "stockout": _stockout, "expiry": _expiry, "waste": _waste, "purchase_orders": _purchase_orders, "supplier": _supplier, "forecast": _forecast,
     "readiness": _readiness, "recommendations": _recommendations, "review_history": _review_history, "completeness": _completeness_query}
 
 

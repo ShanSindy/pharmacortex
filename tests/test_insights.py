@@ -167,3 +167,30 @@ def test_every_category_answers_over_the_api_and_bad_requests_are_422(client, to
     assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "waste", "location_id": "LOC-A", "days": 9999}).status_code == 422
     for bad in ({"location_id": "x"}, {"location_id": "LOC-A", "med_id": "MED-1"}):
         assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "recommendations", **bad}).status_code == 422
+
+
+def stocked(units: int) -> Snapshot:
+    inv = DS.inventory.assign(on_hand=DS.inventory.on_hand.where(~((DS.inventory.location_id == LOC) & (DS.inventory.med_id == GONE)), units))
+    return Snapshot(dataset(inventory=inv), LAST)
+
+
+@pytest.mark.parametrize("units, table", [(0, 0), (100_000, 1)])
+def test_low_and_excess_stock_are_listed_by_days_of_cover(units, table):
+    out = ask(stocked(units), "cover", med_id=GONE)
+    assert [r["med_id"] for r in out["tables"][table]["rows"]] == [GONE] and out["tables"][1 - table]["rows"] == []
+
+
+def test_cover_that_cannot_be_judged_is_not_counted_as_fine():
+    out = ask(without("demand"), "cover")
+    assert GONE in {u["id"] for u in out["completeness"]["unknown"]} and all("not the total" in s for s in out["summary"])
+
+
+def test_waste_periods_are_whole_and_add_up_to_the_window():
+    out = ask(Snapshot(DS, LAST), "waste", days=90)
+    periods = out["tables"][1]["rows"]
+    assert len(periods) == 3 and sum(p["units"] for p in periods) == sum(r["units"] for r in out["tables"][0]["rows"])
+    assert all((pd.Timestamp(p["to"]) - pd.Timestamp(p["from"])).days == 29 for p in periods)
+
+
+def test_periods_before_the_records_begin_are_not_shown_as_zero():
+    assert len(ask(Snapshot(DS, LAST), "waste", days=365)["tables"][1]["rows"]) == len(DS.demand.date.unique()) // 30
