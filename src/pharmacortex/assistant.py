@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from . import claims
 from .assistant_metrics import METRICS
 from .risk import Snapshot
 from .tools import ToolBox
@@ -30,6 +31,7 @@ ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 
 _GATE = threading.BoundedSemaphore(1)      # one in-flight generation: a 20B model on a 16 GB GPU does not parallelise safely
 DEADLINE_S = 90.0             # overall budget for one question (tool loop, final answer and repair together)
+LLM_DISABLED_REASON = "language model disabled"
 MIN_REPAIR_S = 5.0            # a repair round is skipped with less than this left
 GATE_WAIT_S = 5.0
 Runner = Callable[[str, ToolBox, dict, float], dict]
@@ -99,35 +101,107 @@ ADVICE_FALLBACK_TEXT = ("This question is about a replenishment recommendation o
                         "on the row, and read \"Why this quantity\" and \"Data readiness\".")
 
 
+NO_MODEL_TEXT = ("No deterministic answer covers this question, and no language-model answer was used for it (see the reason shown). No figures are given here. "
+                 "Inventory, supplier, risk and forecast figures are on their own pages.")
+
+# The lists answer three fixed questions. A list is given only when the WHOLE question matches one of the forms below. Word-level matching was not enough ("low risk" or
+# "will demand spike" use only harmless words), so negation, other horizons, the future of a past-looking list, exclusions and other topics get the fixed text by not
+# matching. Refusing reasonable phrasings is the intended direction.
+_AT = r"(?: (?:at|in) loc-[a-z0-9]+)?"
+_WHICH = r"(?:which|what) (?:items|medications|meds|medication)" + _AT
+_MED = r"med-\d+"
+_WEEK = r"(?: this week| in the next 7 days| within 7 days)?"
+_SOON = r"(?: soon| within 30 days| in the next 30 days)"
+_LIST_FORMS: dict[str, tuple[str, ...]] = {
+    "stockout": (
+        _WHICH + r" (?:are|is) (?:at (?:the )?(?:highest |high )?(?:stock-?out )?risk(?: of (?:a stock-?out|stocking out|running out(?: of stock)?))?|running out(?: of stock)?)" + _AT + _WEEK,
+        _WHICH + r" (?:are )?(?:most )?likely to (?:stock out|run out)" + _AT + _WEEK,
+        _WHICH + r" risk a stock-?out" + _AT + _WEEK,
+        r"what is at risk" + _AT + _WEEK,
+        r"will " + _MED + r" (?:run out|stock out)" + _AT + _WEEK,
+        r"(?:what is the )?stock-?out (?:risk|probability) (?:for|of) " + _MED + _AT + _WEEK,
+        r"(?:show |list )?stock-?out risks?" + _AT + _WEEK,
+    ),
+    "expiry": (     # only "expiry risk" forms: the list is units forecast to stay unsold, so "what is expiring" would be answered too narrowly
+        r"(?:show |list )?(?:expiry|expiration) risks?" + _AT,
+        r"(?:what is the )?expiry risk (?:for|of) " + _MED + _AT,
+    ),
+    "anomaly": (
+        r"(?:are there |is there )?(?:any )?(?:demand )?(?:anomaly|anomalies)" + _AT + r"(?: recently| in the last 14 days)?",
+        r"(?:are there |is there )?(?:any )?unusual demand" + _AT + r"(?: recently| in the last 14 days)?",
+    ),
+}
+_NAMED_MED = re.compile(r"\bMED-\d+\b", re.I)
+_NAMED_LOCATION = re.compile(r"\bLOC-[A-Z0-9]+\b", re.I)
+
+
+def _list_kind(question: str) -> str | None:
+    text = " ".join(question.lower().replace("’", "'").split()).rstrip(" ?.!")
+    if not text.isascii():
+        return None
+    return next((kind for kind, forms in _LIST_FORMS.items() if any(re.fullmatch(f, text) for f in forms)), None)
+
+
 def deterministic_summary(snap: Snapshot, question: str, location: str | None = None) -> dict[str, Any]:
     """LLM-free answer used when the model is unavailable or fails verification."""
     from .risk_prob import stockout_probability
-    q = question.lower()
     locs = [location] if location else list(snap.ds.locations.location_id)  # type: ignore[attr-defined]
-    lines: list[str] = []; sources: list[str] = []
-    if _ADVICE_OR_READINESS.search(q):
+    lines: list[str] = []; sources: list[str] = []; ranks: list[float] = []
+    if _ADVICE_OR_READINESS.search(question):
         # These two question types (the replenishment tools) have no deterministic wording of their own: say so instead of answering with an unrelated risk list.
         return {"answer": ADVICE_FALLBACK_TEXT, "claims": [], "sources": []}
-    if "expir" in q or "waste" in q:
+    asked = _list_kind(question)
+    if asked is None:
+        return {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
+    # A named medication or location limits the list to it; one that is not in the data is reported, never swapped for other items.
+    meds = list(dict.fromkeys(x.upper() for x in _NAMED_MED.findall(question)))
+    named_locs = list(dict.fromkeys(x.upper() for x in _NAMED_LOCATION.findall(question)))
+    if unknown := [m for m in meds if m not in snap._catalog.index] + [x for x in named_locs if x not in set(snap.ds.locations.location_id)]:  # type: ignore[attr-defined]
+        return {"answer": f"{', '.join(unknown)}: not in the current data. No figures are given.", "claims": [], "sources": []}
+    locs = named_locs or locs
+    meds = meds or list(snap._catalog.index)
+    unreadable = 0                                 # items whose records cannot support a figure: reported as unknown, never counted as "not at risk"
+    if asked == "expiry":
+        kind = "expiry-risk (at least 5 units forecast to remain unsold when they expire within 30 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
+                if snap.missing(loc, med, ("demand",)) or claims.unknown_expiry(snap, loc, med) or claims.stale_demand(snap, loc, med):
+                    unreadable += 1
+                    continue
                 r = snap.expiry_risk(loc, med)
                 if r["at_risk"]:
-                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units may expire within 30 days"); sources.append(r["source_id"])
-    elif "anomal" in q or "spike" in q or "unusual" in q:
+                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units forecast to expire unsold within 30 days"); sources.append(r["source_id"]); ranks.append(r["expiring_units_30d"])
+    elif asked == "anomaly":
+        kind = "demand-anomaly (last 14 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
+                if claims.unknown_anomalies(snap, loc, med):
+                    unreadable += 1
+                    continue
                 ev = snap.anomalies(loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
     else:
+        kind = "stockout-alert (at least 15% estimated chance within 7 days)"
         for loc in locs:
-            for med in snap._catalog.index:
+            for med in meds:
+                if snap.missing(loc, med) or claims.unsupported_probability(snap, loc, med):
+                    unreadable += 1
+                    continue
                 r = stockout_probability(snap, loc, med)
                 if r["p_stockout"] >= 0.15:
-                    lines.append(f"{loc} {med}: {r['p_stockout']:.0%} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"])
-    lines = lines[:15]
-    return {"answer": "\n".join(lines) if lines else "No items meet the alert criteria in the current data.", "claims": [], "sources": sources[:15]}
+                    lines.append(f"{loc} {med}: {claims.probability_text(round(r['p_stockout'] * 100))} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
+    scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"
+    gap = f" {unreadable} item(s) unknown: their records cannot support a figure, so they are not counted either way." if unreadable else ""
+    if not lines:
+        return {"answer": f"No item with usable records meets the {kind} criterion ({scope}).{gap}" if unreadable else f"No item meets the {kind} criterion in the current data ({scope}).",
+                "claims": [], "sources": []}
+    if ranks:                                      # highest first before cutting, so the most severe items cannot be left out
+        order = sorted(range(len(lines)), key=lambda i: -ranks[i])
+        lines, sources = [lines[i] for i in order], [sources[i] for i in order]
+    shown = (f", highest first, 15 of {len(lines)}" if ranks else f", first 15 of {len(lines)}") if len(lines) > 15 else ""
+    head = f"Deterministic list for the {kind} criterion ({scope}{shown}); it may not answer your exact question.{gap}"
+    return {"answer": "\n".join([head, *lines[:15]]), "claims": [], "sources": sources[:15]}
 
 
 _CLINICAL = re.compile(r"\b(dos(e|es|age|ing)|tablets?|capsules?|mg\b|milligram|prescri\w*|treat(ment|ing)?|diagnos\w*|symptom\w*|side[- ]effects?|"
@@ -153,11 +227,14 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None, readiness: Any = None) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None, structured: bool = False) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
+    if llm_enabled is None:        # no explicit choice: an injected runner is used as given; the real model needs the same opt-in the application uses
+        from .api.settings import assistant_llm_enabled
+        llm_enabled = runner is not None or assistant_llm_enabled()
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
-    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness)
+    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled, structured)
     try:
         METRICS.record(result, time.perf_counter() - t0, seen.get("queue_wait_s"), float(seen.get("tools_s", 0.0)))
     except Exception:    # noqa: BLE001  observability must never change an answer
@@ -166,7 +243,8 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
 
 
 def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
-         seen: dict[str, float], readiness: Any = None) -> dict[str, Any]:
+         seen: dict[str, float], readiness: Any = None, llm_enabled: bool = True,
+         structured: bool = False) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
@@ -175,44 +253,48 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
     if (g := guard(question)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
+    if not llm_enabled:
+        return {**result, **deterministic_summary(snap, question, location), "fallback_reason": LLM_DISABLED_REASON}
     repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time
     t_gate = time.perf_counter()
     got = _GATE.acquire(timeout=GATE_WAIT_S)
     seen["queue_wait_s"] = time.perf_counter() - t_gate
     if not got:
         return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
+    system, schema, check = (claims.SYSTEM, claims.SCHEMA, claims.verify) if structured else (ASSISTANT_SYSTEM, ANSWER_SCHEMA, verify)
     try:
         if runner is None:
             from .llm import run_agent
-            runner = lambda q, t, sch, d: run_agent(q, t, sch, d, ASSISTANT_SYSTEM)  # noqa: E731
+            runner = lambda q, t, sch, d: run_agent(q, t, sch, d, system)  # noqa: E731
             if repairer is None:
                 from .llm import repair_answer
-                repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, ASSISTANT_SYSTEM, timeout=repair_budget[0])  # noqa: E731
+                repairer = lambda q, t, prev, probs, sch: repair_answer(q, t, prev, probs, sch, system, timeout=repair_budget[0],  # noqa: E731
+                                                                       instructions=claims.REPAIR_INSTRUCTIONS if structured else None)
         deadline_s = max(0.0, deadline_s - seen["queue_wait_s"])          # waiting for the generation gate is part of the same budget
         repair_budget[0] = deadline_s
-        out = runner(question, tb, ANSWER_SCHEMA, deadline_s)
+        out = runner(question, tb, schema, deadline_s)
         seen["tools_s"] = float(out.get("tools_s", 0.0))
         ans = out.get("answer")
         if ans is None:
             reason = f"model unavailable or failed: {out.get('failure')}"
         else:
-            v = verify(ans, tb, question)
+            v = check(ans, tb, question)
             repaired = False
             repair_budget[0] = deadline_s - float(out.get("latency_s", 0))      # the repair shares the one overall deadline; with too little left it is skipped
             if not v["ok"] and repairer is not None and repair_budget[0] >= MIN_REPAIR_S:
                 t0 = time.perf_counter()
-                fixed = repairer(question, tb, ans, v["problems"], ANSWER_SCHEMA)
+                fixed = repairer(question, tb, ans, v["problems"], schema)
                 out["latency_s"] = out.get("latency_s", 0) + time.perf_counter() - t0
                 if fixed is not None:
-                    v2 = verify(fixed, tb, question)
+                    v2 = check(fixed, tb, question)
                     if v2["ok"]:
                         ans, v, repaired = fixed, v2, True
                     else:
                         v = v2
             if v["ok"]:
                 status = ans.get("status", "answered")
-                return {**result, "ai_generated": True, "verified": True, "repaired": repaired, "status": status, "answer": ans["answer"] if status == "answered" else NON_ANSWER_TEXT[status],
-                        "claims": ans.get("claims", []),
+                return {**result, "ai_generated": True, "verified": True, "repaired": repaired, "status": status, "answer": (v["answer"] if structured else ans["answer"]) if status == "answered" else NON_ANSWER_TEXT[status],
+                        "claims": v["claims"] if structured else ans.get("claims", []),
                         "tool_calls": out.get("tool_calls", []), "rejected_tool_calls": out.get("rejected", []), "latency_s": round(out.get("latency_s", 0), 2)}
             reason = "answer failed verification"
             result["rejected_claims"] = v["problems"][:5]

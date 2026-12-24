@@ -76,5 +76,11 @@ def jwt_secret() -> str:
     return os.environ.get("PHARMACORTEX_JWT_SECRET") or _file_secret("jwt_secret")
 
 
+def assistant_llm_enabled() -> bool:
+    """The local language model is experimental and optional: the application calls it only when the operator sets PHARMACORTEX_ASSISTANT_LLM=on. Anything else,
+    including unset, leaves it off and the assistant answers with the labelled deterministic summary."""
+    return os.environ.get("PHARMACORTEX_ASSISTANT_LLM", "").strip().lower() == "on"
+
+
 ACCESS_TOKEN_MINUTES = int(os.environ.get("PHARMACORTEX_TOKEN_MINUTES", "30"))
 MAX_PAGE_SIZE = 200

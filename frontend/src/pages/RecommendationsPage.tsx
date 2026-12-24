@@ -49,13 +49,24 @@ function ReviewForm({ rec, onDone, onCancel, onConflict }: { rec: Recommendation
   );
 }
 
+/** An estimate, never an observed fact; no figure when the data behind it does not support one. */
+function stockoutText(r: Recommendation) {
+  const p = r.current_stockout_p_7d;
+  if (p === null || p === undefined) {
+    if (r.status !== "pending") return "—";
+    return r.current_stockout_evidence === "no_recent_demand" ? "no recent demand" : "not available";
+  }
+  const pct = p < 0.01 ? "<1%" : p > 0.99 ? ">99%" : `${Math.round(p * 100)}%`;     // a simulation cannot show certainty
+  return r.current_stockout_evidence === "ready" ? pct : `${pct} (data warnings)`;
+}
+
 export default function RecommendationsPage() {
   const { user, client } = useSession();
   const [status, setStatus] = useState("pending");
   const [loc, setLoc] = useState("");
   const [rd, setRd] = useState("");
   const path = `/recommendations${qs({ status })}`;
-  const { data, error, loading, reload } = useApi<{ items: Recommendation[] }>(path);
+  const { data, error, loading, reload } = useApi<{ items: Recommendation[]; estimate_data_date?: string }>(path);
   const [active, setActive] = useState<Recommendation | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [genErr, setGenErr] = useState<string | null>(null);
@@ -66,8 +77,8 @@ export default function RecommendationsPage() {
   async function generate() {
     setBusy(true); setGenErr(null); setMsg(null);
     try {
-      const r = await client.post<{ created: number }>(`/recommendations/generate${qs({ location: loc })}`);
-      setMsg(`${r.created} new advisory recommendation${r.created === 1 ? "" : "s"} created for review.`); reload();
+      const r = await client.post<{ created: number; skipped?: number }>(`/recommendations/generate${qs({ location: loc })}`);
+      setMsg(`${r.created} new advisory recommendation${r.created === 1 ? "" : "s"} created for review.` + (r.skipped ? ` ${r.skipped} series lack records and were not assessed.` : "")); reload();
     } catch (x) { setGenErr(x instanceof ApiError ? x.message : "Generation failed."); } finally { setBusy(false); }
   }
 
@@ -92,12 +103,15 @@ export default function RecommendationsPage() {
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
       {active && <ReviewForm rec={active} onCancel={() => setActive(null)} onDone={(m) => { setActive(null); setMsg(m); reload(); }} onConflict={(m) => { setActive(null); setMsg(null); setGenErr(m); reload(); }} />}
+      {data?.estimate_data_date && <p className="muted small">Stockout risk is a model estimate from data up to {data.estimate_data_date}, not an observed fact. It is not part of the stored recommendation.</p>}
       {data && (
         <DataTable<Recommendation> caption="Recommendations" captionHidden rows={rows} rowKey={(r) => String(r.id)}
           empty={rd || loc ? "No recommendations match these filters." : status === "pending" ? (analyst ? "Nothing waiting for review. Generate recommendations to create new ones." : "Nothing waiting for review.") : "No recommendations match."}
           columns={[
             { key: "med_id", header: "Medication" }, { key: "location_id", header: "Location" },
             { key: "advised_qty", header: "Advised qty", numeric: true }, { key: "as_of", header: "As of" },
+            { key: "current_stockout_p_7d", header: "Stockout risk estimate (7 days)", numeric: true, sortValue: (r) => r.current_stockout_p_7d ?? -1,
+              render: (r) => stockoutText(r) },
             { key: "readiness", header: "Readiness", render: (r) => { const s = readinessSummary(r.readiness); return <Badge tone={s.tone}>{s.text}</Badge>; } },
             { key: "status", header: "Status", render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
             { key: "reviewed_by", header: "Reviewer", render: (r) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },

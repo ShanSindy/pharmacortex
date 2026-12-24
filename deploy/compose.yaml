@@ -61,6 +61,7 @@ services:
       PHARMACORTEX_DB_HOST: db
       PHARMACORTEX_DB_PORT: "5432"
       PHARMACORTEX_OLLAMA_URL: http://ollama:11434
+      PHARMACORTEX_ASSISTANT_LLM: ${PHARMACORTEX_ASSISTANT_LLM:-}   # experimental language model; off unless "on"
       PHARMACORTEX_TOKEN_MINUTES: "30"
     secrets: [db_app_password, jwt_secret]
     ports:
