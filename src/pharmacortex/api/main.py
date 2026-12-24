@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import assistant, lifecycle
+from .. import assistant, insights, lifecycle
 from ..assistant_metrics import METRICS
 from ..reco_readiness import read_snapshot
 from . import audit, db, evaluation, repo, security, services, settings, throttle
@@ -429,6 +429,24 @@ def create_app() -> FastAPI:
     class Ask(BaseModel):
         question: Annotated[str, Field(min_length=3, max_length=500)]
         location: Annotated[str | None, Field(pattern=r"^LOC-[A-C]$")] = None
+
+    @app.get("/assistant/categories")
+    def assistant_categories(p: Annotated[Principal, Depends(viewer)]) -> dict:
+        return {"items": [{"category": k, **v} for k, v in insights.CATEGORIES.items()]}
+
+    @app.get("/assistant/query")
+    def assistant_query(p: Annotated[Principal, Depends(viewer)], session: SessionDep, category: str,
+                        location_id: Annotated[str | None, Query(pattern=r"^LOC-[A-Z]$")] = None, med_id: Annotated[str | None, Query(pattern=r"^MED-\d{3}$")] = None,
+                        supplier_id: Annotated[str | None, Query(pattern=r"^SUP-\d{1,2}$")] = None, days: Annotated[int, Query(ge=7, le=180)] = 90,
+                        cover_days: Annotated[int | None, Query(ge=1, le=365)] = None) -> dict:
+        """Guided read-only query: the category and filters choose the records; the application writes the answer. No model."""
+        ensure_loaded(session)
+        rows = services.recommendation_rows(session, location_id) if category in ("recommendations", "review_history") else None
+        try:
+            return insights.query(services.STATE.snap, category, location_id=location_id, med_id=med_id, supplier_id=supplier_id, days=days, cover_days=cover_days, threshold=services.P_THRESHOLD,
+                                  forecast=lambda loc, med: services.forecast(session, loc, med), recommendations=rows)
+        except insights.QueryError as e:
+            raise HTTPException(422, str(e)) from None
 
     @app.post("/assistant/ask")
     def assistant_ask(body: Ask, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:

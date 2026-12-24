@@ -10,7 +10,7 @@ import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import claims, monitoring
+from .. import claims, insights, monitoring
 from .. import forecast as fc
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
@@ -275,6 +275,17 @@ def outstanding_orders() -> dict[str, Any]:
     po = snap._po[snap._po.receipt_date.isna()]
     valid = po[po.qty_ordered.notna() & (po.qty_ordered >= 0)]
     return {"open_orders": int(len(po)), "open_units": int(valid.qty_ordered.sum()), "overdue_orders": int((po.expected_date < snap.as_of).sum()), "invalid_quantity_orders": int(len(po) - len(valid))}
+
+
+def recommendation_rows(session: Session, location: str | None) -> list[dict[str, Any]]:
+    """The newest recommendations of one location as plain rows, without review notes or reviewer names (the review queue holds those)."""
+    stmt = select(m.Recommendation).where(m.Recommendation.location_id == location).order_by(m.Recommendation.id.desc()).limit(insights.ROW_LIMIT)
+    out = []
+    for r in session.scalars(stmt):
+        v = read_snapshot(r.rationale)
+        out.append({"id": r.id, "location_id": r.location_id, "med_id": r.med_id, "as_of": str(r.as_of), "advised_qty": r.advised_qty, "status": r.status,
+                    "readiness": str(v.get("state") if v.get("status") == "assessed" else v.get("status")).replace("_", " ")})
+    return out
 
 
 def overview(session: Session) -> dict[str, Any]:

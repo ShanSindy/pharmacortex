@@ -363,3 +363,36 @@ describe("a forecast that could not be computed", () => {
     expect(screen.queryByText(/^Forecast 0/)).not.toBeInTheDocument();
   });
 });
+
+describe("guided questions", () => {
+  const categories = { body: { items: [{ category: "expiry", label: "Expiry exposure", filters: ["location_id", "med_id"] }, { category: "inventory", label: "Current inventory", filters: ["location_id"] }] } };
+  const answer = { category: "expiry", label: "Expiry exposure", as_of: "2026-12-31", location_id: "LOC-A", med_id: null, supplier_id: null, days: null, summary: ["1 of the 2 medications that could be assessed are flagged."],
+    tables: [{ title: "Units", columns: [{ key: "med_id", label: "Medication", numeric: false }, { key: "units", label: "Units", numeric: true }], rows: [{ med_id: "MED-001", units: null }] }],
+    completeness: { of: "medications", total: 3, assessed: 2, unassessed: 1, complete: false, unknown: [{ id: "MED-003", reason: "no demand records" }] }, limitations: ["Estimate."], evidence: ["expiry:LOC-A:MED-001:2026-12-31"] };
+
+  it("asks for a location, then shows the answer with what could not be assessed", async () => {
+    const { user, calls } = await signInAs("viewer", "/assistant", (url) =>
+      url.includes("/assistant/categories") ? categories : url.includes("/assistant/query") ? { body: answer }
+        : url.includes("/locations") ? { body: { items: [{ location_id: "LOC-A", name: "Central" }] } } : undefined);
+    await screen.findByRole("option", { name: "Expiry exposure" });
+    await user.selectOptions(screen.getByLabelText("Category"), "expiry");
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a location");
+    await screen.findAllByRole("option", { name: /LOC-A/ });
+    await user.selectOptions(document.getElementById("gq-loc") as HTMLSelectElement, "LOC-A");
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    const result = await screen.findByRole("region", { name: "Query result" });
+    expect(result).toHaveTextContent("1 of 3 medications could not be assessed");
+    expect(result).toHaveTextContent("MED-003: no demand records");
+    expect(within(result).getByRole("cell", { name: "—" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/api/assistant/query?category=expiry&location_id=LOC-A")).toBe(true);
+  });
+});
+
+describe("guided table sorting", () => {
+  it("orders percentages as numbers", async () => {
+    const { sortKey } = await import("../components/GuidedQuery");
+    const values = ["100%", "<1%", "12.5%", ">99%", "9%", "52%"];
+    expect([...values].sort((a, b) => (sortKey(a) as number) - (sortKey(b) as number))).toEqual(["<1%", "9%", "12.5%", "52%", ">99%", "100%"]);
+  });
+});
