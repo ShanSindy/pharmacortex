@@ -38,6 +38,7 @@ code, .mono { font-family: var(--mono); font-size: 0.85em; }
   .shell { grid-template-columns: 1fr; }
   .topbar .menu-btn { display: inline-flex; }
   .tag, .who-name { display: none; }
+  .topbar { flex-wrap: wrap; row-gap: var(--s1); }                       /* on narrow phones the account controls wrap instead of leaving the screen */
   .sidenav { display: none; border-right: 0; border-bottom: 1px solid var(--border); }
   .sidenav.open { display: block; }
   .sidenav ul { position: static; }
