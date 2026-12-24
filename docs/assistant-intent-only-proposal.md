@@ -49,3 +49,14 @@ The remaining risk is a **wrong reading** that the user does not notice. Step 3 
 * A validation set of phrasings written by someone who has not seen the forms or the development cases, frozen first (#97 describes the protocol).
 * Gates agreed in advance: share of correct readings, share of unsupported questions read as `unsupported`, and zero accepted ids that are not in the question.
 * A baseline without a model (the guided form used by hand, and a literal keyword classifier), so the model has to earn its place.
+
+## Contract (offline, not wired in)
+`src/pharmacortex/lookup_intent.py` states the rules for accepting a reading, and `tests/test_lookup_intent.py` checks them with hand-written replies. Nothing
+imports the module and no model is called.
+
+* **Division of control:** the model proposes four fields. The application validates them, checks authorization (`known` must hold only ids the user may see),
+  and leaves calculation, evidence retrieval and the answer to the guided query.
+* **Rejected:** non-JSON, extra or repeated keys, unknown categories or ids, ids the question does not contain (except the selected location), a named id that
+  was dropped or swapped, more than one id of a kind, exclusions, over-long or non-ASCII input.
+* **On rejection, timeout or a missing model:** show the empty form. Never retry silently, never fall back to a guess.
+* **If it is ever enabled:** off by default behind the existing assistant switch; no conversation history; the reply schema constrained at the model call.
