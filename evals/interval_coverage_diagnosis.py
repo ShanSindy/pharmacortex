@@ -95,7 +95,7 @@ def study(datasets: dict[int, Dataset], cls: str = "respiratory", horizons: tupl
         r = labelled(datasets, h)
         start = next(iter(datasets.values())).demand.date.max() - pd.Timedelta(days=test_days)
         train, test = r[r.target_end < start], r[r.origin >= start]
-        out["horizons"][str(h)] = {"decomposition": decompose(train, test, cls), "rolling_quarters": rolling_blocks(r, cls), "methods": method_bias(datasets, cls, h, test_days)}
+        out["horizons"][str(h)] = {"decomposition": decompose(train, test, cls), "rolling_quarters": rolling_blocks(r, cls), "rolling_quarters_by_class": {c: rolling_blocks(r, c) for c in sorted(r.cls.unique())}, "methods": method_bias(datasets, cls, h, test_days)}
     return out
 
 

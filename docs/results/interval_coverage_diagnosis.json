@@ -79,6 +79,260 @@
      "other_classes_pooled": 0.829
     }
    ],
+   "rolling_quarters_by_class": {
+    "allergy": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.143,
+      "current_fixed": 0.966,
+      "pooled_quantiles": 0.841,
+      "by_class": 0.836,
+      "other_classes_pooled": 0.843
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": 0.346,
+      "current_fixed": 0.949,
+      "pooled_quantiles": 0.798,
+      "by_class": 0.805,
+      "other_classes_pooled": 0.759
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": -0.038,
+      "current_fixed": 0.971,
+      "pooled_quantiles": 0.848,
+      "by_class": 0.819,
+      "other_classes_pooled": 0.814
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": -0.3,
+      "current_fixed": 0.985,
+      "pooled_quantiles": 0.756,
+      "by_class": 0.694,
+      "other_classes_pooled": 0.794
+     }
+    ],
+    "analgesic": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": -0.002,
+      "current_fixed": 0.974,
+      "pooled_quantiles": 0.846,
+      "by_class": 0.786,
+      "other_classes_pooled": 0.842
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": -0.046,
+      "current_fixed": 0.971,
+      "pooled_quantiles": 0.831,
+      "by_class": 0.781,
+      "other_classes_pooled": 0.752
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.081,
+      "current_fixed": 0.969,
+      "pooled_quantiles": 0.868,
+      "by_class": 0.805,
+      "other_classes_pooled": 0.81
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.133,
+      "current_fixed": 0.959,
+      "pooled_quantiles": 0.843,
+      "by_class": 0.786,
+      "other_classes_pooled": 0.776
+     }
+    ],
+    "antibiotic": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.01,
+      "current_fixed": 0.976,
+      "pooled_quantiles": 0.872,
+      "by_class": 0.815,
+      "other_classes_pooled": 0.837
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": -0.149,
+      "current_fixed": 0.976,
+      "pooled_quantiles": 0.819,
+      "by_class": 0.762,
+      "other_classes_pooled": 0.755
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.066,
+      "current_fixed": 0.983,
+      "pooled_quantiles": 0.87,
+      "by_class": 0.807,
+      "other_classes_pooled": 0.809
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.196,
+      "current_fixed": 0.961,
+      "pooled_quantiles": 0.867,
+      "by_class": 0.807,
+      "other_classes_pooled": 0.772
+     }
+    ],
+    "chronic": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.028,
+      "current_fixed": 0.966,
+      "pooled_quantiles": 0.831,
+      "by_class": 0.768,
+      "other_classes_pooled": 0.845
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": 0.072,
+      "current_fixed": 0.95,
+      "pooled_quantiles": 0.841,
+      "by_class": 0.798,
+      "other_classes_pooled": 0.75
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.062,
+      "current_fixed": 0.959,
+      "pooled_quantiles": 0.826,
+      "by_class": 0.766,
+      "other_classes_pooled": 0.818
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.026,
+      "current_fixed": 0.961,
+      "pooled_quantiles": 0.846,
+      "by_class": 0.831,
+      "other_classes_pooled": 0.776
+     }
+    ],
+    "gi": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.021,
+      "current_fixed": 0.978,
+      "pooled_quantiles": 0.877,
+      "by_class": 0.843,
+      "other_classes_pooled": 0.836
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": -0.013,
+      "current_fixed": 0.976,
+      "pooled_quantiles": 0.87,
+      "by_class": 0.841,
+      "other_classes_pooled": 0.744
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.048,
+      "current_fixed": 0.974,
+      "pooled_quantiles": 0.868,
+      "by_class": 0.803,
+      "other_classes_pooled": 0.81
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.055,
+      "current_fixed": 0.974,
+      "pooled_quantiles": 0.836,
+      "by_class": 0.798,
+      "other_classes_pooled": 0.778
+     }
+    ],
+    "respiratory": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": -0.093,
+      "current_fixed": 0.957,
+      "pooled_quantiles": 0.788,
+      "by_class": 0.904,
+      "other_classes_pooled": 0.853
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": -0.686,
+      "current_fixed": 0.903,
+      "pooled_quantiles": 0.432,
+      "by_class": 0.67,
+      "other_classes_pooled": 0.832
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.351,
+      "current_fixed": 0.88,
+      "pooled_quantiles": 0.636,
+      "by_class": 0.774,
+      "other_classes_pooled": 0.856
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.693,
+      "current_fixed": 0.858,
+      "pooled_quantiles": 0.578,
+      "by_class": 0.73,
+      "other_classes_pooled": 0.829
+     }
+    ]
+   },
    "methods": {
     "robust_ma28": {
      "n": 1125,
@@ -169,6 +423,260 @@
      "other_classes_pooled": 0.857
     }
    ],
+   "rolling_quarters_by_class": {
+    "allergy": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.125,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.911,
+      "by_class": 0.896,
+      "other_classes_pooled": 0.919
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": 0.6,
+      "current_fixed": 0.926,
+      "pooled_quantiles": 0.674,
+      "by_class": 0.733,
+      "other_classes_pooled": 0.767
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.098,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.867,
+      "by_class": 0.881,
+      "other_classes_pooled": 0.849
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": -0.448,
+      "current_fixed": 0.994,
+      "pooled_quantiles": 0.689,
+      "by_class": 0.528,
+      "other_classes_pooled": 0.752
+     }
+    ],
+    "analgesic": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.011,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.956,
+      "by_class": 0.793,
+      "other_classes_pooled": 0.91
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": -0.108,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.911,
+      "by_class": 0.756,
+      "other_classes_pooled": 0.72
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.044,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.926,
+      "by_class": 0.815,
+      "other_classes_pooled": 0.837
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.195,
+      "current_fixed": 0.989,
+      "pooled_quantiles": 0.894,
+      "by_class": 0.767,
+      "other_classes_pooled": 0.711
+     }
+    ],
+    "antibiotic": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.018,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.956,
+      "by_class": 0.881,
+      "other_classes_pooled": 0.91
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": -0.251,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.844,
+      "by_class": 0.711,
+      "other_classes_pooled": 0.733
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": -0.043,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.956,
+      "by_class": 0.881,
+      "other_classes_pooled": 0.831
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.322,
+      "current_fixed": 0.972,
+      "pooled_quantiles": 0.844,
+      "by_class": 0.683,
+      "other_classes_pooled": 0.721
+     }
+    ],
+    "chronic": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.032,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.904,
+      "by_class": 0.793,
+      "other_classes_pooled": 0.92
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": 0.072,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.956,
+      "by_class": 0.807,
+      "other_classes_pooled": 0.711
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.053,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.948,
+      "by_class": 0.77,
+      "other_classes_pooled": 0.833
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.038,
+      "current_fixed": 0.989,
+      "pooled_quantiles": 0.922,
+      "by_class": 0.856,
+      "other_classes_pooled": 0.706
+     }
+    ],
+    "gi": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.026,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.993,
+      "by_class": 0.867,
+      "other_classes_pooled": 0.902
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": -0.031,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.948,
+      "by_class": 0.8,
+      "other_classes_pooled": 0.713
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.005,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.948,
+      "by_class": 0.837,
+      "other_classes_pooled": 0.833
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.094,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.933,
+      "by_class": 0.756,
+      "other_classes_pooled": 0.703
+     }
+    ],
+    "respiratory": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": -0.066,
+      "current_fixed": 0.985,
+      "pooled_quantiles": 0.785,
+      "by_class": 0.993,
+      "other_classes_pooled": 0.944
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": -0.999,
+      "current_fixed": 0.704,
+      "pooled_quantiles": 0.178,
+      "by_class": 0.622,
+      "other_classes_pooled": 0.867
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": -0.051,
+      "current_fixed": 0.837,
+      "pooled_quantiles": 0.467,
+      "by_class": 0.859,
+      "other_classes_pooled": 0.929
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 1.257,
+      "current_fixed": 0.55,
+      "pooled_quantiles": 0.167,
+      "by_class": 0.572,
+      "other_classes_pooled": 0.857
+     }
+    ]
+   },
    "methods": {
     "robust_ma28": {
      "n": 270,
@@ -261,6 +769,260 @@
      "other_classes_pooled": 0.79
     }
    ],
+   "rolling_quarters_by_class": {
+    "allergy": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.146,
+      "current_fixed": 0.971,
+      "pooled_quantiles": 0.795,
+      "by_class": 0.851,
+      "other_classes_pooled": 0.819
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": 0.356,
+      "current_fixed": 0.937,
+      "pooled_quantiles": 0.725,
+      "by_class": 0.756,
+      "other_classes_pooled": 0.792
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": -0.042,
+      "current_fixed": 0.979,
+      "pooled_quantiles": 0.754,
+      "by_class": 0.774,
+      "other_classes_pooled": 0.806
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": -0.286,
+      "current_fixed": 0.983,
+      "pooled_quantiles": 0.704,
+      "by_class": 0.715,
+      "other_classes_pooled": 0.806
+     }
+    ],
+    "analgesic": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.03,
+      "current_fixed": 0.973,
+      "pooled_quantiles": 0.822,
+      "by_class": 0.831,
+      "other_classes_pooled": 0.814
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": -0.057,
+      "current_fixed": 0.974,
+      "pooled_quantiles": 0.774,
+      "by_class": 0.773,
+      "other_classes_pooled": 0.782
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.068,
+      "current_fixed": 0.971,
+      "pooled_quantiles": 0.798,
+      "by_class": 0.802,
+      "other_classes_pooled": 0.797
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.144,
+      "current_fixed": 0.962,
+      "pooled_quantiles": 0.788,
+      "by_class": 0.788,
+      "other_classes_pooled": 0.79
+     }
+    ],
+    "antibiotic": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.006,
+      "current_fixed": 0.973,
+      "pooled_quantiles": 0.814,
+      "by_class": 0.814,
+      "other_classes_pooled": 0.816
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": -0.156,
+      "current_fixed": 0.978,
+      "pooled_quantiles": 0.73,
+      "by_class": 0.73,
+      "other_classes_pooled": 0.791
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.086,
+      "current_fixed": 0.974,
+      "pooled_quantiles": 0.809,
+      "by_class": 0.815,
+      "other_classes_pooled": 0.795
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.204,
+      "current_fixed": 0.968,
+      "pooled_quantiles": 0.809,
+      "by_class": 0.798,
+      "other_classes_pooled": 0.786
+     }
+    ],
+    "chronic": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.044,
+      "current_fixed": 0.971,
+      "pooled_quantiles": 0.814,
+      "by_class": 0.803,
+      "other_classes_pooled": 0.816
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": 0.057,
+      "current_fixed": 0.966,
+      "pooled_quantiles": 0.821,
+      "by_class": 0.821,
+      "other_classes_pooled": 0.773
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.04,
+      "current_fixed": 0.956,
+      "pooled_quantiles": 0.783,
+      "by_class": 0.774,
+      "other_classes_pooled": 0.8
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.051,
+      "current_fixed": 0.954,
+      "pooled_quantiles": 0.812,
+      "by_class": 0.809,
+      "other_classes_pooled": 0.785
+     }
+    ],
+    "gi": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.033,
+      "current_fixed": 0.974,
+      "pooled_quantiles": 0.812,
+      "by_class": 0.788,
+      "other_classes_pooled": 0.816
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": -0.0,
+      "current_fixed": 0.976,
+      "pooled_quantiles": 0.819,
+      "by_class": 0.812,
+      "other_classes_pooled": 0.773
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.055,
+      "current_fixed": 0.979,
+      "pooled_quantiles": 0.821,
+      "by_class": 0.803,
+      "other_classes_pooled": 0.792
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.068,
+      "current_fixed": 0.974,
+      "pooled_quantiles": 0.839,
+      "by_class": 0.815,
+      "other_classes_pooled": 0.779
+     }
+    ],
+    "respiratory": [
+     {
+      "from": "2025-12-24",
+      "to": "2026-03-25",
+      "n": 585,
+      "mean_z": 0.022,
+      "current_fixed": 0.981,
+      "pooled_quantiles": 0.836,
+      "by_class": 0.827,
+      "other_classes_pooled": 0.811
+     },
+     {
+      "from": "2026-03-25",
+      "to": "2026-06-24",
+      "n": 585,
+      "mean_z": 0.046,
+      "current_fixed": 0.973,
+      "pooled_quantiles": 0.817,
+      "by_class": 0.81,
+      "other_classes_pooled": 0.774
+     },
+     {
+      "from": "2026-06-24",
+      "to": "2026-09-23",
+      "n": 585,
+      "mean_z": 0.024,
+      "current_fixed": 0.979,
+      "pooled_quantiles": 0.819,
+      "by_class": 0.797,
+      "other_classes_pooled": 0.793
+     },
+     {
+      "from": "2026-09-23",
+      "to": "2026-12-23",
+      "n": 585,
+      "mean_z": 0.023,
+      "current_fixed": 0.971,
+      "pooled_quantiles": 0.785,
+      "by_class": 0.768,
+      "other_classes_pooled": 0.79
+     }
+    ]
+   },
    "methods": {
     "robust_ma28": {
      "n": 1125,
@@ -351,6 +1113,260 @@
      "other_classes_pooled": 0.734
     }
    ],
+   "rolling_quarters_by_class": {
+    "allergy": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.144,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.756,
+      "by_class": 0.896,
+      "other_classes_pooled": 0.892
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": 0.631,
+      "current_fixed": 0.904,
+      "pooled_quantiles": 0.519,
+      "by_class": 0.681,
+      "other_classes_pooled": 0.846
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.082,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.852,
+      "by_class": 0.926,
+      "other_classes_pooled": 0.83
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": -0.445,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.483,
+      "by_class": 0.589,
+      "other_classes_pooled": 0.809
+     }
+    ],
+    "analgesic": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.03,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.859,
+      "by_class": 0.815,
+      "other_classes_pooled": 0.871
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": -0.099,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.844,
+      "by_class": 0.822,
+      "other_classes_pooled": 0.781
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.005,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.8,
+      "by_class": 0.785,
+      "other_classes_pooled": 0.84
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.202,
+      "current_fixed": 0.994,
+      "pooled_quantiles": 0.844,
+      "by_class": 0.811,
+      "other_classes_pooled": 0.737
+     }
+    ],
+    "antibiotic": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.021,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.919,
+      "by_class": 0.956,
+      "other_classes_pooled": 0.859
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": -0.245,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.719,
+      "by_class": 0.741,
+      "other_classes_pooled": 0.806
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": -0.052,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.83,
+      "by_class": 0.83,
+      "other_classes_pooled": 0.834
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.337,
+      "current_fixed": 0.983,
+      "pooled_quantiles": 0.694,
+      "by_class": 0.656,
+      "other_classes_pooled": 0.767
+     }
+    ],
+    "chronic": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.044,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.881,
+      "by_class": 0.822,
+      "other_classes_pooled": 0.867
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": 0.043,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.867,
+      "by_class": 0.815,
+      "other_classes_pooled": 0.776
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.072,
+      "current_fixed": 0.993,
+      "pooled_quantiles": 0.8,
+      "by_class": 0.733,
+      "other_classes_pooled": 0.84
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.036,
+      "current_fixed": 0.994,
+      "pooled_quantiles": 0.844,
+      "by_class": 0.828,
+      "other_classes_pooled": 0.737
+     }
+    ],
+    "gi": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.038,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.911,
+      "by_class": 0.859,
+      "other_classes_pooled": 0.861
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": -0.029,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.919,
+      "by_class": 0.844,
+      "other_classes_pooled": 0.766
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.046,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.852,
+      "by_class": 0.8,
+      "other_classes_pooled": 0.83
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.095,
+      "current_fixed": 0.994,
+      "pooled_quantiles": 0.806,
+      "by_class": 0.744,
+      "other_classes_pooled": 0.744
+     }
+    ],
+    "respiratory": [
+     {
+      "from": "2025-12-03",
+      "to": "2026-03-04",
+      "n": 135,
+      "mean_z": 0.028,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.889,
+      "by_class": 0.785,
+      "other_classes_pooled": 0.865
+     },
+     {
+      "from": "2026-03-04",
+      "to": "2026-06-03",
+      "n": 135,
+      "mean_z": 0.039,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.881,
+      "by_class": 0.859,
+      "other_classes_pooled": 0.773
+     },
+     {
+      "from": "2026-06-03",
+      "to": "2026-09-02",
+      "n": 135,
+      "mean_z": 0.043,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.867,
+      "by_class": 0.815,
+      "other_classes_pooled": 0.827
+     },
+     {
+      "from": "2026-09-02",
+      "to": "2026-12-02",
+      "n": 180,
+      "mean_z": 0.018,
+      "current_fixed": 1.0,
+      "pooled_quantiles": 0.856,
+      "by_class": 0.783,
+      "other_classes_pooled": 0.734
+     }
+    ]
+   },
    "methods": {
     "robust_ma28": {
      "n": 270,

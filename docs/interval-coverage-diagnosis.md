@@ -23,7 +23,19 @@ Standardised residual: (actual − forecast) / √forecast. Positive means deman
 | Jun–Sep | +0.35 | 0.88 | 0.64 | 0.77 | 0.86 |
 | Sep–Dec | **+0.69** | 0.86 | 0.58 | 0.73 | 0.83 |
 
-At 28 days in Sep–Dec even the fixed interval covers only 0.55, and pooled quantiles 0.17.
+At 28 days in Sep–Dec even the fixed interval covers only 0.55, and pooled quantiles 0.17. In Mar–Jun, when demand falls (mean residual −1.00), the fixed interval covers 0.70, pooled 0.18 and by class 0.62. The averages above make own-class quantiles look better than their worst quarters (0.57 and 0.62 at 28 days).
+
+## Allergy, the other seasonal class
+The "other classes" column pools five classes and hides one that also has a season in the generator, with the opposite sign (winter amplitude −0.5).
+
+| Allergy, 28 days | n | Mean residual | Fixed ±1.3 | Pooled | By class |
+|---|---|---|---|---|---|
+| Dec–Mar | 135 | +0.13 | 1.00 | 0.91 | 0.90 |
+| Mar–Jun | 135 | **+0.60** | 0.93 | **0.67** | 0.73 |
+| Jun–Sep | 135 | +0.10 | 1.00 | 0.87 | 0.88 |
+| Sep–Dec | 180 | **−0.45** | 0.99 | **0.69** | **0.53** |
+
+So the shortfall is not peculiar to respiratory, and by-class quantiles can make allergy worse than pooled ones. At 7 days allergy covers 0.69–0.85 under the recalibrated intervals. The other four classes' quarters are in the results file (`rolling_quarters_by_class`). Every row rests on 135–180 observations from only 3–4 origin dates per seed, the seeds share calendar dates, and no uncertainty range is given.
 
 ## Ablation: the same generator without a respiratory season
 One parameter changed: the respiratory winter amplitude set to zero (`without_season`), same seeds and windows. Random draws also differ, which moves other classes' figures slightly.
@@ -46,5 +58,6 @@ Without the season the shortfall disappears in every quarter (pooled 0.79–0.89
 * Recalibrating quantiles alone cannot fix a bias that changes sign. The forecast would have to account for season first.
 * The year-on-year result is **flattered by the synthetic data**, whose season repeats exactly each year. It is not evidence that the method works on real demand. It is already a candidate in the trained router, behind the promotion gate.
 * The ablation shows what causes the effect **in this synthetic generator**. It says nothing about why any real demand series would be under-covered.
-* The fixed interval stays. It is too wide in most classes and too narrow for respiratory in the rise at long horizons: **its overall coverage should not be read as safety for any subgroup.**
+* The fixed interval stays. It is too wide in most classes and too narrow for respiratory at 28 days both while demand rises (0.55) and while it falls (0.70): **its overall coverage should not be read as safety for any subgroup.**
+* Interval width and interval score are not reported here (the parent study has them), so the price of any coverage gain is not visible in these tables. Missing data, slow movers and zero demand are not covered here either.
 * Next step, if wanted: predefine acceptance by class **and by season**, then evaluate on seeds not yet used under separate authorization. No seed is opened here.
