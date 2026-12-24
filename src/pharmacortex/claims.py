@@ -191,13 +191,20 @@ def check_value(c: dict, e: Evidence, m: Metric, named: dict) -> str | None:
 CHECKS = [check_conflict, check_present, check_entity, check_relevant, check_unit, check_value]
 
 ANOMALY_LOOKBACK, MIN_BASELINE_DAYS = 14, 14
+LOT_MAX_AGE_DAYS = 7          # the age past which the readiness assessment already warns about a lot snapshot
 
 
 Gap = tuple[str, str]      # (state, reason): why there is no figure. States: missing_data, insufficient_history, stale_data, incomplete_data, not_applicable, not_assessed
 
 
 def lots_short_of_stock(snap: Snapshot, loc: str, med: str) -> bool:
-    return not snap.missing(loc, med, ("inventory",)) and sum(lot["qty"] for lot in snap.lots(loc, med)) < snap.on_hand(loc, med)
+    """Whether some stock has no lot record, today or on the day the lots were counted (stock used since does not show those records were complete)."""
+    if snap.missing(loc, med, ("inventory",)):
+        return False
+    held = sum(lot["qty"] for lot in snap.lots(loc, med))
+    inv = snap._inv_hist
+    then = inv[(inv.date == snap._lot_date) & (inv.location_id == loc) & (inv.med_id == med)].on_hand
+    return held < snap.on_hand(loc, med) or (not then.empty and held < int(then.iloc[0]))
 
 
 def _lot_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
@@ -207,7 +214,9 @@ def _lot_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
     no_stock_row = bool(snap.missing(loc, med, ("inventory",)))
     if not lots and (no_stock_row or snap.on_hand(loc, med) > 0):   # no inventory row: the stock is unknown
         return "missing_data", "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
-    stale = snap._lot_date < snap.as_of
+    if (age := int((snap.as_of - snap._lot_date).days)) > LOT_MAX_AGE_DAYS:
+        return "stale_data", f"the lot snapshot is {age} days old, so lots received since are not in it"
+    stale = age > 0
     if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
         return "stale_data", "the last lot snapshot holds stock that has since expired, so the figure would mislead"
     # Some stock has no lot record. A risk found in the recorded lots still stands; "no risk" would not.

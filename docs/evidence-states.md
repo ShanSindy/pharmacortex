@@ -19,6 +19,9 @@ Notes and limits:
 - An anomaly that was found is listed even when days are missing; an item with none found and two or more of the last 14 days missing is `incomplete_data`.
 - The assistant's raw read-only tools still return bare values; its verifier and fallback apply these rules.
 - An expiry risk found in the recorded lots is listed even when some stock has no lot record (`partial: true`): read it as incomplete.
+- A lot snapshot more than 7 days old is `stale_data`: it cannot show that nothing is expiring, because later receipts are not in it. An item whose raw
+  calculation still crosses the alert line is named to check first.
+- An anomaly found while recent demand is patchy is listed with `partial: true`: there may be others on the unrecorded days.
 - A probability below 1% or above 99% is shown as `<1%` or `>99%`; a simulation cannot show certainty.
 - Permission-restricted data: these views have no per-location or per-row restrictions (every signed-in role can read them). A refused request is shown as an error, never as an empty list.
 - Counts on the overview cover assessed items only and say how many were not assessed.

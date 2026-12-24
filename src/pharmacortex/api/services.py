@@ -246,7 +246,9 @@ def anomalies(location: str | None = None) -> list[dict[str, Any]]:
                 continue
             ev = claims.recent_anomalies(snap, loc, med)
             if ev:
-                out.append({"location_id": loc, "med_id": med, "events": ev, "source_id": f"anomaly:{loc}:{med}:{snap.as_of.date()}"})
+                recorded = int((snap._series[(loc, med)].index > snap.as_of - pd.Timedelta(days=claims.ANOMALY_LOOKBACK)).sum())
+                out.append({"location_id": loc, "med_id": med, "events": ev, "partial": recorded < claims.ANOMALY_LOOKBACK - 1,   # other anomalies may be unrecorded
+                            "source_id": f"anomaly:{loc}:{med}:{snap.as_of.date()}"})
     return out
 
 

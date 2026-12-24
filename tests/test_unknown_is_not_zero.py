@@ -215,3 +215,27 @@ def test_a_forecast_with_no_demand_records_at_all_is_missing_data(monkeypatch):
     monkeypatch.setattr(services, "active_router", lambda session: ({"routes": {}, "fallback": {"method": "m", "z_lo": -1, "z_hi": 1}, "horizon_days": 7, "fingerprint": "f"}, None))
     r = services.forecast(None, *KEY)
     assert (r["computed"], r["forecast"], r["state"]) == (False, None, "missing_data")
+
+
+@pytest.mark.parametrize("age", [9, 65])
+def test_an_old_lot_snapshot_is_stale_not_free_of_risk(monkeypatch, age):
+    latest = DS.lots[DS.lots.date == DS.lots.date.max()]
+    use(monkeypatch, lots=latest.assign(date=AS_OF - pd.Timedelta(days=age), expiry=AS_OF + pd.Timedelta(days=300)))
+    assert gap("expiry")["state"] == "stale_data" and f"{age} days old" in gap("expiry")["reason"]
+
+
+def test_an_anomaly_found_in_patchy_demand_is_marked_partial(monkeypatch):
+    patchy = DEMAND[~(mine(DEMAND) & (DAYS_AGO < 14) & (DAYS_AGO != 3))].copy()
+    patchy.loc[mine(patchy) & (patchy.date == AS_OF - pd.Timedelta(days=3)), ["demanded", "dispensed"]] = 500
+    use(monkeypatch, demand=patchy)
+    assert next(r for r in services.anomalies() if (r["location_id"], r["med_id"]) == KEY)["partial"]
+
+
+def test_lots_that_did_not_cover_the_stock_when_counted_stay_incomplete(monkeypatch):
+    day = AS_OF - pd.Timedelta(days=3)
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()].assign(date=day, expiry=AS_OF + pd.Timedelta(days=300))
+    inventory = DS.inventory.copy()
+    inventory.loc[mine(inventory) & (inventory.date == day), "on_hand"] = int(lots[mine(lots)].qty.sum()) + 50
+    inventory.loc[mine(inventory) & (inventory.date == AS_OF), "on_hand"] = 1
+    use(monkeypatch, lots=lots, inventory=inventory)
+    assert gap("expiry")["state"] == "incomplete_data"
