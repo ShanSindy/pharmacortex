@@ -23,7 +23,7 @@ def without(*names: str) -> Snapshot:
 def ask(snap: Snapshot, category: str, **kw):
     if "location_id" in insights.CATEGORIES[category]["filters"]:
         kw.setdefault("location_id", LOC)
-    kw.setdefault("forecast", lambda loc, med: {"forecast": 1.0, "interval_80": [0.0, 2.0], "method": "m", "source_id": f"forecast:{loc}:{med}"})
+    kw.setdefault("forecast", lambda loc, med: {"forecast": 1.0, "interval_80": [0.0, 2.0], "method": "m", "as_of": str(snap.as_of.date()), "source_id": f"forecast:{loc}:{med}"})
     return insights.query(snap, category, **kw)
 
 
@@ -34,7 +34,7 @@ def test_every_category_answers_on_complete_data(category):
     assert all(set(r) == {c["key"] for c in t["columns"]} for t in out["tables"] for r in t["rows"])
 
 
-@pytest.mark.parametrize("category", ["inventory", "stockout", "expiry", "forecast", "readiness"])
+@pytest.mark.parametrize("category", ["inventory", "stockout", "expiry", "forecast"])
 @pytest.mark.parametrize("tables", [("demand",), ("inventory",), ("demand", "inventory", "lots")])
 def test_missing_records_are_named_not_dropped(category, tables):
     if category == "forecast" and tables == ("inventory",):
@@ -116,6 +116,39 @@ def test_bad_or_inapplicable_filters_are_refused(category, kw, message):
         insights.query(Snapshot(DS, LAST), category, **kw)
 
 
+@pytest.mark.parametrize("tables", [("demand",), ("inventory",)])
+def test_readiness_calls_missing_records_not_ready_not_unknown(tables):
+    out = ask(without(*tables), "readiness")
+    assert out["completeness"]["complete"]
+    assert next(r for r in out["tables"][0]["rows"] if r["med_id"] == GONE)["state"] == "not ready"
+
+
+@pytest.mark.parametrize("forecast, reason", [({"computed": False}, "could not produce"), ({"as_of": "2000-01-01"}, "different date")])
+def test_a_forecast_that_was_not_computed_or_rests_on_other_dates_is_unknown(forecast, reason):
+    snap = Snapshot(DS, LAST)
+    base = {"forecast": 0.0, "interval_80": [0.0, 1.0], "method": "m", "as_of": str(LAST.date()), "source_id": "s"}
+    out = ask(snap, "forecast", forecast=lambda loc, med: {**base, **forecast})
+    assert out["completeness"]["assessed"] == 0 and not out["tables"][0]["rows"] and reason in out["completeness"]["unknown"][0]["reason"]
+
+
+def test_an_old_lot_snapshot_supports_no_expiry_count():
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()].assign(date=LAST - pd.Timedelta(days=60), expiry=LAST + pd.Timedelta(days=300))
+    out = ask(Snapshot(dataset(lots=lots), LAST), "expiry")
+    assert out["completeness"]["assessed"] == 0 and "is unknown" in out["summary"][0]
+
+
+def test_lots_that_do_not_cover_the_stock_are_unknown():
+    lots = DS.lots[DS.lots.date == DS.lots.date.max()].assign(qty=1)
+    snap = Snapshot(dataset(lots=lots), LAST)
+    assert any("less than the stock" in u["reason"] for u in ask(snap, "expiry")["completeness"]["unknown"])
+    assert not ask(snap, "completeness")["completeness"]["complete"]
+
+
+@pytest.mark.parametrize("category, kw", [("waste", {"med_id": GONE}), ("purchase_orders", {"med_id": GONE}), ("expiry", {"med_id": GONE}), ("supplier", {"supplier_id": "SUP-1"})])
+def test_a_narrowed_answer_names_what_it_was_narrowed_to(category, kw):
+    assert all(s.startswith(f"{next(iter(kw.values()))} only: ") for s in ask(Snapshot(DS, LAST), category, **kw)["summary"])
+
+
 # ---- over the API ------------------------------------------------------------------------------------------------------------------------------------
 def test_the_api_needs_a_signed_in_user(client):
     assert client.get("/assistant/query", params={"category": "inventory", "location_id": "LOC-A"}).status_code == 401
@@ -132,3 +165,5 @@ def test_every_category_answers_over_the_api_and_bad_requests_are_422(client, to
         assert r.json()["summary"]
     assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "inventory"}).status_code == 422
     assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "waste", "location_id": "LOC-A", "days": 9999}).status_code == 422
+    for bad in ({"location_id": "x"}, {"location_id": "LOC-A", "med_id": "MED-1"}):
+        assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "recommendations", **bad}).status_code == 422

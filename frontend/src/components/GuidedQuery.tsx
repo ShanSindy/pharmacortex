@@ -17,6 +17,12 @@ export interface QueryResult {
   evidence: string[];
 }
 
+/** Percentages arrive as text ("<1%", "12.5%"); sort them as numbers, not letter by letter. */
+export const sortKey = (v: string | number | null): string | number => {
+  const m = typeof v === "string" ? /^([<>]?)(\d+(?:\.\d+)?)%$/.exec(v) : null;
+  return m ? Number(m[2]) + (m[1] === "<" ? -0.5 : m[1] === ">" ? 0.5 : 0) : (v as string | number);
+};
+
 function Result({ r }: { r: QueryResult }) {
   const c = r.completeness;
   const scope = [r.location_id, r.med_id, r.supplier_id, r.days ? `last ${r.days} days` : null].filter(Boolean).join(" · ");
@@ -34,8 +40,8 @@ function Result({ r }: { r: QueryResult }) {
       {r.tables.map((t) => (
         <div key={t.title}>
           <h4>{t.title}</h4>
-          <DataTable<Row> caption={t.title} captionHidden rows={t.rows} rowKey={(row) => t.columns.map((col) => row[col.key]).join("|")} empty="No rows."
-            columns={t.columns.map((col) => ({ key: col.key, header: col.label, numeric: col.numeric, render: (row: Row) => row[col.key] ?? "—" }))} />
+          <DataTable<Row> caption={t.title} captionHidden rows={t.rows.map((row, i) => ({ ...row, _row: i }))} rowKey={(row) => String(row._row)} empty="No rows."
+            columns={t.columns.map((col) => ({ key: col.key, header: col.label, numeric: col.numeric, render: (row: Row) => row[col.key] ?? "—", sortValue: (row: Row) => sortKey(row[col.key]) }))} />
         </div>
       ))}
       <ul className="muted small">{r.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
@@ -84,7 +90,7 @@ export function GuidedQuery() {
             <select id="gq-cat" value={category} onChange={(e) => { setCategory(e.target.value); setResult(null); setErr(null); }}>
               {cats.data?.items.map((c) => <option key={c.category} value={c.category}>{c.label}</option>)}
             </select></div>
-          {filters.includes("location_id") && <LocationSelect value={loc} onChange={setLoc} id="gq-loc" />}
+          {filters.includes("location_id") && <LocationSelect value={loc} onChange={setLoc} id="gq-loc" allLabel="Choose a location" />}
           {filters.includes("med_id") && (
             <div className="field"><label htmlFor="gq-med">Medication</label>
               <select id="gq-med" value={med} onChange={(e) => setMed(e.target.value)}>
@@ -108,7 +114,7 @@ export function GuidedQuery() {
           <button type="submit" className="btn btn-primary" disabled={busy || !cats.data}>{busy ? "Working…" : "Show"}</button>
         </div>
       </form>
-      {(err ?? cats.error) && <ErrorBanner message={(err ?? cats.error)!} />}
+      {(err ?? cats.error ?? meds.error ?? sups.error) && <ErrorBanner message={(err ?? cats.error ?? meds.error ?? sups.error)!} />}
       {busy && <p className="state state-loading" role="status"><span className="spinner" aria-hidden="true" />Reading records…</p>}
       {result && <Result r={result} />}
     </section>

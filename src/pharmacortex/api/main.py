@@ -427,8 +427,9 @@ def create_app() -> FastAPI:
         return {"items": [{"category": k, **v} for k, v in insights.CATEGORIES.items()]}
 
     @app.get("/assistant/query")
-    def assistant_query(p: Annotated[Principal, Depends(viewer)], session: SessionDep, category: str, location_id: str | None = None, med_id: str | None = None,
-                        supplier_id: str | None = None, days: Annotated[int, Query(ge=7, le=180)] = 90) -> dict:
+    def assistant_query(p: Annotated[Principal, Depends(viewer)], session: SessionDep, category: str,
+                        location_id: Annotated[str | None, Query(pattern=r"^LOC-[A-Z]$")] = None, med_id: Annotated[str | None, Query(pattern=r"^MED-\d{3}$")] = None,
+                        supplier_id: Annotated[str | None, Query(pattern=r"^SUP-\d{1,2}$")] = None, days: Annotated[int, Query(ge=7, le=180)] = 90) -> dict:
         """Guided read-only query: the category and filters choose the records; the application writes the answer. No model."""
         ensure_loaded(session)
         rows = services.recommendation_rows(session, location_id) if category in ("recommendations", "review_history") else None

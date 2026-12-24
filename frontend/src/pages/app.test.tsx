@@ -365,3 +365,11 @@ describe("guided questions", () => {
     expect(calls.some((c) => c.url === "/api/assistant/query?category=expiry&location_id=LOC-A")).toBe(true);
   });
 });
+
+describe("guided table sorting", () => {
+  it("orders percentages as numbers", async () => {
+    const { sortKey } = await import("../components/GuidedQuery");
+    const values = ["100%", "<1%", "12.5%", ">99%", "9%", "52%"];
+    expect([...values].sort((a, b) => (sortKey(a) as number) - (sortKey(b) as number))).toEqual(["<1%", "9%", "12.5%", "52%", ">99%", "100%"]);
+  });
+});

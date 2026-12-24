@@ -249,8 +249,11 @@ test.describe("real server", () => {
       const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
       // compared with the screen width: under phone emulation innerWidth grows with overflowing content
-      const width = page.viewportSize()!.width;
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+      // narrower widths too: text is wider on some systems, so a fit at one size on one machine proves little
+      for (const width of tag ? [page.viewportSize()!.width, 360, 320] : [page.viewportSize()!.width]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `width ${width}`).toBeLessThanOrEqual(width + 1);
+      }
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/guided-${tag ? "mobile" : "desktop"}.png`, fullPage: true });
     });
   }

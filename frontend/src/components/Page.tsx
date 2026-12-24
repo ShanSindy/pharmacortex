@@ -13,13 +13,13 @@ export function PageHeader({ title, children, asOf }: { title: string; children?
 
 export interface Location { location_id: string; name: string }
 
-export function LocationSelect({ value, onChange, allowAll = true, id = "loc" }: { value: string; onChange: (v: string) => void; allowAll?: boolean; id?: string }) {
+export function LocationSelect({ value, onChange, allowAll = true, id = "loc", allLabel = "All locations" }: { value: string; onChange: (v: string) => void; allowAll?: boolean; id?: string; allLabel?: string }) {
   const { data } = useApi<{ items: Location[] }>("/locations");
   return (
     <div className="field">
       <label htmlFor={id}>Location</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        {allowAll && <option value="">All locations</option>}
+        {allowAll && <option value="">{allLabel}</option>}
         {data?.items.map((l) => <option key={l.location_id} value={l.location_id}>{l.location_id} · {l.name}</option>)}
       </select>
     </div>

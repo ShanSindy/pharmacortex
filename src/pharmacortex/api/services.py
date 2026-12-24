@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import forecast as fc
-from .. import monitoring
+from .. import insights, monitoring
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
@@ -86,13 +86,14 @@ def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> di
     route = cfg["routes"].get(cls, cfg["fallback"])
     h = int(cfg["horizon_days"])
     p = float(forecast_with(route["method"], W[[key]], h).iloc[-1, 0])
-    p = 0.0 if not np.isfinite(p) else max(p, 0.0)
+    computed = bool(np.isfinite(p))
+    p = max(p, 0.0) if computed else 0.0
     sd = np.sqrt(max(p, 0.5))
     lo, hi = max(p + route["z_lo"] * sd, 0.0), p + route["z_hi"] * sd
     hist = W[key].iloc[-history_days:]
     return {"location_id": loc, "med_id": med, "category": cls, "as_of": str(W.index[-1].date()), "horizon_days": h, "unit": "units per day (mean over horizon)",
             "forecast": round(p, 2), "interval_80": [round(lo, 2), round(hi, 2)], "method": route["method"], "model_version_id": model_id,
-            "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": None if pd.isna(v) else int(v)} for d, v in hist.items()],
+            "model_fingerprint": cfg["fingerprint"], "computed": computed, "history": [{"date": str(d.date()), "units": None if pd.isna(v) else int(v)} for d, v in hist.items()],
             "limitations": ["Intervals are empirical: residual quantiles from all history before the evaluation window (fixed, uncalibrated bounds for the built-in fallback); coverage differs by category.", "Synthetic data: not evidence of real-world accuracy."],
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
@@ -209,7 +210,7 @@ def outstanding_orders() -> dict[str, Any]:
 
 def recommendation_rows(session: Session, location: str | None) -> list[dict[str, Any]]:
     """The newest recommendations of one location as plain rows, without review notes or reviewer names (the review queue holds those)."""
-    stmt = select(m.Recommendation).where(m.Recommendation.location_id == location).order_by(m.Recommendation.id.desc()).limit(QUEUE_SCAN_LIMIT)
+    stmt = select(m.Recommendation).where(m.Recommendation.location_id == location).order_by(m.Recommendation.id.desc()).limit(insights.ROW_LIMIT)
     out = []
     for r in session.scalars(stmt):
         v = read_snapshot(r.rationale)
