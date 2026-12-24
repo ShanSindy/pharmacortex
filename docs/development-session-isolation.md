@@ -21,3 +21,11 @@ executed in the wrong repository. Only `git fetch` ran there (the branch did not
 - GitHub CLI default repository comes from the current directory's remote: always pass `-R`.
 
 `tools/repo_guard.py` only reads; it does not enforce anything by itself. It is a safeguard for people and agents who run it, not a security boundary.
+
+## Integrating pull requests
+
+Use `python tools/merge_pr.py update|merge PR --main DIR --worktree DIR --branch NAME --expect SHA`, never a hand-written `cd` and `git` loop.
+It refuses unless the worktree path is the root of a clean linked worktree of the stated checkout (a plain folder inside the repository resolves
+to the main checkout, which is how a merged branch was once pushed), the remote and identity match, the PR is open at exactly the stated head, and,
+for `merge`, all five CI checks succeeded on that head. Keep worktrees under `.local/wt/`. Branch protection currently requires only four of the
+five checks (not Windows), so GitHub alone does not enforce the fifth.
