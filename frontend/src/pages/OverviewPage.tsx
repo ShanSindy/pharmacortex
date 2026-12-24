@@ -35,6 +35,9 @@ export function OverviewPage() {
       {loading && !data && <Loading />}
       {data && (
         <>
+          {!!data.unavailable_series && (
+            <p role="status" className="card">{data.unavailable_series} series lack records and could not be assessed. The figures and lists below leave them out; their risk is unknown, not low. <Link to="/risks">See which</Link></p>
+          )}
           <section className="stats" aria-label="Key figures">
             <Stat label="Stockout alerts" value={data.stockout_alerts} hint={`7-day probability ≥ ${(data.stockout_alert_threshold * 100).toFixed(0)}%`} />
             <Stat label="Expiry alerts" value={data.expiry_alerts} hint="≥ 5 units likely to expire unsold in 30 days" />

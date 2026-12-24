@@ -200,6 +200,11 @@ def create_app() -> FastAPI:
     def evaluation_summary(p: Annotated[Principal, Depends(viewer)]) -> dict:
         return evaluation.summary()
 
+    @app.get("/monitoring/forecast")
+    def forecast_monitoring(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        ensure_loaded(session)
+        return services.forecast_monitoring(session)
+
     @app.get("/suppliers")
     def suppliers(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
         rows = session.scalars(select(m.Supplier).order_by(m.Supplier.supplier_id)).all()
@@ -261,37 +266,57 @@ def create_app() -> FastAPI:
     @app.get("/risks/stockout")
     def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit)}
+        return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit),
+                "unavailable": services.unavailable_series(location)}
 
     @app.get("/risks/expiry")
     def risks_expiry(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location)}
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location),
+                "unavailable": services.unavailable_series(location)}
 
     @app.get("/anomalies")
     def anomalies(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location)}
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location),
+                "unavailable": services.unavailable_series(location)}
 
     # ---- recommendations (advisory, human review) --------------------------------------------
     @app.get("/recommendations")
     def recommendations(p: Annotated[Principal, Depends(viewer)], session: SessionDep, status: str | None = None) -> dict:
+        if not services.STATE.ready():
+            services.STATE.refresh(session)        # the list itself needs no snapshot, so an empty database is not an error here
         stmt = select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(200)
         if status:
             stmt = stmt.where(m.Recommendation.status == status)
         rows = session.scalars(stmt).all()
         reviewed_at = services.review_times(session, [r for r in rows if r.status != "pending"])
-        return {"advisory_only": True, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
+        # Today's estimate is not part of the stored recommendation; it is given only for items still awaiting a decision.
+        series = {(r.location_id, r.med_id) for r in rows if r.status == "pending"}
+        data_date = services.STATE.snap.as_of.date() if services.STATE.ready() else None
+        if not series:
+            est = {}                                              # nothing pending: skip the data check
+        elif data_date is None:
+            est = {k: {"p": None, "evidence": "unavailable"} for k in series}
+        elif repo.data_signature(session) != services.STATE.signature:       # the data changed after this process read it
+            est = {k: {"p": None, "evidence": "stale_snapshot"} for k in series}
+        else:
+            est = {k: services.current_stockout_estimate(*k) for k in series}
+        none = {"p": None, "evidence": None}
+        return {"advisory_only": True, "estimate_data_date": str(data_date) if data_date else None, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
                                                    "reviewed_by": r.reviewed_by, "review_note": r.review_note, "created_at": r.created_at.isoformat() if r.created_at else None, "reviewed_at": reviewed_at.get(r.id), "rationale": r.rationale,
-                                                   "readiness": read_snapshot(r.rationale)} for r in rows]}
+                                                   "readiness": read_snapshot(r.rationale),
+                                                   "current_stockout_p_7d": (e := est.get((r.location_id, r.med_id), none) if r.status == "pending" else none)["p"],
+                                                   "current_stockout_evidence": e["evidence"]} for r in rows]}
 
     @app.post("/recommendations/generate")
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
         created = services.make_recommendations(session, location)
-        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created))
+        skipped = len(services.unavailable_series(location))
+        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created), skipped=skipped)
         session.commit()
-        return {"created": len(created)}
+        return {"created": len(created), "skipped": skipped}
 
     class Review(BaseModel):
         decision: Annotated[str, Field(pattern="^(accepted|rejected)$")]
@@ -400,7 +425,8 @@ def create_app() -> FastAPI:
     @app.post("/assistant/ask")
     def assistant_ask(body: Ask, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
         ensure_loaded(session)
-        out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session))
+        out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session),
+                            llm_enabled=settings.assistant_llm_enabled(), structured=True)
         audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"], repaired=out.get("repaired", False),
                      reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200])
         return {**out, "disclaimer": "Operational decision support on synthetic data. Not clinical advice. AI text is checked against deterministic results; figures come from the cited sources."}

@@ -202,6 +202,7 @@ test.describe("real server", () => {
     test.setTimeout(120_000);
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Assistant" }).click();
+    await expect(page.getByText("Experimental.", { exact: false }).first()).toBeVisible();   // the assistant is labelled optional/experimental
     await page.getByLabel("Question").fill("Was the data ready when the recommendation for MED-002 at LOC-B was made?");
     await page.getByRole("button", { name: "Ask" }).click();
     const any = page.getByRole("region", { name: /AI explanation|Deterministic summary/ });
@@ -243,6 +244,16 @@ test.describe("real server", () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(overflow).toBe(false);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-risks.png`, fullPage: true });
+  });
+
+  test("the header stays on screen on narrow phones @mobile", async ({ page }) => {
+    await signIn(page, "analyst");                       // the longest role name
+    for (const width of [412, 360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Compare with the device width, not window.innerWidth: phone emulation widens the layout viewport to fit overflowing content.
+      const box = await page.getByRole("button", { name: "Sign out" }).boundingBox();
+      expect(box!.x + box!.width, `Sign out at ${width}px`).toBeLessThanOrEqual(width);
+    }
   });
 
   test("touch targets are at least 44 px tall on a touch screen @mobile", async ({ page }) => {
