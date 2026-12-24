@@ -198,7 +198,7 @@ def unknown_expiry(snap: Snapshot, loc: str, med: str) -> str | None:
     if pd.isna(snap._lot_date):
         return "there is no lot snapshot, so expiry exposure is unknown (not zero)"
     lots = snap.lots(loc, med)
-    if not lots and snap.on_hand(loc, med) > 0:
+    if not lots and (snap.missing(loc, med, ("inventory",)) or snap.on_hand(loc, med) > 0):   # no inventory row: the stock is unknown
         return "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
     stale = snap._lot_date < snap.as_of
     if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
@@ -253,6 +253,8 @@ def _unsupported_estimate(e: Evidence, m: Metric, snap: Snapshot, loc: str, med:
 def insufficient_evidence(e: Evidence, m: Metric, toolbox: ToolBox) -> str | None:
     """The tools return 0 when there is nothing to compute from. Such a zero, and an expiry figure built on stock that has since expired, is not quoted."""
     snap, loc, med = toolbox.snap, e.entity.get("location_id"), e.entity.get("med_id")
+    if loc and m.field in ("stockout_flag_count", "expiry_flag_count", "anomaly_flag_count") and any(snap.missing(str(loc), str(x)) for x in snap._catalog.index):
+        return "some medications here lack demand or inventory records, so the count would read as complete when it is not"
     if loc and m.field in ("stockout_flag_count", "expiry_flag_count"):
         for other in map(str, snap._catalog.index):
             if reason := stale_demand(snap, str(loc), other) or (unknown_expiry(snap, str(loc), other) if m.field == "expiry_flag_count" else None):

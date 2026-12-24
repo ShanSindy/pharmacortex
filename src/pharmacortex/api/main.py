@@ -266,17 +266,20 @@ def create_app() -> FastAPI:
     @app.get("/risks/stockout")
     def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit)}
+        return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit),
+                "unavailable": services.unavailable_series(location)}
 
     @app.get("/risks/expiry")
     def risks_expiry(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location)}
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location),
+                "unavailable": services.unavailable_series(location)}
 
     @app.get("/anomalies")
     def anomalies(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location)}
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location),
+                "unavailable": services.unavailable_series(location)}
 
     # ---- recommendations (advisory, human review) --------------------------------------------
     @app.get("/recommendations")
@@ -310,9 +313,10 @@ def create_app() -> FastAPI:
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
         created = services.make_recommendations(session, location)
-        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created))
+        skipped = len(services.unavailable_series(location))
+        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created), skipped=skipped)
         session.commit()
-        return {"created": len(created)}
+        return {"created": len(created), "skipped": skipped}
 
     class Review(BaseModel):
         decision: Annotated[str, Field(pattern="^(accepted|rejected)$")]

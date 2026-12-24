@@ -77,8 +77,8 @@ export default function RecommendationsPage() {
   async function generate() {
     setBusy(true); setGenErr(null); setMsg(null);
     try {
-      const r = await client.post<{ created: number }>(`/recommendations/generate${qs({ location: loc })}`);
-      setMsg(`${r.created} new advisory recommendation${r.created === 1 ? "" : "s"} created for review.`); reload();
+      const r = await client.post<{ created: number; skipped?: number }>(`/recommendations/generate${qs({ location: loc })}`);
+      setMsg(`${r.created} new advisory recommendation${r.created === 1 ? "" : "s"} created for review.` + (r.skipped ? ` ${r.skipped} series lack records and were not assessed.` : "")); reload();
     } catch (x) { setGenErr(x instanceof ApiError ? x.message : "Generation failed."); } finally { setBusy(false); }
   }
 

@@ -318,3 +318,25 @@ describe("overview review queue", () => {
     expect(screen.queryByRole("region", { name: /waiting for review/i })).not.toBeInTheDocument();
   });
 });
+
+describe("series that cannot be assessed", () => {
+  it("are listed as unknown on the risk page", async () => {
+    await signInAs("viewer", "/risks", (url) => url.includes("/risks/stockout")
+      ? { body: { as_of: "2026-12-31", threshold: 0.15, items: [], unavailable: [{ location_id: "LOC-A", med_id: "MED-009", missing: ["inventory"] }] } }
+      : undefined);
+    expect(await screen.findByText(/risk is unknown, not low/)).toHaveTextContent("MED-009 at LOC-A (no inventory records)");
+  });
+
+  it("are counted on the overview", async () => {
+    const { routes } = await import("../test/harness");
+    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? { body: { ...(routes(url, "viewer")!.body as object), unavailable_series: 2 } } : undefined);
+    expect(await screen.findByText(/could not be assessed/)).toHaveTextContent("2 series lack records");
+  });
+
+  it("are disclosed on the anomaly page", async () => {
+    await signInAs("viewer", "/anomalies", (url) => url.includes("/anomalies")
+      ? { body: { as_of: "2026-12-31", items: [], unavailable: [{ location_id: "LOC-A", med_id: "MED-009", missing: ["demand"] }] } }
+      : undefined);
+    expect(await screen.findByText(/anomalies is unknown/)).toHaveTextContent("MED-009 at LOC-A");
+  });
+});
