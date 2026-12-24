@@ -254,6 +254,10 @@ def create_app() -> FastAPI:
             raise HTTPException(404, "series not found")
         return {"location_id": location, "med_id": med, "unit": "units per day", "items": [{"date": str(r.date), "demanded": r.demanded, "dispensed": r.dispensed} for r in rows]}
 
+    def check_location(location: str | None) -> None:
+        if location and not services.known_location(location):
+            raise HTTPException(404, "location not found")       # an empty list would read as "nothing at risk there"
+
     # ---- analytics -----------------------------------------------------------------------------
     @app.get("/forecast/{location}/{med}")
     def forecast(location: str, med: str, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
@@ -264,22 +268,26 @@ def create_app() -> FastAPI:
             raise HTTPException(404, "series not found") from None
 
     @app.get("/risks/stockout")
-    def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
+    def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=1000)] = 50) -> dict:
         ensure_loaded(session)
+        check_location(location)
         return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit),
-                "unavailable": services.unavailable_series(location)}
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("stockout", location), "series": services.series_count(location),
+                "ranked": services.ranked_count("stockout", location)}
 
     @app.get("/risks/expiry")
     def risks_expiry(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
+        check_location(location)
         return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location),
-                "unavailable": services.unavailable_series(location)}
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("expiry", location), "series": services.series_count(location)}
 
     @app.get("/anomalies")
     def anomalies(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
+        check_location(location)
         return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location),
-                "unavailable": services.unavailable_series(location)}
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("anomaly", location), "series": services.series_count(location)}
 
     # ---- recommendations (advisory, human review) --------------------------------------------
     @app.get("/recommendations")

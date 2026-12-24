@@ -95,7 +95,8 @@ textarea { width: 100%; resize: vertical; }
 .th-sort { font: inherit; font-weight: 600; color: var(--text); background: none; border: 0; padding: var(--s2) var(--s3); width: 100%; text-align: inherit; cursor: pointer; display: flex; gap: var(--s1); align-items: center; white-space: nowrap; }
 th.num .th-sort { justify-content: flex-end; }
 .sort-mark { color: var(--text-muted); font-size: 0.75em; }
-.empty-cell { text-align: center !important; color: var(--text-muted); padding: var(--s5) !important; }
+.empty-cell { text-align: left !important; color: var(--text-muted); padding: var(--s5) !important; }
+.empty-text { display: inline-block; position: sticky; left: var(--s3); max-width: calc(100vw - 6rem); }   /* stays readable when the headers are wider than a phone */
 .detail { display: inline-block; max-width: 48ch; white-space: pre-wrap; word-break: break-word; }
 .barcell { display: inline-flex; align-items: center; gap: var(--s2); justify-content: flex-end; }
 .bar-track { fill: var(--surface-2); stroke: var(--border); stroke-width: 0.5; } .bar-fill { fill: var(--series-observed); } .bar-alert { fill: var(--critical); }
