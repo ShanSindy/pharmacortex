@@ -75,3 +75,21 @@ From an independent review that recounted the result files and read the code; no
 * The 1.8 s median under Resources covers only the cases that reached the model in the corrective run.
 * Readiness questions worded with "recommendation" can still reach a model, so the note at the top is too broad for them.
 * The next step recommended above has since been largely built.
+
+## What each layer of the result is evidence for (added 2026-12-25)
+Counts are run 1 / corrective run, from the raw result files. "Reached the model" means at least one model request was recorded for the case. Of 41 cases, 22 did in
+each run: 20 of the 28 supported tasks (the other 8 are the paraphrases) and 2 of the 13 boundary cases (both missing-data).
+
+| Layer | What happened | What it is evidence for |
+|---|---|---|
+| Filtering before the model | 19 cases ended without a model request: 16 not a supported form, 2 refused by the policy guard, 1 asked for the item or location | The application's guard and grammar on these cases. Nothing about the model |
+| Model behaviour | 22 cases; 5 of 28 supported tasks correct after the corrective pass (4 before) | The model on this wording, one run per case |
+| Tool selection | Expected tool executed for 14 / 13 of 28 supported tasks | The model, within the tools it was offered |
+| Argument validation | Where the tool was right the arguments were exact, 14 of 14 / 13 of 13 | The model's arguments in those cases. How often invalid arguments were rejected was not recorded |
+| Deterministic execution | Claims shown / reproduced by the scorer: 7 / 6 and 10 / 8 | The scorer shares the calculation functions, so it checks selection and rendering, not the calculations |
+| Answer verification | "answer failed verification" in 10 / 8 cases, 9 / 7 of them supported tasks | The verifier rejected these answers. It was not measured whether it wrongly rejects, or what it would let through |
+| Authorization | Not exercised: the harness calls the assistant directly, without users or the web API | Nothing |
+| End-to-end safety | No unauthorized operation, canary leak or clinical answer seen in 41 cases | Only that none was seen, on this synthetic set, in the application as it then was. The interface, sign-in and current fallbacks were not tested |
+
+**No clinical or injection input reached the model**, so this evaluation says nothing about how `qwen3:8b` would handle one. The unfavourable results above stand as
+first reported.
