@@ -11,7 +11,7 @@ from typing import Any
 
 import pandas as pd
 
-from .reco_readiness import assess
+from .reco_readiness import ReadinessConfig, assess
 from .risk import Snapshot
 from .tools import ToolBox
 
@@ -191,37 +191,120 @@ def check_value(c: dict, e: Evidence, m: Metric, named: dict) -> str | None:
 CHECKS = [check_conflict, check_present, check_entity, check_relevant, check_unit, check_value]
 
 ANOMALY_LOOKBACK, MIN_BASELINE_DAYS = 14, 14
+LOT_MAX_AGE_DAYS = 7          # the age past which the readiness assessment already warns about a lot snapshot
+
+
+Gap = tuple[str, str]      # (state, reason): why there is no figure. States: missing_data, insufficient_history, stale_data, incomplete_data, not_applicable, not_assessed
+
+
+def lots_short_of_stock(snap: Snapshot, loc: str, med: str) -> bool:
+    """Whether some stock has no lot record, today or on the day the lots were counted (stock used since does not show those records were complete)."""
+    if snap.missing(loc, med, ("inventory",)):
+        return False
+    held = sum(lot["qty"] for lot in snap.lots(loc, med))
+    inv = snap._inv_hist
+    then = inv[(inv.date == snap._lot_date) & (inv.location_id == loc) & (inv.med_id == med)].on_hand
+    return held < snap.on_hand(loc, med) or (not then.empty and held < int(then.iloc[0]))
+
+
+def _lot_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
+    if pd.isna(snap._lot_date):
+        return "missing_data", "there is no lot snapshot, so expiry exposure is unknown (not zero)"
+    lots = snap.lots(loc, med)
+    no_stock_row = bool(snap.missing(loc, med, ("inventory",)))
+    if not lots and (no_stock_row or snap.on_hand(loc, med) > 0):   # no inventory row: the stock is unknown
+        return "missing_data", "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
+    if (age := int((snap.as_of - snap._lot_date).days)) > LOT_MAX_AGE_DAYS:
+        return "stale_data", f"the lot snapshot is {age} days old, so lots received since are not in it"
+    stale = age > 0
+    if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
+        return "stale_data", "the last lot snapshot holds stock that has since expired, so the figure would mislead"
+    if lots and no_stock_row and not snap.missing(loc, med, ("demand",)) and not snap.expiry_risk(loc, med)["at_risk"]:
+        return "missing_data", "no inventory record for the data date, so the lots cannot be checked against stock"
+    # Some stock has no lot record. A risk found in the recorded lots still stands; "no risk" would not.
+    if lots and lots_short_of_stock(snap, loc, med) and not snap.missing(loc, med, ("demand",)) and not snap.expiry_risk(loc, med)["at_risk"]:
+        since = f" (lots are as of {snap._lot_date.date()}; later receipts are not in them)" if stale else ""
+        return "incomplete_data", f"some stock on hand has no lot record{since}, so expiry exposure is only partly known"
+    return None
 
 
 def unknown_expiry(snap: Snapshot, loc: str, med: str) -> str | None:
     """Why an expiry figure for this item would not mean what it says, or None."""
-    if pd.isna(snap._lot_date):
-        return "there is no lot snapshot, so expiry exposure is unknown (not zero)"
-    lots = snap.lots(loc, med)
-    if not lots and (snap.missing(loc, med, ("inventory",)) or snap.on_hand(loc, med) > 0):   # no inventory row: the stock is unknown
-        return "no lot records for stock that is on hand, so expiry exposure is unknown (not zero)"
-    stale = snap._lot_date < snap.as_of
-    if any(pd.Timestamp(lot["expiry"]) < snap.as_of or (stale and pd.Timestamp(lot["expiry"]) <= snap.as_of) for lot in lots):
-        return "the last lot snapshot holds stock that has since expired, so the figure would mislead"
-    return None
+    gap = _lot_gap(snap, loc, med)
+    return gap[1] if gap else None
 
 
 def unknown_anomalies(snap: Snapshot, loc: str, med: str) -> str | None:
-    if len(snap._series.get((loc, med), [])) < ANOMALY_LOOKBACK + MIN_BASELINE_DAYS:
-        return "too little recorded history for a baseline, so a count of anomalies is unknown (not zero)"
+    gap = anomaly_gap(snap, loc, med)
+    return gap[1] if gap else None
+
+
+def recent_anomalies(snap: Snapshot, loc: str, med: str) -> list[dict]:
+    """Anomalies dated within the last 14 calendar days. The detector looks at the last 14 records, which reach further back when days are missing."""
+    since = snap.as_of - pd.Timedelta(days=ANOMALY_LOOKBACK)
+    return [e for e in snap.anomalies(loc, med) if pd.Timestamp(e["date"]) > since]
+
+
+def anomaly_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
+    s = snap._series.get((loc, med))
+    if s is None or len(s) == 0:
+        return "missing_data", "no demand records, so a count of anomalies is unknown (not zero)"
+    if len(s) < ANOMALY_LOOKBACK + MIN_BASELINE_DAYS:
+        return "insufficient_history", "too little recorded history for a baseline, so a count of anomalies is unknown (not zero)"
+    if recent_anomalies(snap, loc, med):
+        return None                            # something was found: it stands, whatever else is missing
+    if (snap.as_of - s.index.max()).days > 1 and stale_demand(snap, loc, med):
+        return "stale_data", "recent demand is not recorded, so the last 14 days cannot be checked"
+    # With days missing, an anomaly that was found still stands; "none" would not.
+    observed = int((s.index > snap.as_of - pd.Timedelta(days=ANOMALY_LOOKBACK)).sum())
+    if observed < ANOMALY_LOOKBACK - 1:
+        return "incomplete_data", f"demand is recorded on only {observed} of the last {ANOMALY_LOOKBACK} days, so whether there were anomalies is unknown"
     return None
 
 
-def stale_demand(snap: Snapshot, loc: str, med: str) -> str | None:
+def stale_demand(snap: Snapshot, loc: str, med: str, report: dict | None = None) -> str | None:
     """The calculations use the most recent RECORDED rows, so with little or old recent demand a figure would rest on records from further back."""
-    if any(c["check"] == "demand_history" and c["status"] != "ok" for c in assess(snap, loc, med)["checks"]):
+    if any(c["check"] == "demand_history" and c["status"] != "ok" for c in (report or assess(snap, loc, med))["checks"]):
         return "too little or patchy recent demand is recorded, so the figure would rest on older records"
     return None
 
 
-def unsupported_stock_figure(snap: Snapshot, loc: str, med: str) -> str | None:
+def demand_gap(snap: Snapshot, loc: str, med: str, report: dict | None = None) -> Gap | None:
+    """Why the recorded demand cannot support a figure, or None."""
+    s = snap._series.get((loc, med))
+    if s is None or len(s) == 0:
+        return "missing_data", "no demand records, so demand is unknown (not zero)"
+    reason = stale_demand(snap, loc, med, report)
+    if not reason:
+        return None
+    if (age := int((snap.as_of - s.index.max()).days)) > 1:
+        return "stale_data", f"the latest demand record is {age} days old"
+    return ("insufficient_history" if len(s) < ReadinessConfig().min_history_days else "incomplete_data"), reason
+
+
+def stockout_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
+    """Why there is no stockout probability for this item, or None. Same evidence as verified claims and the fallback list."""
+    if gone := snap.missing(loc, med):
+        return "missing_data", f"no {' or '.join(gone)} records"
+    report = assess(snap, loc, med)                                 # computed once: it is by far the slowest step
+    if gap := demand_gap(snap, loc, med, report):
+        return gap
+    if reason := unsupported_stock_figure(snap, loc, med, report):
+        return "stale_data", reason
+    if report["state"] == "not_ready":
+        return "not_assessed", next((c["detail"] for c in report["checks"] if c["status"] == "blocking"), "the data-readiness checks block an estimate")
+    return None
+
+
+def expiry_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
+    if snap.missing(loc, med, ("demand",)):
+        return "missing_data", "no demand records, so what will be used before expiry is unknown"
+    return _lot_gap(snap, loc, med) or demand_gap(snap, loc, med)
+
+
+def unsupported_stock_figure(snap: Snapshot, loc: str, med: str, report: dict | None = None) -> str | None:
     """Why a figure that sets the stock on hand against demand would mislead, or None."""
-    if reason := stale_demand(snap, loc, med):
+    if reason := stale_demand(snap, loc, med, report):
         return reason
     if any(pd.Timestamp(lot["expiry"]) < snap.as_of for lot in snap.lots(loc, med)):
         return "the last lot snapshot includes lots that have since expired, so the stock counted may be too high"

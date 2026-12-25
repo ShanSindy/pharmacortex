@@ -53,7 +53,7 @@ export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.
         </thead>
         <tbody>
           {sorted.length === 0 ? (
-            <tr><td colSpan={columns.length} className="empty-cell">{empty}</td></tr>
+            <tr><td colSpan={columns.length} className="empty-cell"><span className="empty-text">{empty}</span></td></tr>
           ) : (
             sorted.map((r) => (
               <tr key={rowKey(r)}>

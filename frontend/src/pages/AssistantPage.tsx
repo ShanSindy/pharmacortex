@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api";
 import { useSession } from "../session";
+import { GuidedQuery } from "../components/GuidedQuery";
 import { LocationSelect, PageHeader } from "../components/Page";
 import { AssistantAnswer, type AssistantResult } from "../components/AssistantAnswer";
 import { ErrorBanner, Icon } from "../components/States";
@@ -33,6 +34,8 @@ export default function AssistantPage() {
         Ask about stock, forecasts, risks, anomalies and suppliers. Answers come from read-only tools. A local language model is optional and off unless enabled; when it is on, every figure it gives is checked against the deterministic results.
         If the model is off or unavailable, or its answer cannot be verified, you get a deterministic summary instead.
       </PageHeader>
+      <GuidedQuery />
+      <h2>Ask in your own words</h2>
       <div className="banner banner-info"><Icon name="info" /> <strong>Experimental.</strong> The language-model assistant is optional and measured only on synthetic data; it can decline or fall back to a deterministic summary. The rest of PharmaCortex does not depend on it.</div>
       <div className="banner banner-info"><Icon name="info" /> Not clinical advice. The assistant cannot change inventory, place orders or give dosing guidance.</div>
       <form className="card ask" onSubmit={ask} aria-busy={busy}>
