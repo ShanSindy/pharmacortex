@@ -295,12 +295,20 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
 
     if asked is not None and asked.missing:
         said = NON_ANSWER_TEXT["needs_clarification"] if asked.meds else "Please say which location you mean (for example LOC-A), so the answer can be taken from the data."
+        if "period" in asked.missing:
+            said = ("Please give the period, from 7 to 180 days (for example \"in the last 30 days\")"
+                    + (" and the location" if "location" in asked.missing else "") + ". No period is assumed.")
         return {**result, "status": "needs_clarification", "answer": said, "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "the question does not say which item or location"}
+    if asked is not None and direct.guided_only(asked) and llm_enabled:
+        return {**result, **fallback(), "fallback_reason": GUIDED_REASON}
     if not llm_enabled:
         if len(whole) > 500:       # a cut question is not answered from a list either
             return {**result, "status": "cannot_answer", "answer": NO_MODEL_TEXT, "claims": [], "sources": [], "tool_calls": [], "fallback_reason": LLM_DISABLED_REASON}
-        return {**result, **fallback(), "fallback_reason": LLM_DISABLED_REASON}
+        out = fallback()
+        if out["answer"] == NO_MODEL_TEXT:           # says so in the status as well as the text, as the structured path does
+            out = {**out, "status": "cannot_answer"}
+        return {**result, **out, "fallback_reason": LLM_DISABLED_REASON}
     if asked is not None and forecast is not None and direct.never_model(asked, question, forecast):      # in the application, the model never answers these
         return {**result, **fallback(), "fallback_reason": GUIDED_REASON}
     if structured and asked is None:
