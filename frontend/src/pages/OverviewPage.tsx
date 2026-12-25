@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useApi } from "../useApi";
-import type { ExpiryRisk, Overview, ReviewQueue, StockoutRisk } from "../types";
+import type { ExpiryRisk, Overview, RecordAttention, ReviewQueue, StockoutRisk } from "../types";
 import { PageHeader, Stat } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { BarCell } from "../components/BarCell";
@@ -22,6 +22,39 @@ function ReviewQueueCard({ q }: { q: ReviewQueue }) {
         </>
       )}
       <p><Link to="/recommendations">Open the review queue</Link></p>
+    </section>
+  );
+}
+
+const lookup = (category: string, location?: string) => `/assistant?lookup=${category}${location ? `&location=${location}` : ""}`;
+
+type LocationRecords = RecordAttention["locations"][number];
+type SupplierRecords = RecordAttention["suppliers"][number];
+
+function Records({ r }: { r: RecordAttention }) {
+  const d = r.dates;
+  const share = (n: number) => `${n} of ${r.medications}`;
+  return (
+    <section className="card" aria-labelledby="records">
+      <h2 id="records">Records, waste and suppliers</h2>
+      <p>Stock recorded for {d.inventory ?? "no date"}; latest demand record {d.latest_demand ?? "none"}; lots last counted {d.lot_snapshot ?? "never"}; latest purchase order {d.latest_order ?? "none"}.</p>
+      <p className="muted small">Figures a record gap affects are left out elsewhere, not treated as zero. No level here is judged good or bad.</p>
+      <DataTable<LocationRecords> caption={`Records and recorded waste by location; waste over ${r.window_days.waste} days`} rows={r.locations} rowKey={(x) => x.location_id} empty="No locations."
+        columns={[
+          { key: "location_id", header: "Location" },
+          { key: "with_record_gaps", header: "Medications with a record gap", numeric: true, render: (x) => <Link to={lookup("completeness", x.location_id)}>{share(x.with_record_gaps)}</Link> },
+          { key: "stock_without_lot_record", header: "Stock not covered by lot records", numeric: true, render: (x) => <Link to={lookup("expiry", x.location_id)}>{share(x.stock_without_lot_record)}</Link> },
+          { key: "waste_units", header: "Recorded expiry waste, units", numeric: true, render: (x) => <Link to={lookup("waste", x.location_id)}>{x.waste_units}</Link> },
+          { key: "waste_cost", header: "At catalogue price", numeric: true },
+        ]} />
+      <DataTable<SupplierRecords> caption={`Orders that fell due in the last ${r.window_days.supplier} days, all locations`} rows={r.suppliers} rowKey={(x) => x.supplier_id} empty="No suppliers."
+        columns={[
+          { key: "supplier_id", header: "Supplier" }, { key: "due", header: "Due", numeric: true },
+          { key: "on_time_share", header: "Received by expected date", numeric: true, render: (x) => x.on_time_share ?? "—" },
+          { key: "not_received", header: "No receipt yet", numeric: true },
+          { key: "fill", header: "Quantity received, of ordered", numeric: true, render: (x) => x.fill ?? "—" },
+        ]} />
+      <p><Link to={lookup("supplier")}>Supplier lead times</Link> · <Link to="/models">Forecast results against recorded demand</Link></p>
     </section>
   );
 }
@@ -58,6 +91,7 @@ export function OverviewPage() {
             <Stat label="Medications · locations" value={`${data.medications} · ${data.locations}`} />
           </section>
           {data.review_queue && <ReviewQueueCard q={data.review_queue} />}
+          {data.records && <Records r={data.records} />}
           <div className="grid-2">
             <section className="card" aria-labelledby="top-so">
               <h2 id="top-so">Highest stockout risk</h2>

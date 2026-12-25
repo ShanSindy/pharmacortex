@@ -277,6 +277,26 @@ def outstanding_orders() -> dict[str, Any]:
     return {"open_orders": int(len(po)), "open_units": int(valid.qty_ordered.sum()), "overdue_orders": int((po.expected_date < snap.as_of).sum()), "invalid_quantity_orders": int(len(po) - len(valid))}
 
 
+WASTE_DAYS, SUPPLIER_DAYS = 30, 90     # the periods the overview reports; the guided lookups offer others
+
+
+def record_attention() -> dict[str, Any]:
+    """How current and complete the records are, what was wasted and how suppliers delivered, for the overview. Counts and recorded figures only: no threshold, score or
+    ranking. Every figure comes from the guided lookups or their evidence gates, so the overview cannot disagree with them."""
+    snap = STATE.snap
+    meds = sorted(snap._catalog.index)
+    rows = []
+    for loc in sorted(snap.ds.locations.location_id):  # type: ignore[attr-defined]
+        gaps = insights.query(snap, "completeness", location_id=loc)["completeness"]["unassessed"]
+        waste = insights.query(snap, "waste", location_id=loc, days=WASTE_DAYS)["tables"][0]["rows"]
+        rows.append({"location_id": loc, "with_record_gaps": gaps, "stock_without_lot_record": sum(1 for med in meds if claims.lots_short_of_stock(snap, loc, med)),
+                     "waste_units": sum(r["units"] for r in waste), "waste_cost": round(sum(r["cost"] for r in waste), 2)})
+    day = lambda value: None if pd.isna(value) else str(value.date())  # noqa: E731
+    return {"medications": len(meds), "window_days": {"waste": WASTE_DAYS, "supplier": SUPPLIER_DAYS}, "locations": rows,
+            "dates": {"inventory": day(snap.as_of), "latest_demand": day(snap._demand.date.max()), "lot_snapshot": day(snap._lot_date), "latest_order": day(snap._po.order_date.max())},
+            "suppliers": insights.query(snap, "supplier", days=SUPPLIER_DAYS)["tables"][0]["rows"]}
+
+
 def recommendation_rows(session: Session, location: str | None) -> list[dict[str, Any]]:
     """The newest recommendations of one location as plain rows, without review notes or reviewer names (the review queue holds those)."""
     stmt = select(m.Recommendation).where(m.Recommendation.location_id == location).order_by(m.Recommendation.id.desc()).limit(insights.ROW_LIMIT)
@@ -299,7 +319,7 @@ def overview(session: Session) -> dict[str, Any]:
             "stockout_check_first": sum(1 for u in unassessed("stockout") if u.get("check_first")),
             "expiry_check_first": sum(1 for u in unassessed("expiry") if u.get("check_first")), "expiry_partial": sum(1 for e in ex if e["partial"]),
             "anomaly_assessed": ranked_count("anomaly"), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
-            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
+            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(), "records": record_attention(),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
 

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { useApi } from "../useApi";
@@ -60,8 +61,9 @@ export function GuidedQuery() {
   const cats = useApi<{ items: Category[] }>("/assistant/categories");
   const meds = useApi<{ items: { med_id: string; name: string }[] }>("/medications?page_size=200");
   const sups = useApi<{ items: { supplier_id: string }[] }>("/suppliers");
-  const [category, setCategory] = useState("inventory");
-  const [loc, setLoc] = useState("");
+  const [params] = useSearchParams();                       // a link may choose the form's category and location; the user still presses Show
+  const [category, setCategory] = useState(params.get("lookup") ?? "inventory");
+  const [loc, setLoc] = useState(params.get("location") ?? "");
   const [med, setMed] = useState("");
   const [sup, setSup] = useState("");
   const [days, setDays] = useState("90");

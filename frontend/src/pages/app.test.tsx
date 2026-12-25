@@ -396,3 +396,23 @@ describe("guided table sorting", () => {
     expect([...values].sort((a, b) => (sortKey(a) as number) - (sortKey(b) as number))).toEqual(["<1%", "9%", "12.5%", "52%", ">99%", "100%"]);
   });
 });
+
+describe("overview record follow-up", () => {
+  const records = { medications: 36, window_days: { waste: 30, supplier: 90 }, dates: { inventory: "2026-12-31", latest_demand: "2026-12-31", lot_snapshot: null, latest_order: "2026-12-30" },
+    locations: [{ location_id: "LOC-A", with_record_gaps: 4, stock_without_lot_record: 2, waste_units: 17, waste_cost: 41.5 }],
+    suppliers: [{ supplier_id: "SUP-1", due: 0, on_time: 0, late: 0, not_received: 0, on_time_share: null, fill: null }] };
+  const overview = { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [], records } };
+
+  it("shows gaps, waste and supplier delivery, says what is unknown, and links to the matching lookup", async () => {
+    const { user } = await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? overview
+      : url.includes("/assistant/categories") ? { body: { items: [{ category: "inventory", label: "Current inventory", filters: ["location_id"] }, { category: "completeness", label: "Data completeness", filters: ["location_id"] }] } } : undefined);
+    const card = await screen.findByRole("region", { name: "Records, waste and suppliers" });
+    expect(card).toHaveTextContent("lots last counted never");
+    expect(within(card).getByRole("link", { name: "4 of 36" })).toBeInTheDocument();
+    expect(within(card).getAllByRole("cell", { name: "—" }).length).toBe(2);
+    await user.click(within(card).getByRole("link", { name: "4 of 36" }));
+    await screen.findByRole("option", { name: "Data completeness" });
+    expect(screen.getByLabelText("Category")).toHaveValue("completeness");
+    expect(document.getElementById("gq-loc")).toHaveValue("LOC-A");
+  });
+});
