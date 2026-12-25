@@ -3,7 +3,7 @@
 Script `experiments/demand_change_study.py`, results `docs/results/demand_change_development.json`, tests `tests/test_demand_change_study.py`. Follows
 [demand-uncertainty-study.md](demand-uncertainty-study.md), whose generator was almost constant and therefore favoured long memory. **Synthetic development data only
 (seeds 9211-9213, used by no other evaluation). Report only: nothing is selected or promoted and no policy changes.** The five questions were written into the script
-before it ran; Two things changed after first runs: the served fallback was added as a baseline, and demand is now drawn by inverse transform, because a test showed that days before a
+before it ran; two things changed after first runs: the served fallback was added as a baseline, and demand is now drawn by inverse transform, because a test showed that days before a
 change were not identical across situations as intended. The figures below are from the corrected generator.
 
 Each situation is switched on alone for 120 sparse series (same base levels and random streams across situations): daily demand is gamma-mixed Poisson with weekday
@@ -34,7 +34,7 @@ demand, divided by the average expected demand; 0 would be perfect.
 
 Pooling a season over all series repairs most of the error (at 28 days: 0.21 against 0.54 served) and reached the highest fill rate, 98.8% with 11.0 units on hand per
 item (served 96.4% with 9.4). **This is the most favourable case possible**: every series here shares exactly one season by construction. It says the idea is worth a test
-on groups that only partly share a season, not that it works on them.
+on groups that only partly share a season, not that it works on them. Elsewhere it is weak where its SBA base is weak: 0.97 for a new item and 1.70 after a discontinuation.
 
 ## Q3. Unrecorded days and stockouts
 Relative bias of the 7-day forecast on unchanged demand, with 10% of days plus a 30-day gap unrecorded, or a tight weekly top-up that runs out:
@@ -68,8 +68,8 @@ Stable demand, lead time 2, 3, 4 or 9 days, order-up-to at the 0.95 level:
 Using the distribution bought 0.9 points of fill for 9% more stock. These are three points on a stock-service trade, not proof that one dominates.
 
 ## Decision stability
-The weekly order-up-to level moved on average 14% from one review to the next with the served fallback, 3% with SBA 0.03 and 1% with the all-history average: the same
-short memory that reacts to a change also makes targets jumpy when nothing has changed.
+On unchanged demand the weekly order-up-to level moved on average 14% from one review to the next with the served fallback, 3% with SBA 0.03 and 1% with the all-history average: the same
+short memory that reacts to a change also makes targets jumpy when there is nothing to react to.
 
 ## Limits
 One hand-built generator; every change is abrupt, single and of fixed size; one change per series; 120 series per situation from three seeds and no intervals, so small
