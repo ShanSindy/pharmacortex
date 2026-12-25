@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { useApi } from "../useApi";
@@ -6,6 +7,7 @@ import { DataTable } from "./DataTable";
 import { LocationSelect, qs } from "./Page";
 import { ErrorBanner } from "./States";
 
+const PERIODS = ["30", "90", "180"];
 interface Category { category: string; label: string; filters: string[] }
 type Row = Record<string, string | number | null>;
 export interface QueryResult {
@@ -60,11 +62,12 @@ export function GuidedQuery() {
   const cats = useApi<{ items: Category[] }>("/assistant/categories");
   const meds = useApi<{ items: { med_id: string; name: string }[] }>("/medications?page_size=200");
   const sups = useApi<{ items: { supplier_id: string }[] }>("/suppliers");
-  const [category, setCategory] = useState("inventory");
-  const [loc, setLoc] = useState("");
+  const [params] = useSearchParams();                       // a link may choose the form's category, location and period; the user still presses Show
+  const [category, setCategory] = useState(params.get("lookup") ?? "inventory");
+  const [loc, setLoc] = useState(params.get("location") ?? "");
   const [med, setMed] = useState("");
   const [sup, setSup] = useState("");
-  const [days, setDays] = useState("90");
+  const [days, setDays] = useState(PERIODS.includes(params.get("days") ?? "") ? params.get("days")! : "90");
   const [cover, setCover] = useState("30");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -109,7 +112,7 @@ export function GuidedQuery() {
           {filters.includes("days") && (
             <div className="field"><label htmlFor="gq-days">Period</label>
               <select id="gq-days" value={days} onChange={(e) => setDays(e.target.value)}>
-                {["30", "90", "180"].map((d) => <option key={d} value={d}>Last {d} days</option>)}
+                {PERIODS.map((d) => <option key={d} value={d}>Last {d} days</option>)}
               </select></div>
           )}
           {filters.includes("cover_days") && (
