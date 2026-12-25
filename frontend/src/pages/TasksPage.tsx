@@ -241,10 +241,13 @@ export default function TasksPage() {
   const mine_ = access.data?.locations.join();
   const reloadAccess = access.reload;
   useEffect(() => {
-    if (mine_ === undefined || (!error && (scope === undefined || scope === mine_))) return;
-    if (!error) { cache.clear(); setActive(null); }
-    reloadAccess();
-  }, [error, scope, mine_, cache, reloadAccess]);
+    if (mine_ !== undefined && (error || (scope !== undefined && scope !== mine_))) reloadAccess();
+  }, [error, scope, mine_, reloadAccess]);
+  const known = useRef(mine_);
+  useEffect(() => {
+    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setActive(null); setCreating(false); setPage(1); reload(); }
+    known.current = mine_;
+  }, [mine_, cache, reload]);
   const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
   const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
@@ -271,7 +274,7 @@ export default function TasksPage() {
       {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onClose={() => setActive(null)} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
-      {data && !error && !nowhere && (
+      {data && !error && !nowhere && scope === mine_ && (
         <>
           <p className="muted small">Overdue is judged against today, {data.today} (UTC). Inventory figures elsewhere are as of the data date, {data.data_as_of ?? "unknown"}.</p>
           <DataTable<Task> caption="Tasks" captionHidden rows={data.items} rowKey={(t) => String(t.id)}

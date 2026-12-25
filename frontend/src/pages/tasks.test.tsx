@@ -100,11 +100,12 @@ describe("tasks page", () => {
       return undefined;
     }));
     if (filter) await user.selectOptions(await screen.findByLabelText("Location"), filter);
-    await screen.findByRole("button", { name: /Open task 7/ });
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    await screen.findByRole("heading", { name: /Task 7: Refill shelf/ });         // the panel is open when access goes
     revoked = true;
     await user.selectOptions(screen.getByLabelText("Show"), "all");
     expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
-    expect(screen.queryByText("Refill shelf")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Refill shelf/)).not.toBeInTheDocument());
     expect(screen.queryByText(/nothing to do|No recorded tasks match/)).not.toBeInTheDocument();
   });
 
