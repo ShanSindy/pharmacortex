@@ -76,7 +76,7 @@ Bias is not error. The 7-day error from the true mean under the three stockout t
 | Days where demand exceeded stock left out | 0.37 | 0.37 | 0.29 | 0.27 | 0.28 | 0.32 | 0.29 | 0.36 |
 | Days that started with an empty shelf left out | 0.36 | 0.36 | 0.16 | 0.13 | 0.16 | 0.25 | 0.20 | 0.37 |
 
-The shelf-based rule lowers error for the long-memory methods (182-day, all history, SBA 0.03). **For the served fallback, the 28-day average and TSB 0.1 it does not**:
+The shelf-based rule lowers error for the longer-memory methods (182-day, all history, SBA 0.03 and 0.1, TSB 0.03). **For the served fallback, the 28-day average and TSB 0.1 it does not**:
 their error is higher than with stockout-day sales used as demand, although their bias is smaller.
 
 * Keeping an unrecorded day unknown, as the application does, removes most of the bias that zero-filling creates.
