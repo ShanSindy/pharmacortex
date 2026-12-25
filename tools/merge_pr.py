@@ -1,11 +1,12 @@
-"""Guarded integration of one pull request. Every path, the branch and the head commit are stated by the caller and verified before anything changes.
+"""Guarded integration of one pull request. The caller states the branch and the head commit; both are verified before anything changes.
 
-    python tools/merge_pr.py update PR --main DIR --worktree DIR --branch NAME --expect SHA   # merge origin/main into the PR branch and push it
-    python tools/merge_pr.py merge  PR --main DIR --worktree DIR --branch NAME --expect SHA   # merge the PR on GitHub at exactly that head
+    python tools/merge_pr.py update PR --branch NAME --expect SHA   # ask GitHub to merge main into the PR branch
+    python tools/merge_pr.py merge  PR --branch NAME --expect SHA   # merge the PR into main at exactly that head
 
-`update` works in a linked worktree only, detached, and pushes one explicit refspec without force. `merge` changes nothing locally and needs all five checks
-to have succeeded on that head (branch protection lists fewer). A PR that is not open is refused, so a merged branch is never pushed again.
-Why the worktree checks exist: a script once `cd`-ed into a plain leftover folder inside the repository, and git silently acted on the main checkout."""
+Everything happens on GitHub, on github.com/ShanSindy/pharmacortex by name: no checkout, worktree, local branch, temporary file or `git push` is involved, so the
+current directory and local git settings cannot redirect it. `update` uses GitHub's own branch update pinned to the expected head: it can only add a merge commit on
+an open PR, and fails on a conflict (resolve that by hand, after `tools/repo_guard.py`). `merge` needs the head to contain main and all five checks to have
+succeeded on it (branch protection lists fewer). A PR that is not open is refused."""
 from __future__ import annotations
 
 import argparse
@@ -13,12 +14,11 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
+import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import repo_guard  # noqa: E402
-
+HOST = "github.com"
 REPO = "ShanSindy/pharmacortex"
+ACTIONS_APP = "github-actions"
 REQUIRED_CHECKS = (
     "Backend (lint, types, tests, audit)",
     "Backend on macOS (project-local dev database)",
@@ -26,43 +26,31 @@ REQUIRED_CHECKS = (
     "Frontend (types, tests, build, audit)",
     "Browser and accessibility (Playwright, axe)",
 )
+POLL_SECONDS, POLL_ATTEMPTS = 3, 30
 
 
 class Refused(Exception):
     pass
 
 
-def _git(repo: Path, *args: str) -> str:
-    out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+def _gh(*args: str) -> str:
+    out = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
-        raise Refused(f"git {' '.join(args)} failed in {repo}: {out.stderr.strip()}")
-    return out.stdout.strip()
+        raise Refused(f"gh {' '.join(args)} failed: {out.stderr.strip()}")
+    return out.stdout
 
 
-def _common_dir(repo: Path) -> Path:
-    path = Path(_git(repo, "rev-parse", "--git-common-dir"))
-    return (path if path.is_absolute() else repo / path).resolve()
+def _api(path: str, *args: str) -> dict:
+    return json.loads(_gh("api", "--hostname", HOST, f"repos/{REPO}/{path}", *args))
 
 
-def worktree_problems(main: Path, worktree: Path) -> list[str]:
-    """Problems that make `worktree` an unsafe place to mutate (empty = safe)."""
-    if not main.is_absolute() or not worktree.is_absolute():
-        return ["both paths must be absolute"]
-    if not worktree.is_dir():
-        return [f"{worktree} does not exist"]
-    if worktree.resolve() == main.resolve():
-        return ["the worktree is the main checkout"]
-    if not (worktree / ".git").is_file():                                   # a plain folder would resolve upward to whatever repository contains it
-        return [f"{worktree} is not the root of a linked worktree"]
-    try:
-        problems = repo_guard.check(worktree, expected_root=worktree)
-        if _common_dir(worktree) != _common_dir(main):
-            problems.append("the worktree belongs to a different repository than the main checkout")
-        if _git(worktree, "status", "--porcelain"):
-            problems.append("the worktree is not clean")
-    except Refused as e:
-        return [str(e)]
-    return problems
+def _pr(number: int) -> dict:
+    return json.loads(_gh("pr", "view", str(number), "-R", f"{HOST}/{REPO}", "--json", "state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeCommit"))
+
+
+def _refuse(problems: list[str]) -> None:
+    if problems:
+        raise Refused("\n  ".join(problems))
 
 
 def pr_problems(pr: dict, branch: str, expect: str) -> list[str]:
@@ -84,70 +72,70 @@ def pr_problems(pr: dict, branch: str, expect: str) -> list[str]:
     return problems
 
 
-def check_problems(check_runs: list[dict]) -> list[str]:
-    """Each required check must exist and its latest attempt must have succeeded."""
+def check_problems(payload: dict) -> list[str]:
+    """Each required check must have been run by GitHub Actions, and its newest run (by id: a queued one may have no start time) must have succeeded."""
+    runs = payload["check_runs"]
+    if payload["total_count"] > len(runs):
+        return [f"{payload['total_count']} check runs exist but only {len(runs)} were read"]
     problems = []
     for name in REQUIRED_CHECKS:
-        attempts = sorted((r for r in check_runs if r["name"] == name), key=lambda r: r.get("started_at") or "")
+        attempts = [r for r in runs if r["name"] == name and r["app"]["slug"] == ACTIONS_APP]
         if not attempts:
             problems.append(f"check missing: {name}")
-        elif attempts[-1].get("conclusion") != "success":
-            problems.append(f"check {attempts[-1].get('conclusion') or attempts[-1].get('status')}: {name}")
+            continue
+        newest = max(attempts, key=lambda r: r["id"])
+        if newest["status"] != "completed" or newest["conclusion"] != "success":
+            problems.append(f"check {newest['conclusion'] or newest['status']}: {name}")
     return problems
 
 
-def push_args(branch: str) -> list[str]:
-    return ["push", "origin", f"HEAD:refs/heads/{branch}"]
+def _behind_main(sha: str) -> int:
+    return int(_api(f"compare/main...{sha}")["behind_by"])
 
 
-def _gh(*args: str) -> str:
-    out = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
-    if out.returncode != 0:
-        raise Refused(f"gh {' '.join(args)} failed: {out.stderr.strip()}")
-    return out.stdout
+def update(number: int, branch: str, expect: str) -> str:
+    _refuse(pr_problems(_pr(number), branch, expect))
+    if _behind_main(expect) == 0:
+        return f"#{number} already contains main; nothing changed, head stays {expect}"
+    _api(f"pulls/{number}/update-branch", "-X", "PUT", "-f", f"expected_head_sha={expect}")
+    # GitHub has accepted the request from here on, so a failure below means "look at the PR", not "nothing happened"
+    head = expect
+    for _ in range(POLL_ATTEMPTS):
+        head = _pr(number)["headRefOid"]
+        if head != expect:
+            break
+        time.sleep(POLL_SECONDS)
+    else:
+        raise Refused(f"the update was requested but the head is still {expect}; check the PR before doing anything else")
+    parents = [p["sha"] for p in _api(f"commits/{head}")["parents"]]
+    if len(parents) != 2 or parents[0] != expect:
+        raise Refused(f"the update was requested but the new head {head} is not a merge onto {expect}; someone else may have pushed, review the branch")
+    return f"#{number} updated with main; new head {head} (wait for its checks)"
 
 
-def _refuse(problems: list[str]) -> None:
-    if problems:
-        raise Refused("\n  ".join(problems))
-
-
-def run(action: str, number: int, main: Path, worktree: Path, branch: str, expect: str) -> str:
-    _refuse(worktree_problems(main, worktree))
-    fields = "state,baseRefName,headRefName,headRefOid,isCrossRepository"
-    _refuse(pr_problems(json.loads(_gh("pr", "view", str(number), "-R", REPO, "--json", fields)), branch, expect))
-    if action == "merge":
-        runs = json.loads(_gh("api", f"repos/{REPO}/commits/{expect}/check-runs?per_page=100"))["check_runs"]
-        _refuse(check_problems(runs))
-        _gh("pr", "merge", str(number), "-R", REPO, "--merge", "--match-head-commit", expect)
-        return f"#{number} merged at head {expect}"
-    _git(worktree, "fetch", "-q", "origin")
-    _refuse([] if _git(worktree, "rev-parse", f"refs/remotes/origin/{branch}") == expect else [f"origin/{branch} is not at {expect}"])
-    _git(worktree, "checkout", "-q", "--detach", expect)                    # detached: no local branch is moved
-    if subprocess.run(["git", "-C", str(worktree), "merge-base", "--is-ancestor", "origin/main", "HEAD"]).returncode == 0:
-        return f"#{number} already contains origin/main; nothing pushed, head stays {expect}"
-    try:
-        _git(worktree, "merge", "-q", "--no-edit", "origin/main")
-    except Refused:
-        subprocess.run(["git", "-C", str(worktree), "merge", "--abort"])
-        raise Refused("merging origin/main conflicts; resolve it by hand and have the result reviewed") from None
-    _git(worktree, *push_args(branch))
-    return f"#{number} updated with main; new head {_git(worktree, 'rev-parse', 'HEAD')} (wait for its checks)"
+def merge(number: int, branch: str, expect: str) -> str:
+    _refuse(pr_problems(_pr(number), branch, expect))
+    behind = _behind_main(expect)
+    _refuse([f"the head is {behind} commit(s) behind main; update it and let the checks run"] if behind else [])
+    _refuse(check_problems(_api(f"commits/{expect}/check-runs?per_page=100")))
+    _gh("pr", "merge", str(number), "-R", f"{HOST}/{REPO}", "--merge", "--match-head-commit", expect)
+    after = _pr(number)
+    if after.get("state") != "MERGED":
+        raise Refused(f"gh reported success but the PR is {after.get('state')}; check it before doing anything else")
+    return f"#{number} merged at head {expect} as {after['mergeCommit']['oid']}"
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("action", choices=["update", "merge"])
     ap.add_argument("pr", type=int)
-    ap.add_argument("--main", required=True, help="absolute path of the main checkout")
-    ap.add_argument("--worktree", required=True, help="absolute path of the linked worktree to work in")
     ap.add_argument("--branch", required=True)
     ap.add_argument("--expect", required=True, help="full SHA the PR head must be at")
     args = ap.parse_args(argv)
     try:
-        print(run(args.action, args.pr, Path(args.main), Path(args.worktree), args.branch, args.expect))
+        print((update if args.action == "update" else merge)(args.pr, args.branch, args.expect))
     except Refused as e:
-        print(f"REFUSED - nothing further was changed:\n  {e}", file=sys.stderr)
+        print(f"REFUSED:\n  {e}", file=sys.stderr)
         return 3
     return 0
 
