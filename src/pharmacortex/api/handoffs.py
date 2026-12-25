@@ -113,6 +113,20 @@ def acknowledge(session: Session, user: m.User, handoff_id: int) -> dict[str, An
     return views(session, [h])[0]
 
 
+def pending_or_all(session: Session, user: m.User, location: str | None, pending: bool, page_no: int, page_size: int) -> dict[str, Any]:
+    """The handoffs of the reader's own locations. The page and typed questions both go through here, so they cannot differ in who sees what."""
+    if location is not None and session.get(m.Location, location) is None:
+        raise HTTPException(404, "location not found")
+    scope = tasks.granted_locations(session, user)
+    if location is not None and location not in scope:
+        raise _refuse(session, user, None, location)
+    where: list[Any] = [m.Handoff.location_id.in_(scope)]
+    where += ([m.Handoff.location_id == location] if location else []) + ([m.Handoff.acknowledged_at.is_(None)] if pending else [])
+    total = session.scalar(select(func.count()).select_from(m.Handoff).where(*where)) or 0
+    rows = list(session.scalars(select(m.Handoff).where(*where).order_by(m.Handoff.id.desc()).offset((page_no - 1) * page_size).limit(page_size)))
+    return {"items": views(session, rows), "page": page_no, "page_size": page_size, "total": total, "locations": scope}
+
+
 def register_routes(app: FastAPI, viewer: Any) -> None:
     Session_ = Annotated[Session, Depends(db.get_session)]
 
@@ -123,17 +137,7 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
     def listing(p: Annotated[Any, Depends(viewer)], session: Session_, location: Annotated[str | None, Query(max_length=16, pattern=tasks.IDENTIFIER)] = None,
                 pending: bool = False, page_no: Annotated[int, Query(alias="page", ge=1, le=100_000)] = 1,
                 page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 10) -> dict:
-        if location is not None and session.get(m.Location, location) is None:
-            raise HTTPException(404, "location not found")
-        user = user_of(session, p.username)
-        scope = tasks.granted_locations(session, user)
-        if location is not None and location not in scope:
-            raise _refuse(session, user, None, location)
-        where: list[Any] = [m.Handoff.location_id.in_(scope)]
-        where += ([m.Handoff.location_id == location] if location else []) + ([m.Handoff.acknowledged_at.is_(None)] if pending else [])
-        total = session.scalar(select(func.count()).select_from(m.Handoff).where(*where)) or 0
-        rows = list(session.scalars(select(m.Handoff).where(*where).order_by(m.Handoff.id.desc()).offset((page_no - 1) * page_size).limit(page_size)))
-        return {"items": views(session, rows), "page": page_no, "page_size": page_size, "total": total, "locations": scope}
+        return pending_or_all(session, user_of(session, p.username), location, pending, page_no, page_size)
 
     @app.get("/handoffs/{handoff_id}")
     def one(handoff_id: int, p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:

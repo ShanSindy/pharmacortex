@@ -18,7 +18,19 @@ from sqlalchemy.orm import Session
 from .. import assistant, insights, lifecycle
 from ..assistant_metrics import METRICS
 from ..reco_readiness import read_snapshot
-from . import audit, db, evaluation, handoffs, repo, security, services, settings, tasks, throttle
+from . import (
+    audit,
+    db,
+    evaluation,
+    handoffs,
+    repo,
+    security,
+    services,
+    settings,
+    task_questions,
+    tasks,
+    throttle,
+)
 from . import models as m
 
 LOCKOUT_AFTER = 5
@@ -457,6 +469,20 @@ def create_app() -> FastAPI:
     @app.post("/assistant/ask")
     def assistant_ask(body: Ask, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
         ensure_loaded(session)
+        work = task_questions.parse(body.question)
+        if work is not None:        # recorded work: deterministic, under the same membership as the Tasks page, never a model
+            kind, named = work
+            if named and body.location and named != body.location:
+                found: dict[str, Any] = {"status": "needs_clarification", "answer": f"The question names {named} and the location chosen is {body.location}. Which one is meant?", "sources": []}
+            else:
+                user = session.scalars(select(m.User).where(m.User.username == p.username)).one()
+                found = task_questions.answer(session, user, kind, named or body.location)
+            session.rollback()
+            audit.record(p.username, "assistant.ask", entity="assistant", outcome="fallback", ai=False, verified=False, repaired=False, reason="recorded work",
+                         tools=["recorded_work"], question=body.question[:200], location=body.location, status=found["status"])
+            return {"question": body.question, "as_of": str(services.STATE.snap.as_of.date()), "ai_generated": False, "verified": False, "claims": [], "tool_calls": ["recorded_work"],
+                    "fallback_reason": "answered from recorded work; no model", **found,
+                    "disclaimer": "Recorded operational work on synthetic data. Not clinical advice."}
         out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session),
                             llm_enabled=settings.assistant_llm_enabled(), structured=True,
                             forecast=lambda loc, med: services.forecast(session, loc, med))

@@ -1,0 +1,94 @@
+"""Typed questions about recorded work: a short list of exact forms, answered without a model, under the same membership as the task and handoff pages."""
+import pytest
+
+import test_tasks
+from test_tasks import act, make, ok
+
+world = test_tasks.world
+
+
+def ask(client, world, question, who="vera", **over):
+    return client.post("/assistant/ask", headers=world[who], json={"question": question} | over)
+
+
+def answer(client, world, question, who="vera", **over):
+    out = ok(ask(client, world, question, who, **over))
+    assert out["ai_generated"] is False and out["claims"] == []
+    return out
+
+
+@pytest.fixture()
+def work(client, world):
+    from sqlalchemy import text
+
+    from pharmacortex.api import db
+    with db.session() as s:
+        s.execute(text("delete from handoffs"))      # other tests leave theirs behind
+        s.commit()
+    late = ok(make(client, world, title="PRIVATE-TITLE late", due_date="2001-01-01", kind="other"))
+    restock = ok(make(client, world, title="PRIVATE-TITLE restock", priority="urgent"))
+    quiet = ok(make(client, world, title="quiet restock", kind="restock"))
+    ok(act(client, world, quiet, "claim"))                                # owned, normal priority, not late: needs no attention
+    ok(act(client, world, late, "escalate", note="PRIVATE-NOTE"))
+    elsewhere = ok(make(client, world, "ana", location_id="LOC-B", due_date="2001-01-01"))
+    assert client.post("/handoffs", headers=world["vera"], json={"request_id": "handoff-questions-1", "location_id": "LOC-A"}).status_code == 200
+    return {"late": late["id"], "restock": restock["id"], "quiet": quiet["id"], "elsewhere": elsewhere["id"]}
+
+
+@pytest.mark.parametrize("question", ["overdue tasks", "Show overdue tasks?", "Which tasks are overdue?", "what are the overdue tasks at LOC-A"])
+def test_overdue_tasks_of_the_readers_locations_only(client, world, work, question):
+    out = answer(client, world, question)
+    assert out["status"] == "answered" and f"task {work['late']}" in out["answer"]
+    assert f"task:{work['elsewhere']}" not in out["sources"] and "LOC-B" not in out["answer"]
+    assert "PRIVATE" not in str(out)
+
+
+def test_restocking_tasks_needing_attention_leaves_out_the_ones_in_hand(client, world, work):
+    said = answer(client, world, "Which restocking tasks need attention?")["answer"]
+    assert f"task {work['restock']}" in said and f"task {work['quiet']}" not in said
+
+
+def test_unresolved_issues_count_waiting_escalations(client, world, work):
+    said = answer(client, world, "What are the unresolved issues at LOC-A?")["answer"]
+    assert "3 unfinished" in said and "1 escalation waiting" in said
+
+
+def test_handoffs_requiring_follow_up(client, world, work):
+    said = answer(client, world, "Which handoffs require follow-up?", "otto")["answer"]
+    assert "1 handoff not yet acknowledged" in said
+
+
+def test_another_location_is_refused_and_a_person_in_no_team_is_told_so(client, world, work):
+    assert ask(client, world, "overdue tasks at LOC-B").status_code == 403
+    assert ask(client, world, "overdue tasks", location="LOC-B").status_code == 403
+    from sqlalchemy import text
+
+    from pharmacortex.api import db
+    with db.session() as s:
+        s.execute(text("delete from task_grants where user_id = (select id from users where username = 'vera')"))
+        s.commit()
+    out = answer(client, world, "overdue tasks")
+    assert out["status"] == "cannot_answer" and "not a member" in out["answer"] and str(work["late"]) not in out["answer"]
+
+
+def test_an_empty_answer_is_not_an_all_clear(client, world):
+    said = answer(client, world, "overdue tasks at LOC-A")["answer"]
+    assert "No recorded" in said and "recorded work only" in said
+
+
+def test_two_different_locations_are_not_silently_reduced_to_one(client, world, work):
+    assert answer(client, world, "overdue tasks at LOC-A", location="LOC-B")["status"] == "needs_clarification"
+
+
+@pytest.mark.parametrize("question", [
+    "overdue tasks and cancel them", "complete the overdue tasks", "overdue tasks for patient John", "show me overdue tasks notes",
+    "which tasks are overdue and what dose should I give?"])
+def test_anything_beyond_the_exact_forms_is_not_answered_from_the_tasks(client, world, work, question):
+    out = ok(ask(client, world, question))
+    assert f"task {work['late']}" not in out["answer"] and "PRIVATE" not in str(out)
+
+
+def test_the_question_is_audited(client, world, work):
+    answer(client, world, "overdue tasks")
+    entry = client.get("/audit", headers=world["adam"], params={"action": "assistant.ask", "limit": 1}).json()["items"][0]
+    assert entry["username"] == "vera" and entry["detail"]["tools"] == ["recorded_work"]
