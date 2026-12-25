@@ -37,6 +37,7 @@ CATEGORIES: dict[str, dict[str, Any]] = {
     "recommendations": {"label": "Pending recommendations", "filters": ["location_id", "med_id"]},
     "review_history": {"label": "Past review decisions", "filters": ["location_id", "med_id", "days"]},
     "completeness": {"label": "Data completeness", "filters": ["location_id", "med_id"]},
+    "tasks": {"label": "Unfinished operational tasks", "filters": ["location_id", "med_id"]},
 }
 
 
@@ -420,13 +421,29 @@ def _completeness_query(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> 
             "evidence": [f"completeness:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
 
 
+def _tasks(snap: Snapshot, loc: str, med_id: str | None, tasks: list[dict], **_: Any) -> dict[str, Any]:
+    """Recorded tasks as they are now, not as of the data date. Titles and notes are never passed in: they are free text."""
+    rows = [t for t in tasks if t["location_id"] == loc and (med_id is None or t["med_id"] == med_id)]
+    overdue, waiting, unowned = sum(1 for t in rows if t["overdue"]), sum(1 for t in rows if t["escalation_waiting"]), sum(1 for t in rows if not t["owner"])
+    shown = [{"id": t["id"], "priority": t["priority"], "kind": t["kind"].replace("_", " "), "state": t["state"].replace("_", " "), "med_id": t["med_id"], "owner": t["owner"],
+              "due_date": t["due_date"], "overdue": "yes" if t["overdue"] else "no", "escalation": "waiting" if t["escalation_waiting"] else "none waiting"} for t in rows]
+    return {"summary": [f"{'At least ' if len(tasks) >= ROW_LIMIT else ''}{len(rows)} unfinished tasks are recorded at {loc} now: {overdue} overdue, {waiting} with an escalation waiting, {unowned} without an owner."],
+            "tables": [_table("Unfinished tasks", [_col("id", "Task", True), _col("priority", "Priority"), _col("kind", "Type"), _col("state", "State"), _col("med_id", "Medication"),
+                                                   _col("owner", "Owner"), _col("due_date", "Due"), _col("overdue", "Overdue"), _col("escalation", "Escalation")], shown)],
+            "completeness": None, "limitations": ["Tasks are as recorded now, and overdue is judged against today's date (UTC), not the data date of the stock figures.",
+                                                  "Only tasks that someone recorded are listed: none listed does not mean there is nothing to do.",
+                                                  "Titles and notes are not included; open the task to read them.",
+                                                  *([f"Only the first {ROW_LIMIT} tasks by priority were read."] if len(tasks) >= ROW_LIMIT else [])],
+            "evidence": [f"task:{t['id']}" for t in rows]}
+
+
 _HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
     "inventory": _inventory, "cover": _cover, "stockout": _stockout, "expiry": _expiry, "waste": _waste, "purchase_orders": _purchase_orders, "supplier": _supplier, "forecast": _forecast,
-    "readiness": _readiness, "recommendations": _recommendations, "review_history": _review_history, "completeness": _completeness_query}
+    "readiness": _readiness, "recommendations": _recommendations, "review_history": _review_history, "completeness": _completeness_query, "tasks": _tasks}
 
 
 def query(snap: Snapshot, category: str, *, location_id: str | None = None, med_id: str | None = None, supplier_id: str | None = None, days: int = 90,
-          cover_days: int | None = None, threshold: float = 0.15, forecast: Callable[[str, str], dict[str, Any]] | None = None, recommendations: list[dict] | None = None) -> dict[str, Any]:
+          cover_days: int | None = None, threshold: float = 0.15, forecast: Callable[[str, str], dict[str, Any]] | None = None, recommendations: list[dict] | None = None, tasks: list[dict] | None = None) -> dict[str, Any]:
     """Run one category. A filter the category does not use is refused, so a caller never believes a result was narrowed when it was not."""
     spec = CATEGORIES.get(category)
     if spec is None:
@@ -445,7 +462,9 @@ def query(snap: Snapshot, category: str, *, location_id: str | None = None, med_
         if med_id and med_id not in snap._catalog.index:
             raise QueryError(f"unknown medication {med_id}")
         meds = [med_id] if med_id else sorted(snap._catalog.index)
-    out = _HANDLERS[category](snap=snap, loc=location_id, meds=meds, supplier_id=supplier_id, days=days, cover_days=cover_days or COVER_DAYS_DEFAULT, threshold=threshold, forecast=forecast, recommendations=recommendations or [])
+    if category == "tasks" and tasks is None:
+        raise QueryError(f"the tasks of {location_id} were not read")      # not read is not the same as none
+    out = _HANDLERS[category](snap=snap, loc=location_id, meds=meds, supplier_id=supplier_id, days=days, cover_days=cover_days or COVER_DAYS_DEFAULT, threshold=threshold, forecast=forecast, recommendations=recommendations or [], med_id=med_id, tasks=tasks)
     if narrowed := med_id or supplier_id:
         out["summary"] = [f"{narrowed} only: {s}" for s in out["summary"]]
     return {"category": category, "label": spec["label"], "as_of": str(snap.as_of.date()), "location_id": location_id, "med_id": med_id, "supplier_id": supplier_id,

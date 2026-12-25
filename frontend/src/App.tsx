@@ -17,6 +17,8 @@ const AnomaliesPage = lazy(() => import("./pages/AnomaliesPage"));
 const AssistantPage = lazy(() => import("./pages/AssistantPage"));
 const ModelsPage = lazy(() => import("./pages/ModelsPage"));
 const AuditPage = lazy(() => import("./pages/AuditPage"));
+const TasksPage = lazy(() => import("./pages/TasksPage"));
+const HuddlePage = lazy(() => import("./pages/HuddlePage"));
 
 function Routed() {
   const { user } = useSession();
@@ -33,6 +35,8 @@ function Routed() {
           <Route path="/risks" element={<RisksPage />} />
           <Route path="/recommendations" element={<RecommendationsPage />} />
           <Route path="/anomalies" element={<AnomaliesPage />} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/huddle" element={<HuddlePage />} />
           <Route path="/assistant" element={<AssistantPage />} />
           <Route path="/models" element={<ModelsPage />} />
           <Route path="/audit" element={canAct(user.role, "admin") ? <AuditPage /> : <Navigate to="/" replace />} />
