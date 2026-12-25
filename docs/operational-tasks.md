@@ -67,4 +67,4 @@ Not built: reminders, a required handoff per shift, shift definitions, or detect
 The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). 
 The assistant also answers a few exact typed forms without a model: overdue tasks, unresolved tasks or issues, restocking tasks needing attention, and handoffs requiring
 follow-up, each optionally "at LOC-A". The whole question must match; one word more and it is not answered from tasks. It reads through the same functions as the Tasks and
-Daily huddle pages, returns only numbers, types and counts, and its status is audited like any question.
+Daily huddle pages, returns only numbers, types and counts, and an answered one is audited like any question (a refused location leaves the usual refusal entry).

@@ -92,3 +92,23 @@ def test_the_question_is_audited(client, world, work):
     answer(client, world, "overdue tasks")
     entry = client.get("/audit", headers=world["adam"], params={"action": "assistant.ask", "limit": 1}).json()["items"][0]
     assert entry["username"] == "vera" and entry["detail"]["tools"] == ["recorded_work"]
+
+
+def test_what_was_not_examined_is_never_denied(client, world, work, monkeypatch):
+    from pharmacortex.api import settings
+    ok(act(client, world, ok(client.get(f"/tasks/{work['restock']}", headers=world["vera"])), "claim"))
+    ok(act(client, world, ok(client.get(f"/tasks/{work['restock']}", headers=world["vera"])), "update", priority="normal"))
+    monkeypatch.setattr(settings, "MAX_PAGE_SIZE", 1)
+    restock = answer(client, world, "Which restocking tasks need attention?")["answer"]
+    assert "No recorded restocking task needs attention" not in restock and "among the first 1 of 2" in restock
+    assert "1 escalation waiting" in answer(client, world, "unresolved issues at LOC-A")["answer"]
+    assert client.post("/handoffs", headers=world["otto"], json={"request_id": "handoff-questions-2", "location_id": "LOC-A"}).status_code == 200
+    handoffs = answer(client, world, "Which handoffs require follow-up?")["answer"]
+    assert "2 handoffs" in handoffs and "Only the first 1" in handoffs
+
+
+def test_handoff_questions_keep_to_the_readers_locations(client, world, work):
+    assert client.post("/handoffs", headers=world["ana"], json={"request_id": "handoff-questions-3", "location_id": "LOC-B"}).status_code == 200
+    out = answer(client, world, "Which handoffs require follow-up?")
+    assert "LOC-B" not in out["answer"] and "1 handoff not yet" in out["answer"]
+    assert ask(client, world, "Which handoffs require follow-up at LOC-B?").status_code == 403

@@ -47,25 +47,33 @@ def answer(session: Session, user: m.User, kind: str, location: str | None) -> d
     if kind == "handoffs":
         found = handoffs.pending_or_all(session, user, location, True, 1, settings.MAX_PAGE_SIZE)
         items, total = found["items"], found["total"]
+        cut = total > len(items)
         head = f"{total} handoff{'' if total == 1 else 's'} not yet acknowledged at {where}." if total else f"No recorded handoff is waiting for acknowledgement at {where}."
         lines, sources = _by_location(items, "handoff"), [f"handoff:{i['id']}" for i in items]
     else:
         found = tasks.listing(session, user, location=location, state="unfinished", kind="restock" if kind == "restock" else None, priority=None,
                               mine=False, overdue=kind == "overdue", escalated=False, page=1, size=settings.MAX_PAGE_SIZE)
         items, total = found["items"], found["total"]
-        waiting = [t for t in items if t["escalation"] and not t["escalation"]["acknowledged_at"]]
+        cut, seen = total > len(items), len(items)
         if kind == "restock":
-            items = [t for t in items if t["overdue"] or t in waiting or t["priority"] != "normal" or not t["owner"]]
-            head = (f"{len(items)} restocking task{'' if len(items) == 1 else 's'} need attention at {where} (overdue, escalated, high or urgent, or without an owner), "
-                    f"of {total} unfinished.") if items else f"No recorded restocking task needs attention at {where}; {total} unfinished."
+            items = [t for t in items if t["overdue"] or (t["escalation"] and not t["escalation"]["acknowledged_at"]) or t["priority"] != "normal" or not t["owner"]]
+            why = "overdue, escalated, high or urgent, or without an owner"
+            if cut:      # only part was examined: say what was found there, and deny nothing about the rest
+                head = f"{len(items)} restocking task{'' if len(items) == 1 else 's'} needing attention ({why}) among the first {seen} of {total} unfinished at {where}."
+            elif items:
+                head = f"{len(items)} restocking task{'' if len(items) == 1 else 's'} need attention at {where} ({why}), of {total} unfinished."
+            else:
+                head = f"No recorded restocking task needs attention at {where}; {total} unfinished."
         elif kind == "overdue":
             head = (f"{total} overdue task{'' if total == 1 else 's'} at {where}, by the server date {found['today']}." if total
                     else f"No recorded task is overdue at {where}, by the server date {found['today']}.")
         else:
-            head = (f"{total} unfinished task{'' if total == 1 else 's'} at {where}, with {len(waiting)} escalation{'' if len(waiting) == 1 else 's'} waiting." if total
+            waiting = tasks.listing(session, user, location=location, state="unfinished", kind=None, priority=None, mine=False, overdue=False,
+                                    escalated=True, page=1, size=1)["total"]      # counted by the database, not from the first page
+            head = (f"{total} unfinished task{'' if total == 1 else 's'} at {where}, with {waiting} escalation{'' if waiting == 1 else 's'} waiting." if total
                     else f"No recorded task is unfinished at {where}.")
-        if total > len(found["items"]):
-            head += f" Only the first {len(found['items'])} were examined; open the Tasks page for the rest."
         lines, sources = _by_location(items, "task"), [f"task:{t['id']}" for t in items]
+    if cut:
+        head += f" Only the first {settings.MAX_PAGE_SIZE} are listed or examined; open the {'Daily huddle' if kind == 'handoffs' else 'Tasks'} page for the rest."
     note = "This covers recorded work only; it says nothing about stock or about work nobody wrote down."
     return {"status": "answered", "answer": "\n".join([head, *lines, note]), "sources": sources[:50]}
