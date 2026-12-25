@@ -13,7 +13,7 @@ levels (read from hl7.org on 2026-12-23), the HL7 v2 reading and the file-based 
 | HL7 v2 | `POST /hl7/adt` over HTTP (no MLLP): `ADT^A04` and `ADT^A08` only, version exactly 2.5, with acknowledgments. It registers and updates **patients**. Duplicates are detected by sending application, facility and control id |
 | FHIR R4 | read and search of `Patient`, `Practitioner`, `PractitionerRole`, plus a public `CapabilityStatement`. JSON only, no writes, no other resources |
 | Records | patients and identifiers, providers, appointments, users, audit log, HL7 message tracking |
-| Dashboard | aggregate endpoints (`/dashboard/summary`, `/dashboard/trends`) over its patient, provider and appointment records |
+| Dashboard | aggregate endpoints (`/dashboard/summary`, `/dashboard/trends`) over its patient, provider and appointment records, and for administrators its HL7 message records |
 | Authentication | a person's username and password for a short-lived bearer token; roles admin, clinician, scheduler, viewer. **No machine or service credential** |
 | Outbound | none found: no HTTP client, webhook or message sender in the application code |
 | Audit | audit events for REST writes, and for patients created or changed through HL7. Its `docs/interoperability.md` says HL7 writes create no audit event; the code at this commit (`hl7_service.py`) does, so that document is out of date |
