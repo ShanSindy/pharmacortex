@@ -9,7 +9,7 @@ A forecast of 3.5 units a week can be exactly right about the average and still 
 the distribution of each future total can be computed exactly (gamma-mixed Poisson for specialty items, Poisson for core items, plus injected spikes and outages) and
 every score split into what no forecaster could remove and what belongs to the method. Calibration at the stated 10/50/80/90/95% levels, 7 days: specialty series
 10.0/49.9/80.2/90.3/95.3% of outcomes. The 3 core series give 8/45/89/97/100% on only 78 points; a separate check on 3000 core observations from seeds used by no
-evaluation gave 10.2/50.7/80.1/89.9/94.9%.
+evaluation gave 10.2/50.7/80.1/89.9/94.9% (a one-off check, not part of the script or its results file).
 
 ## The 72% case
 18 lumpy series, 432 weekly targets (the monitoring view's case).
