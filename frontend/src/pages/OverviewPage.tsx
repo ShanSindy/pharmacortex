@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { useApi } from "../useApi";
+import { useMembership, useScoped } from "../useMembership";
 import type { ExpiryRisk, Overview, RecordAttention, ReviewQueue, StockoutRisk } from "../types";
 import { PageHeader, Stat } from "../components/Page";
 import { DataTable } from "../components/DataTable";
@@ -65,6 +66,32 @@ function Records({ r }: { r: RecordAttention }) {
   );
 }
 
+/** What people have recorded, as of now; kept apart from the model figures above it, which are as of the data date. */
+function RecordedWork() {
+  const who = useMembership();
+  const escalated = useScoped<{ total: number; locations: string[] }>("/tasks?escalated=true&page_size=1", who);
+  const overdue = useScoped<{ total: number; locations: string[] }>("/tasks?overdue=true&page_size=1", who);
+  const unread = useScoped<{ total: number; locations: string[] }>("/handoffs?pending=true&page_size=1", who);
+  const said = (r: typeof escalated) => (r.error || who.error ? "unavailable" : r.data ? r.data.total : "loading");
+  const nowhere = who.data?.locations.length === 0;
+  return (
+    <section className="card" aria-labelledby="work">
+      <h2 id="work">Recorded work</h2>
+      {nowhere ? <p>You are not a member of any location's task team, so no recorded work is shown to you.</p> : (
+        <>
+          <ul className="plain">
+            <li>Escalations waiting: <span className="num">{said(escalated)}</span></li>
+            <li>Overdue tasks: <span className="num">{said(overdue)}</span></li>
+            <li>Handoffs not yet acknowledged: <span className="num">{said(unread)}</span></li>
+          </ul>
+          <p className="muted small">{who.data ? `Counted in your locations only (${who.data.locations.join(", ")}), ` : "Counted "}as recorded now, not as of the data date. Work nobody has recorded is not counted.</p>
+          <p><Link to="/huddle">Open the daily huddle</Link></p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function OverviewPage() {
   const { data, error, loading, reload } = useApi<Overview>("/overview");
   const soGaps = (data?.series ?? 0) - (data?.stockout_assessed ?? data?.series ?? 0);
@@ -98,6 +125,7 @@ export function OverviewPage() {
           </section>
           {data.review_queue && <ReviewQueueCard q={data.review_queue} />}
           {data.records && <Records r={data.records} />}
+          <RecordedWork />
           <ForecastReliability />
           <div className="grid-2">
             <section className="card" aria-labelledby="top-so">

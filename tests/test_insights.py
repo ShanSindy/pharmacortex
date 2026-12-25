@@ -24,6 +24,8 @@ def ask(snap: Snapshot, category: str, **kw):
     if "location_id" in insights.CATEGORIES[category]["filters"]:
         kw.setdefault("location_id", LOC)
     kw.setdefault("forecast", lambda loc, med: {"forecast": 1.0, "interval_80": [0.0, 2.0], "method": "m", "as_of": str(snap.as_of.date()), "source_id": f"forecast:{loc}:{med}"})
+    if category == "tasks":
+        kw.setdefault("tasks", [])                      # read and empty; a query whose tasks were not read is refused
     return insights.query(snap, category, **kw)
 
 
@@ -167,6 +169,9 @@ def test_every_category_answers_over_the_api_and_bad_requests_are_422(client, to
     for c in listed:
         params = {"category": c["category"], **({"location_id": "LOC-A"} if "location_id" in c["filters"] else {})}
         r = client.get("/assistant/query", headers=tokens["vera"], params=params)
+        if c["category"] == "tasks":                    # membership of the location's task team is required (test_task_lookup.py)
+            assert r.status_code == 403, r.text
+            continue
         assert r.status_code == 200, (c["category"], r.text)
         assert r.json()["summary"]
     assert client.get("/assistant/query", headers=tokens["vera"], params={"category": "inventory"}).status_code == 422
