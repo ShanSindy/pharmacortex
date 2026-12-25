@@ -259,12 +259,31 @@ def test_a_long_held_connection_is_logged_without_anything_from_the_request(clie
     assert len(caplog.records) == 1 and "held for" in caplog.records[0].getMessage() and "SELECT" not in caplog.text
 
 
-@pytest.mark.parametrize("question", ["demand forecast for MED-001 at LOC-A", "What does the stored readiness say for MED-001 at LOC-A?"])
-def test_a_typed_question_never_needs_a_second_connection(client, tokens, one_connection, question):
+@pytest.mark.parametrize("question, reads", [
+    ("demand forecast for MED-001 at LOC-A", "forecast"), ("Why is the recommendation for MED-001 at LOC-A limited?", "readiness_evidence")])
+def test_a_typed_question_never_needs_a_second_connection(client, tokens, one_connection, monkeypatch, question, reads):
     """What the question reads is released before anything else, the audit record included, asks the pool for a connection."""
+    from pharmacortex.api import services
+    seen = watching(monkeypatch, services, reads)
     r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": question})
     assert r.status_code == 200, r.text
-    assert one_connection.pool.checkedout() == 0
+    assert seen and one_connection.pool.checkedout() == 0
+
+
+def test_a_failed_readiness_read_releases_its_connection(client, monkeypatch):
+    from sqlalchemy import select
+
+    from pharmacortex.api import db, services
+
+    def broken(*a, **k):
+        raise ValueError("unreadable")
+
+    monkeypatch.setattr(services, "read_snapshot", broken)
+    with db.session() as s:
+        s.execute(select(1))
+        with pytest.raises(ValueError):
+            services.readiness_evidence(s)
+        assert held() == 0
 
 
 @pytest.mark.parametrize("path, params", [("/forecast/LOC-A/MED-001", {}), ("/assistant/query", {"category": "forecast", "location_id": "LOC-A"})])

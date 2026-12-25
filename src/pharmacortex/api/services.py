@@ -374,10 +374,11 @@ def readiness_evidence(session: Session) -> dict[tuple[str, str], dict[str, Any]
     """Stored readiness view of the LATEST recommendation of every (location, medication), read once (one row per series, so the size is bounded by the catalog,
     not by how many recommendations were generated). The view is validated by `read_snapshot`; nothing is recomputed."""
     latest = select(func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id).scalar_subquery()
-    out = {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
-           for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
-    session.commit()          # read: whoever asked may go on to work for seconds (a model answer), without a connection
-    return out
+    try:
+        return {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
+                for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
+    finally:
+        session.rollback()    # a read only, failed or not: whoever asked may go on to work for seconds (a model answer), without a connection
 
 
 def review_times(session: Session, recs: list[m.Recommendation]) -> dict[int, str]:

@@ -477,7 +477,7 @@ def create_app() -> FastAPI:
         out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session),
                             llm_enabled=settings.assistant_llm_enabled(), structured=True,
                             forecast=lambda loc, med: services.forecast(session, loc, med))
-        session.commit()          # the record below takes its own connection
+        session.rollback()        # nothing was written here, and the record below takes its own connection
         audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"], repaired=out.get("repaired", False),
                      reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200],
                      location=body.location, status=out.get("status"))
