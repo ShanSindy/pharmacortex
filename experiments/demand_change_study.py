@@ -3,7 +3,7 @@
     python experiments/demand_change_study.py [--out docs/results/demand_change_development.json]
 
 The earlier studies used an almost constant generator, which favours long memory. This one has its own small generator, so that each situation can be switched on
-alone and scored against the true expected demand. Seeds 9211-9213 are development seeds used by no other evaluation; no validation, hold-out or sealed seed is used.
+alone and scored against the true expected demand. Seeds 9211-9213 are development seeds used by no other reported evaluation; no validation, hold-out or sealed seed is used.
 
 Questions, written before the first run:
   Q1 After a change in use (step up, step down, discontinuation, trend, new item), how much worse are long averages and SBA than short ones, and than TSB?
@@ -39,7 +39,7 @@ SCENARIOS = ("stable", "step_up", "step_down", "discontinued", "trend", "seasona
 RECORDS = ("missing_unknown", "missing_as_zero", "censored_as_demand", "censored_excluded", "censored_empty_shelf_excluded")
 METHODS = ("served_fallback", "ma28", "ma182", "history_mean", "sba_a0.03", "sba_a0.1", "tsb_a0.03", "tsb_a0.1", "seasonal_naive", "pooled_season")
 DECIDE_LEVEL, REVIEW, LEAD, SHELF = 0.95, 7, 3, 150
-LEADS, LEAD_P = np.array([2, 3, 4, 9]), np.array([0.35, 0.35, 0.2, 0.1])      # variable lead time, mean 3.1 days
+LEADS, LEAD_P = np.array([2, 3, 4, 9]), np.array([0.35, 0.35, 0.2, 0.1])      # variable lead time, mean 3.45 days
 DATES = pd.date_range("2025-01-01", periods=DAYS)
 
 
@@ -246,6 +246,11 @@ def evaluate(cases: list[tuple[dict, np.ndarray]], decisions: bool) -> dict:
     return out
 
 
+def mean_lead_cover() -> float:
+    """Days of demand to cover when planning on the mean lead time: not rounded, so that the baseline is not under-planned."""
+    return REVIEW + float(LEADS @ LEAD_P) - 1
+
+
 def lead_time_case() -> dict:
     """Stable demand, variable lead time: order up to a quantile of demand over the mean cover, or over the mixture of possible covers."""
     plans: dict[str, list] = {"mean_lead": [], "lead_distribution": [], "longest_lead": []}
@@ -254,8 +259,8 @@ def lead_time_case() -> dict:
         W = pd.DataFrame(w["demand"], index=DATES)
         leads = np.random.default_rng([seed, 5]).choice(LEADS, size=(SERIES_PER_SEED, DAYS), p=LEAD_P)
         per_day = W.expanding(min_periods=56).mean().to_numpy()
-        ratios = {int(c): dispersion(W, int(c)) for c in {REVIEW + int(x) - 1 for x in LEADS} | {REVIEW + round(float(LEADS @ LEAD_P)) - 1}}
-        mean_cover = REVIEW + round(float(LEADS @ LEAD_P)) - 1
+        ratios = {int(c): dispersion(W, int(c)) for c in {REVIEW + int(x) - 1 for x in LEADS} | {round(mean_lead_cover())}}
+        mean_cover = mean_lead_cover()
         covers = [REVIEW + int(x) - 1 for x in LEADS]
         grid = np.arange(0, 201)
         mix = np.zeros((len(grid), DAYS, SERIES_PER_SEED))
@@ -266,7 +271,7 @@ def lead_time_case() -> dict:
             size = mean / np.where(over, ratio - 1, 1)
             for k in grid:
                 mix[k] += p * np.where(over, stats.nbinom.cdf(k, size, size / (size + mean)), stats.poisson.cdf(k, mean))
-        targets = {"mean_lead": quantile(np.nan_to_num(per_day) * mean_cover, ratios[mean_cover], DECIDE_LEVEL), "lead_distribution": (mix < DECIDE_LEVEL).sum(axis=0).astype(float),
+        targets = {"mean_lead": quantile(np.nan_to_num(per_day) * mean_cover, ratios[round(mean_cover)], DECIDE_LEVEL), "lead_distribution": (mix < DECIDE_LEVEL).sum(axis=0).astype(float),
                    "longest_lead": quantile(np.nan_to_num(per_day) * max(covers), ratios[max(covers)], DECIDE_LEVEL)}
         for name, up_to in targets.items():
             for i in range(SERIES_PER_SEED):

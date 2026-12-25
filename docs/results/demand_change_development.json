@@ -6794,10 +6794,10 @@
  },
  "variable_lead_time": {
   "mean_lead": {
-   "fill_rate": 0.9635,
-   "units_on_hand_per_item": 9.129,
+   "fill_rate": 0.9685,
+   "units_on_hand_per_item": 9.531,
    "expired_units": 0,
-   "weekly_target_change_share": 0.0083
+   "weekly_target_change_share": 0.0079
   },
   "lead_distribution": {
    "fill_rate": 0.9726,

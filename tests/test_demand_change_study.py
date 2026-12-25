@@ -45,7 +45,7 @@ def test_unrecorded_and_censored_records_differ_only_where_they_should():
     np.testing.assert_array_equal(np.isnan(excluded), short)
 
 
-def test_the_committed_results_are_what_the_script_produces():
+def test_a_sample_of_the_committed_results_is_reproduced():
     """One scenario, recomputed; the whole study takes about a minute and is not repeated here."""
     stored = json.loads((ROOT / "docs" / "results" / "demand_change_development.json").read_text(encoding="utf-8"))
     fresh = study.study(scenarios=("step_down",), records=())
@@ -66,3 +66,8 @@ def test_dropping_short_days_selects_on_the_demand_being_estimated():
     d = study.censoring_diagnosis()
     assert d["true_demand_on_days_dropped_as_short"] > d["true_demand_all_days"] > d["true_demand_on_days_kept"]
     assert d["true_demand_kept_on_empty_shelf_days"] == 0
+
+
+def test_planning_on_the_mean_lead_time_uses_the_mean_not_a_rounded_one():
+    assert study.LEADS @ study.LEAD_P == pytest.approx(3.45)
+    assert study.mean_lead_cover() == pytest.approx(study.REVIEW + 3.45 - 1)
