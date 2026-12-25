@@ -54,7 +54,7 @@ def create_app() -> FastAPI:
     # Both handlers are plain functions on purpose: they then run in a worker thread. A blocking database write on the event loop stalls every request.
     @app.exception_handler(PoolTimeout)
     def busy(request: Request, exc: PoolTimeout) -> JSONResponse:
-        log.warning("no database connection was free (%s) path=%s", db.engine().pool.status(), request.url.path)      # counts only, nothing from the request
+        log.warning("no database connection was free (%s) path=%s", db.engine().pool.status(), request.url.path)      # counts and the path: no parameters, body, user or token
         return JSONResponse({"error": {"code": 503, "message": "the service is busy; try again"}}, status_code=503, headers={"Retry-After": "2"})
 
     @app.exception_handler(Exception)
@@ -477,6 +477,7 @@ def create_app() -> FastAPI:
         out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session),
                             llm_enabled=settings.assistant_llm_enabled(), structured=True,
                             forecast=lambda loc, med: services.forecast(session, loc, med))
+        session.commit()          # the record below takes its own connection
         audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"], repaired=out.get("repaired", False),
                      reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200],
                      location=body.location, status=out.get("status"))

@@ -51,10 +51,11 @@ class Analytics:
     def _load(self, session: Session) -> None:
         signature = repo.data_signature(session)          # read before loading: a change made while loading then shows as stale, not as current
         ds = repo.load_dataset(session)
-        self.ds = ds
-        self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
-        self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
-        self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+        as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
+        snap = Snapshot(ds, as_of) if as_of is not None else None
+        W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+        self.ds, self.as_of, self._W = ds, as_of, W
+        self._snap = snap                                 # last: `ready` is true only once everything it vouches for is there
         self.signature = signature                        # published after the snapshot, so it never vouches for an older one
 
     def stockout_prob(self, loc: str, med: str) -> dict[str, Any]:
@@ -80,10 +81,12 @@ STATE = Analytics()
 
 def active_router(session: Session) -> tuple[dict[str, Any], int | None]:
     mv = session.scalar(select(m.ModelVersion).where(m.ModelVersion.name == "forecast_router", m.ModelVersion.status == "active"))
-    if mv is None:
+    found = None if mv is None else (mv.config, mv.id)
+    session.commit()          # the configuration is read: the caller computes without a connection
+    if found is None:
         return DEFAULT_ROUTER, None
     import json
-    return load_config(json.dumps(mv.config)), mv.id
+    return load_config(json.dumps(found[0])), found[1]
 
 
 def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> dict[str, Any]:
@@ -151,7 +154,6 @@ def current_stockout_estimate(loc: str, med: str) -> dict[str, Any]:
 def forecast_monitoring(session: Session) -> dict[str, Any]:
     """Past windows of the served forecasts against recorded demand, for the active configuration. Report only: reads, computes, writes nothing."""
     cfg, model_id = active_router(session)
-    session.commit()          # the configuration is read: compute without a connection
     ds = STATE.ds
     assert ds is not None
     if not len(ds.demand):         # nothing to compare a forecast with: say so instead of failing
@@ -372,8 +374,10 @@ def readiness_evidence(session: Session) -> dict[tuple[str, str], dict[str, Any]
     """Stored readiness view of the LATEST recommendation of every (location, medication), read once (one row per series, so the size is bounded by the catalog,
     not by how many recommendations were generated). The view is validated by `read_snapshot`; nothing is recomputed."""
     latest = select(func.max(m.Recommendation.id)).group_by(m.Recommendation.location_id, m.Recommendation.med_id).scalar_subquery()
-    return {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
-            for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
+    out = {(r.location_id, r.med_id): {"recommendation_id": r.id, "as_of": str(r.as_of), "status": r.status, "readiness": read_snapshot(r.rationale)}
+           for r in session.scalars(select(m.Recommendation).where(m.Recommendation.id.in_(latest)))}
+    session.commit()          # read: whoever asked may go on to work for seconds (a model answer), without a connection
+    return out
 
 
 def review_times(session: Session, recs: list[m.Recommendation]) -> dict[int, str]:

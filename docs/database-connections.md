@@ -3,8 +3,8 @@
 The application keeps at most 10 connections (5 plus 5 overflow) and waits 10 s for one. Neither figure was changed to fix what is described here.
 
 ## Rules the code follows
-* **No connection is held while the application computes.** The role check ends its read, endpoints read before or after their computation, and the cold analytics over
-  every series run once at a time.
+* **Connections are given back before long computation.** The role check ends its read, endpoints read before or after their computation, and the cold analytics over
+  every series run once at a time. A typed question also gives its connection back before the audit record takes one. Exceptions are listed under "Still true".
 * **No connection is held across a thread hop.** Endpoints run on worker threads, and FastAPI validates their results on another one before it closes the session.
   `ReleasingRoute` (`api/routing.py`) closes the session on the endpoint's own thread. Without this, every thread can be waiting for a connection while every
   connection waits for a thread.
@@ -33,4 +33,6 @@ not a capacity promise.
 * The first requests after a start wait several seconds: computing every series takes about 5 s of processor time.
 * The computation is not parallel, so a burst is served at the speed of one processor. While many requests wait, other endpoints are slower too.
 * Sign-ins beyond the password verifier's limit are refused with 503 by design; that is a separate limit.
+* The one load of the data after a start builds its in-memory tables while holding its connection.
+* A request refused as busy after its change was committed (the follow-up read timed out) still answers 503; retrying a task creation with the same `request_id` is safe.
 * `/recommendations/generate` still computes inside its write transaction and holds one connection while it does.

@@ -216,10 +216,12 @@ def test_a_request_the_caller_abandons_returns_its_connection(client, tokens, on
 
 def test_simultaneous_sign_ins_are_answered_and_leave_no_connection_behind(client, tokens, one_connection):
     def sign_in():
-        return client.post("/auth/login", json={"username": "vera", "password": "vera-test-password-123"}).status_code
+        r = client.post("/auth/login", json={"username": "vera", "password": "vera-test-password-123"})
+        assert r.status_code == 200 or "authentication is busy" in r.text, r.text      # the bounded password verifier, never a pool timeout
+        return r.status_code
 
     replies = together(12, sign_in)
-    assert set(replies) <= {200, 503} and 200 in replies, replies      # 503 is the bounded password verifier, never a server error
+    assert 200 in replies, replies
     assert one_connection.pool.checkedout() == 0
 
 
@@ -246,12 +248,59 @@ def test_a_long_held_connection_is_logged_without_anything_from_the_request(clie
     from sqlalchemy import select
 
     from pharmacortex.api import db
-    monkeypatch.setattr(db, "SLOW_HOLD_SECONDS", 0.05)
+    monkeypatch.setattr(db, "SLOW_HOLD_SECONDS", 1.0)
     with caplog.at_level("WARNING", logger="pharmacortex.db"):
         with db.session() as s:
             s.execute(select(1))
         assert not caplog.records
         with db.session() as s:
             s.execute(select(1))
-            time.sleep(0.1)
+            time.sleep(1.2)
     assert len(caplog.records) == 1 and "held for" in caplog.records[0].getMessage() and "SELECT" not in caplog.text
+
+
+@pytest.mark.parametrize("question", ["demand forecast for MED-001 at LOC-A", "What does the stored readiness say for MED-001 at LOC-A?"])
+def test_a_typed_question_never_needs_a_second_connection(client, tokens, one_connection, question):
+    """What the question reads is released before anything else, the audit record included, asks the pool for a connection."""
+    r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": question})
+    assert r.status_code == 200, r.text
+    assert one_connection.pool.checkedout() == 0
+
+
+@pytest.mark.parametrize("path, params", [("/forecast/LOC-A/MED-001", {}), ("/assistant/query", {"category": "forecast", "location_id": "LOC-A"})])
+def test_no_connection_is_held_while_a_forecast_is_computed(client, tokens, monkeypatch, path, params):
+    from pharmacortex.api import services
+    seen = watching(monkeypatch, services, "forecast_with")
+    assert client.get(path, headers=tokens["vera"], params=params).status_code == 200
+    assert seen and set(seen) == {0}, seen
+
+
+def test_the_remaining_cold_computations_run_one_at_a_time(client, tokens, monkeypatch):
+    from pharmacortex.api import services
+    assert client.get("/overview", headers=tokens["vera"]).status_code == 200
+    owned = []
+
+    def watch(target, name):
+        real = getattr(target, name)
+
+        def wrapped(*a, **k):
+            owned.append((name, services._compute_lock._is_owned()))
+            return real(*a, **k)
+
+        monkeypatch.setattr(target, name, wrapped)
+
+    watch(services, "record_attention")
+    watch(type(services.STATE.snap), "expiry_risk")
+    assert client.get("/overview", headers=tokens["vera"]).status_code == 200
+    assert {n for n, _ in owned} == {"record_attention", "expiry_risk"} and all(held_lock for _, held_lock in owned), owned[:5]
+
+
+def test_a_pool_timeout_inside_a_typed_question_is_reported_as_busy(client, tokens, monkeypatch):
+    from pharmacortex.api import services
+
+    def exhausted(*a, **k):
+        raise sa_exc.TimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(services, "forecast", exhausted)
+    r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": "demand forecast for MED-001 at LOC-A"})
+    assert r.status_code == 503, r.text
