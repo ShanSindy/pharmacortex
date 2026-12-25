@@ -18,13 +18,14 @@ sends an order, and returns nothing that another system could act on automatical
 | purchase order and receipt records | free-text notes |
 | daily demand totals per location and medication (by documented CSV, see the assessment) | recommendations or risk estimates flowing back as instructions |
 
-A message carrying a patient-bearing resource or field is rejected as a whole, not stripped and accepted.
+Acceptance is by **allowlist**: only the resources and elements named in the contract are accepted. Anything else, including narrative, notes, extensions,
+contained resources and patient references (such as `SupplyDelivery.patient`), rejects the whole file. Nothing is stripped and accepted.
 
 ## Applicable standards
 | Need | Candidate | Note |
 |---|---|---|
 | Item, location, supplier identity | FHIR `Medication` or `InventoryItem`, `Location`, `Organization`, each with `Identifier.system` + `value` | `InventoryItem` is R5 and immature |
-| Units | UCUM codes in `Quantity` | PharmaCortex counts unitless "units"; a unit must be agreed per item before any quantity is accepted |
+| Units | UCUM codes in `Quantity` where one exists | PharmaCortex counts unitless "units". UCUM has no standard code for a tablet or a pack beyond annotations such as `{tablet}`, so count units need an agreed convention per item |
 | Orders and receipts | `SupplyRequest`, `SupplyDelivery` | low maturity; read only |
 | Stock snapshots | `InventoryReport` (R5 only), or the CSV contract | |
 | Errors | `OperationOutcome` | only if a FHIR API is offered |
@@ -32,12 +33,12 @@ A message carrying a patient-bearing resource or field is rejected as a whole, n
 
 ## Identifier mapping
 * Never match on names. Each external identifier is the pair (system, value) and maps to exactly one internal identifier through a maintained table with validity dates.
-* Synthetic systems use an obviously invented namespace such as `urn:synthetic:medibridge:medication`. Do not invent values in real code systems (NDC, RxNorm, GTIN).
-* Unknown, retired or many-to-one mappings reject the record and are listed for a person. No automatic creation of medications or locations.
-* Pack size and unit conversion are explicit in the mapping; a missing factor rejects the record.
+* Synthetic systems use an obviously invented namespace such as `https://example.org/synthetic/medibridge/medication`. Do not invent values in real code systems (NDC, RxNorm, GTIN).
+* An unknown, retired or ambiguous mapping rejects the **file**; all offending records are listed for a person. No automatic creation of medications or locations.
+* Pack size and unit conversion are explicit in the mapping; a missing factor rejects the file.
 
 ## Validation
-In order, failing the whole file at the first stage that fails: size and encoding; declared contract and FHIR version; schema; no prohibited resource or field; all
+In order, failing the whole file at the first stage that fails: size and encoding; declared contract and FHIR version; schema; only allowlisted resources and elements; all
 identifiers mapped; units known; quantities whole and not negative; dates in order and not after the file's as-of time; no conflict with records already accepted.
 Missing days stay missing, never zero. A partial snapshot is marked partial and must not read as "everything else is zero".
 
@@ -49,11 +50,18 @@ Missing days stay missing, never zero. A partial snapshot is marked partial and 
 
 ## Error handling
 All or nothing in one transaction. A rejection reports stage, record position and reason, without echoing values. The same file again is a no-op; the same identifier
-with different content is held for a person. No automatic retry of a rejected file. A feed that has stopped shows as stale data through the existing data dates.
+with different content is held for a person. No automatic retry of a rejected file.
+
+**A feed that stops is not detected today.** Screens would go on showing the old data date, but nothing flags it: the staleness rules compare records with the newest
+data date, not with the clock. An import would need to record its last success, an expected interval, and a refresh of the running application's loaded snapshot.
 
 ## Auditability
 Every attempt records source, manifest hash, contract version, actor, time and counts, accepted or rejected, without payload contents. Each stored row should be
 traceable to the import that produced it; **the schema has no such column today**, so this needs a migration before any import.
+
+## What would have to be built
+Import lineage, a replay record and the identifier mapping each need new tables. The only importer today **replaces all data**, including recommendations, so an
+incremental import is new work. Marking a snapshot as partial has no column either.
 
 ## Limitations
 * No producer, contract or sample from MediBridge has been seen.

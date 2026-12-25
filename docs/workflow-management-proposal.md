@@ -4,7 +4,7 @@ Status: **proposal for review. Nothing here is implemented.** It concerns operat
 invented for a synthetic pharmacy; none reproduces a real organisation's procedure.
 
 ## The problem
-PharmaCortex says what needs attention (risks, gaps, open orders, recommendations awaiting review). It records nothing about who is dealing with it. Staff would
+PharmaCortex says what needs attention (risks, gaps, open orders, recommendations awaiting review). Beyond the reviewer and note on a recommendation, it records nothing about who is dealing with it. Staff would
 still track that elsewhere, and the next shift could not tell "seen and handled" from "not noticed".
 
 ## What exists to build on
@@ -16,55 +16,75 @@ still track that elsewhere, and the next shift could not tell "seen and handled"
 | Guided lookups and the overview | the facts a task or huddle points to |
 | Snapshot data date | says how old the facts were when someone acted |
 
+## Decisions taken for the first implementation
+The maintainer asked for a narrow, nonclinical first implementation. The choices below were made by the engineering work and are open to change at review.
+
+| Question | Decision |
+|---|---|
+| In scope for this project? | Yes, as operational coordination only |
+| Which role may work tasks? | No new rank in viewer < analyst < admin. A **per-location task grant**, given by an operator, lets any signed-in user work tasks at that location. Administrators may work tasks everywhere. So floor staff need not also get recommendation review |
+| Location permission first? | Yes for writes, and denied by default. Reading stays open, as for every other record in the application |
+| Free text? | A short title and short notes, under the rules in "Free text" below |
+
 ## Scope by requested area
-| Area | Proposal | Phase |
+| Area | Proposal | Slice |
 |---|---|---|
-| Outstanding tasks | A task with title, location, owner, due time, state and history | 1 |
-| Ownership and completion tracking | Part of the task: claim, hand over, complete with a note | 1 |
-| Restocking coordination | A task linked to a recommendation or open order. **It never creates, changes or sends an order** | 1 |
-| Issue escalation | A task flagged for a named role or person, with a reason; acknowledged separately from completion | 2 |
-| Shift handoff | A note per location and shift that lists open tasks as they stood, plus free text, acknowledged by the next person | 2 |
-| Daily huddle | A read-only page: today's overview figures, open and overdue tasks, unacknowledged escalations. No new table | 3 |
-| Medication preparation queue | **Not proposed.** A preparation queue is driven by patient orders, which this project must not hold. A queue of non-patient restocking work is covered by tasks | none |
+| Outstanding tasks | A task with title, location, kind, priority, owner, due date, state and history | 1 |
+| Ownership and completion tracking | Claim, assign, release, complete, cancel, reopen with a reason | 1 |
+| Escalation | A flag with a reason, acknowledged by a different person, separate from completion | 1 |
+| Restocking coordination | A task that points to a recommendation or order. **It never creates, changes or sends an order.** Accepting a recommendation is not an order either, and completing a task changes neither the recommendation, the order nor stock | 1 |
+| Shift handoff | A record per location listing the unfinished tasks as they stood, plus a short note, acknowledged by a different person | 2 |
+| Daily huddle | A read-only page over tasks, escalations, handoffs and the existing overview figures. No new table | 2 |
+| Medication preparation queue | **Not proposed.** A preparation queue is driven by patient orders, which this project must not hold | none |
 
-## Data model (phase 1)
+## Data model
 ```
-task        id, location_id, med_id?, kind (restock | check_records | follow_up | other), title, source_kind?, source_id?, source_data_date?,
-            state (open | in_progress | done | cancelled), owner?, due_at?, created_by, created_at, version
-task_event  id, task_id, at, actor, from_state?, to_state?, from_owner?, to_owner?, note?          (append only)
+task_grant   user_id, location_id                                   (who may write tasks where)
+task         id, location_id, med_id?, kind, priority, title, state, owner?, due_date?,
+             recommendation_id?, po_id?, source_data_date?, escalation fields, created_by, created_at, updated_at, version
+task_event   id, task_id, at, actor, action, from_state?, to_state?, owner?, note?          (no update, no delete by the application)
+handoff      id, location_id, note, items (task id, title, state, priority, owner, due date as they stood), created_by/at, acknowledged_by/at   (slice 2)
 ```
-* `source_*` points at the record that prompted the task. The task stores the pointer and the data date, **not a copy of the figure**; the page reads the current value
-  through the existing shared services and says when it has changed or can no longer be assessed.
-* States: `open` to `in_progress` or `cancelled`; `in_progress` to `open`, `done` or `cancelled`. `done` and `cancelled` are final; a recurrence is a new task.
-* No computed priority or score. A due time and an explicit escalation are set by people.
-* Completing a task says a person finished their work. It does not mean the underlying risk is gone, and the page must not imply it.
+* Kinds: restock, supply shortage, inventory discrepancy, equipment, supplier follow-up, expiry review, other. Priority is set by a person. Nothing is computed or scored.
+* States: `open` to `in_progress` or `cancelled`; `in_progress` to `open`, `done` or `cancelled`; `done` or `cancelled` back to `open` only by reopening, with a reason.
+  `in_progress` requires an owner and `open` may have a proposed one or none. The database enforces the first rule.
+* A task stores a pointer to the record that prompted it and the data date at that moment, **not a copy of any figure**. A page may show the current value, with its own
+  data date, beside the task's date. It cannot say that a value *changed*, because no earlier value is kept.
 
-## API and permissions
-* Read: viewer. Create, claim, update own task: a new permission to decide on (reusing `analyst` would give floor staff recommendation review as well).
-* Reassign or cancel another person's task: admin, or the task's creator.
-* Every write sends the `version` it read; a mismatch returns 409 (two people claiming one task).
-* Each write adds a `task_event` and an audit entry in the same transaction.
-* No deletion through the application.
+## Reseeding
+`cli seed` replaces the whole synthetic world, and identifiers such as `MED-001` or a purchase order number can then mean something else. Tasks and handoffs are
+therefore **deleted by a reseed**, with the recommendations, as part of the same transaction. Task grants are tied to a location and go too. The audit log is kept.
+The browser-test setup reseeds the development database, so this applies there as well.
+
+## Two dates that must not be mixed
+Inventory figures are as of the **data date** of the synthetic snapshot. Task timestamps and "overdue task" use the **server's UTC date**. Pages label both, and an
+overdue task is never merged with an overdue purchase order, which is measured against the data date.
+
+## Permissions and concurrency
+* Read: any signed-in user. Create, claim, comment, escalate: a grant for the task's location, or administrator.
+* Change the owner, complete or release: the current owner, the creator or an administrator. An administrator or the creator can take back a task whose owner is gone.
+* An owner must be an active user who may work tasks at that location. A task never changes location.
+* Every write sends the `version` it read. The row is locked, the version compared, and a mismatch returns 409.
+* Each write adds a `task_event` and an audit entry in one transaction. Creation carries a client-chosen request id, so a repeated submission does not create a second task.
+* The application cannot delete a task, or update or delete an event: the migration must revoke those privileges, since the runtime role otherwise gets all four by default.
+
+## Free text
+Title and notes are short and carry an on-screen statement that only synthetic, non-patient information belongs there. Validation **cannot** make free text safe.
+Text is never copied into the audit log and never returned by the assistant. Because events cannot be deleted by the application, removing text typed by mistake needs
+a database administrator acting as the schema owner; that limit is accepted for synthetic data and would not be for real use.
 
 ## Risks
 | Risk | Treatment |
 |---|---|
-| Patient information typed into free text | no patient fields, short length limits, on-screen statement of synthetic data only. Free text **cannot** be made safe by validation; this is the main reason to keep scope small |
+| Patient information typed into free text | no patient fields, short limits, the statement above. This is the main reason to keep scope small |
 | Tasks mistaken for orders or clinical instructions | wording, no order actions, no medication-administration kinds |
-| A stale task list trusted as complete | show data date and "no tasks recorded" rather than "nothing to do" |
+| A stale or empty task list trusted as complete | show the data date and "no tasks recorded" rather than "nothing to do" |
 | Alerts turned into tasks automatically | not proposed: it produces noise and implies a threshold nobody approved |
-| Scope growth into a general ticket system | the phases below, each reviewed before the next |
+| Scope growth into a general ticket system | the slices above, each reviewed before the next |
 
 ## Delivery
-1. **Phase 1:** `task` and `task_event`, API, one Tasks page, "create task" from an overview row. Migration with downgrade; tests for permissions, transitions,
-   concurrent claims and history.
-2. **Phase 2:** escalation and handoff.
-3. **Phase 3:** huddle page.
+1. **Slice 1:** grants, tasks, events, escalation, restocking pointers, API and a Tasks page. Migration with downgrade; tests for permissions, transitions,
+   concurrent claims, duplicate submissions, history and privileges.
+2. **Slice 2:** handoff and huddle.
 
-The assistant stays read-only throughout: it may list tasks through a guided lookup and can never create or change one.
-
-## Decisions needed before any code
-1. Is this within the project's purpose, or a separate product?
-2. Which role may work tasks: a new one, or an existing one?
-3. Is location-level permission required first?
-4. Should free text exist at all in phase 1, or only fixed kinds with a short title?
+The assistant stays read-only throughout: it may list tasks through a guided lookup, without their free text, and can never create or change one.
