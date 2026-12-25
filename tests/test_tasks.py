@@ -389,3 +389,24 @@ def test_an_assigned_open_task_can_be_released_and_an_update_records_what_change
     task = ok(act(client, world, task, "update", clear_due_date=True))
     assert task["history"][-1]["changes"] == "due date 2030-01-02 to none" and task["due_date"] is None
     assert act(client, world, task, "update", priority="urgent").status_code == 422
+
+
+def test_a_reused_request_id_does_not_point_at_a_task_the_caller_can_no_longer_see(client, world):
+    from pharmacortex.api import db
+    first = ok(make(client, world, "vera", request_id="reused-form-id"))
+    with db.session() as s:
+        s.execute(text("update task_grants set location_id = 'LOC-B' where user_id = (select id from users where username = 'vera')"))
+        s.commit()
+    r = make(client, world, "vera", request_id="reused-form-id", location_id="LOC-B")
+    assert r.status_code == 409 and "task_id" not in r.text and f"task {first['id']}" not in r.text
+
+
+def test_revoking_a_supervisor_records_that_supervision_was_removed(client, world):
+    from pharmacortex import cli
+    from pharmacortex.api import db
+    from pharmacortex.api import models as m
+    supervise("otto")
+    cli.task_grant(type("A", (), {"cmd": "revoke-tasks", "username": "otto", "location": "LOC-A"})())
+    with db.session() as s:
+        last = s.scalars(select(m.AuditLog).where(m.AuditLog.action == "task.revoke").order_by(m.AuditLog.id.desc()).limit(1)).one()
+    assert last.detail["supervisor"] == "yes"

@@ -29,6 +29,7 @@ removes supervision. Revoking ends reading and writing at once, including of the
 
 A list or count covers only the caller's locations. Asking for another location is refused (403); opening or acting on a task of another location is answered exactly like
 a task that does not exist (404). Both are audited. The audit log itself remains readable by administrators only, and carries no titles or notes. There is no export.
+The two answers are the same; their timing and the audit entry differ, and task numbers are sequential, so they are not secret.
 This is an engineering control on synthetic data, not a reviewed hospital access policy or a compliance claim.
 
 ## Consistency

@@ -46,6 +46,7 @@ def task_grant(args: argparse.Namespace) -> None:
         elif args.cmd == "grant-tasks" and grant is not None and grant.supervisor != supervisor:
             grant.supervisor = supervisor
         elif args.cmd == "revoke-tasks" and grant is not None:
+            supervisor = grant.supervisor          # what is being taken away
             s.delete(grant)
         else:
             print("nothing to change")

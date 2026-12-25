@@ -231,9 +231,21 @@ export default function TasksPage() {
   const size = 25;
   const access = useApi<Access>("/tasks/access");
   const nowhere = access.data?.locations.length === 0;
-  const { data, error, loading, reload } = useApi<{ items: Task[]; total: number; today: string; data_as_of: string | null }>(
-    `/tasks${qs({ location: loc, state, mine: mine ? "true" : "", overdue: overdue ? "true" : "", escalated: escalated ? "true" : "", page, page_size: size })}`);
-  const filtered = !!(loc || mine || overdue || escalated || state !== "unfinished");
+  // a location the reader does not belong to is never asked for: the filter falls back to their own locations
+  const place = access.data?.locations.includes(loc) ? loc : "";
+  const { data, error, loading, reload } = useApi<{ items: Task[]; total: number; locations: string[]; today: string; data_as_of: string | null }>(
+    access.data && !nowhere ? `/tasks${qs({ location: place, state, mine: mine ? "true" : "", overdue: overdue ? "true" : "", escalated: escalated ? "true" : "", page, page_size: size })}` : null);
+  // membership can be withdrawn while the page is open: a refusal, or a different scope in an answer, drops what was read and asks again
+  const { cache } = useSession();
+  const scope = data?.locations.join();
+  const mine_ = access.data?.locations.join();
+  const reloadAccess = access.reload;
+  useEffect(() => {
+    if (mine_ === undefined || (!error && (scope === undefined || scope === mine_))) return;
+    if (!error) { cache.clear(); setActive(null); }
+    reloadAccess();
+  }, [error, scope, mine_, cache, reloadAccess]);
+  const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
   const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
   const leaveForm = () => { setCreating(false); if (params.get("recommendation")) setParams({}, { replace: true }); };
@@ -242,7 +254,7 @@ export default function TasksPage() {
     <div className="page">
       <PageHeader title="Operational tasks">Who is following up on what. A task never orders, receives or adjusts stock, and it contains no patient information.</PageHeader>
       <div className="toolbar">
-        <LocationSelect value={loc} onChange={set(setLoc)} only={access.data?.locations ?? []} />
+        <LocationSelect value={place} onChange={set(setLoc)} only={access.data?.locations ?? []} />
         <div className="field"><label htmlFor="t-state">Show</label>
           <select id="t-state" value={state} onChange={(e) => set(setState)(e.target.value)}>
             <option value="unfinished">Unfinished</option>{Object.entries(STATES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="all">All</option>
@@ -259,7 +271,7 @@ export default function TasksPage() {
       {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onClose={() => setActive(null)} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
-      {data && !nowhere && (
+      {data && !error && !nowhere && (
         <>
           <p className="muted small">Overdue is judged against today, {data.today} (UTC). Inventory figures elsewhere are as of the data date, {data.data_as_of ?? "unknown"}.</p>
           <DataTable<Task> caption="Tasks" captionHidden rows={data.items} rowKey={(t) => String(t.id)}

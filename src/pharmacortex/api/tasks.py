@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import and_, case, func, select
+from sqlalchemy import text as sql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,7 +46,7 @@ FROM_STATES: dict[str, tuple[str, ...]] = {
     "claim": ("open",), "assign": UNFINISHED, "release": UNFINISHED, "complete": ("in_progress",), "cancel": UNFINISHED, "reopen": CLOSED,
     "comment": UNFINISHED + CLOSED, "escalate": UNFINISHED, "acknowledge": UNFINISHED, "update": UNFINISHED,
 }
-# who may do it, besides holding a grant for the location: "any" = every grant holder; otherwise the owner, the creator or an administrator
+# who may do it, besides holding a grant for the location: "any" = every grant holder; otherwise the owner, the creator, a supervisor of the location or an administrator
 OPEN_TO_ALL = ("claim", "comment", "escalate", "acknowledge")
 
 
@@ -185,12 +186,15 @@ def create(session: Session, user: m.User, body: NewTask) -> dict[str, Any]:
         t = session.scalar(select(m.Task).where(m.Task.created_by == user.id, m.Task.request_id == body.request_id))
         if t is None:
             return None
+        if not may_write(session, user, t.location_id):      # not even its number: the caller has left that location
+            raise HTTPException(409, "this form was already used; reload and try again")
         if t.request_hash != fingerprint:      # never answer "recorded" for details that were not recorded
             raise HTTPException(409, {"message": f"task {t.id} was already recorded from this form with different details", "task_id": t.id})
         return {**_detail(session, t), "duplicate": True}
 
     if (again := repeated()) is not None:
         return again
+    session.execute(sql("lock table tasks in row exclusive mode"))      # a reseed in progress finishes before the linked record is checked
     med_id = body.med_id
     record: m.Recommendation | m.PurchaseOrder | None = None
     if body.recommendation_id is not None:
@@ -210,7 +214,9 @@ def create(session: Session, user: m.User, body: NewTask) -> dict[str, Any]:
     try:
         session.flush()
     except IntegrityError:          # the same submission arriving twice at once: the unique constraint lets one through
-        session.rollback()
+        session.rollback()          # this released the lock on the grant, so look at it again
+        if not may_write(session, user, body.location_id):
+            raise _refuse(session, user, None, body.location_id, "no task access for this location") from None
         if (again := repeated()) is not None:
             return again
         raise HTTPException(409, "the task could not be created; reload and try again") from None
@@ -243,7 +249,7 @@ def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[s
     now = dt.datetime.now(dt.UTC)
     if action == "claim":
         if t.owner_id not in (None, user.id):
-            raise HTTPException(409, "the task already has an owner; its owner, creator or an administrator can reassign it")
+            raise HTTPException(409, "the task already has an owner; its owner, creator, a supervisor or an administrator can reassign it")
         t.owner_id, t.state = user.id, "in_progress"
     elif action == "assign":
         target = session.scalar(select(m.User).where(m.User.username == body.owner)) if body.owner else None

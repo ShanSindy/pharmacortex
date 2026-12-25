@@ -18,7 +18,7 @@ function server(locations: string[], extra?: Handler, supervises: string[] = [])
     if (path === "/tasks/access") return { status: 200, body: { username: "test", admin: false, locations, supervises } };
     if (path === "/tasks/assignees") return { status: 200, body: { items: ["test"] } };
     if (path === "/tasks/7") return { status: 200, body: detail };
-    if (path === "/tasks" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: [task], total: 1, page: 1, page_size: 25, today: "2026-02-01", data_as_of: "2025-12-31" } };
+    if (path === "/tasks" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: [task], total: 1, page: 1, page_size: 25, locations, today: "2026-02-01", data_as_of: "2025-12-31" } };
     if (path === "/locations") return { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }] } };
     return undefined;
   };
@@ -83,7 +83,34 @@ describe("tasks page", () => {
   });
 
   it("does not claim there is nothing to do when the list is empty", async () => {
-    await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => url.startsWith("/api/tasks?") ? { status: 200, body: { items: [], total: 0, today: "2026-02-01", data_as_of: null } } : undefined));
+    await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => url.startsWith("/api/tasks?") ? { status: 200, body: { items: [], total: 0, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } } : undefined));
     expect(await screen.findByText(/does not mean there is nothing to do/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a filtered list that is refused", "LOC-A", { status: 403, body: { error: { code: 403, message: "no task access for this location" } } }],
+    ["an unfiltered list with an empty scope", "", { status: 200, body: { items: [], total: 0, locations: [], today: "2026-02-01", data_as_of: null } }],
+  ])("drops what it showed after access is revoked: %s", async (_name, filter, refusal) => {
+    let revoked = false;
+    const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => {
+      if (!revoked) return undefined;
+      if (url.startsWith("/api/tasks?")) return refusal;
+      if (url === "/api/tasks/access") return { status: 200, body: { username: "test", admin: false, locations: [], supervises: [] } };
+      if (url.startsWith("/api/tasks/7")) return { status: 404, body: { error: { code: 404, message: "task not found" } } };
+      return undefined;
+    }));
+    if (filter) await user.selectOptions(await screen.findByLabelText("Location"), filter);
+    await screen.findByRole("button", { name: /Open task 7/ });
+    revoked = true;
+    await user.selectOptions(screen.getByLabelText("Show"), "all");
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    expect(screen.queryByText("Refill shelf")).not.toBeInTheDocument();
+    expect(screen.queryByText(/nothing to do|No recorded tasks match/)).not.toBeInTheDocument();
+  });
+
+  it("does not ask for tasks before it knows the reader has a location", async () => {
+    const { calls } = await signInAs("viewer", "/tasks", server([]));
+    await screen.findByText(/not a member of any location's task team/);
+    expect(calls.filter((c) => c.url.startsWith("/api/tasks?"))).toHaveLength(0);
   });
 });
