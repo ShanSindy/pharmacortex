@@ -46,15 +46,16 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
   // read once: navigating while the form is open must not change or drop the link it was opened with
   const [from] = useState(() => {
     const rec = initial.get("recommendation") ?? "";
-    return { linked: /^[1-9][0-9]{0,8}$/.test(rec) ? rec : null, location: initial.get("location") ?? "", med: initial.get("med") ?? "" };
+    const kind = initial.get("kind") ?? "";
+    return { linked: /^[1-9][0-9]{0,8}$/.test(rec) ? rec : null, location: initial.get("location") ?? "", med: initial.get("med") ?? "", kind: Object.hasOwn(KINDS, kind) ? kind : null };
   });
   const linked = from.linked;
   const asked = from.location;
   const [rid] = useState(requestId);
   const [location, setLocation] = useState(access.locations.includes(asked) ? asked : access.locations[0]);
-  const [kind, setKind] = useState(linked ? "restock" : "other");
+  const [kind, setKind] = useState(from.kind ?? (linked ? "restock" : "other"));
   const [priority, setPriority] = useState("normal");
-  const [title, setTitle] = useState(linked ? `Restock ${from.med}`.trim() : "");
+  const [title, setTitle] = useState(linked ? `Restock ${from.med}`.trim() : from.kind && from.med ? `${KINDS[from.kind as keyof typeof KINDS]}: ${from.med}` : "");
   const [med, setMed] = useState(from.med);
   const [due, setDue] = useState("");
   const [po, setPo] = useState("");
@@ -63,7 +64,10 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
   const [busy, setBusy] = useState(false);
   const blocked = !!linked && asked !== "" && !access.locations.includes(asked);
 
-  const [saved, setSaved] = useState<number | null>(null);
+  const [saved, setSaved] = useState<{ id: number; existing: boolean } | null>(null);
+  const item = med.trim().toUpperCase();
+  // shown before saving, so work already under way is joined rather than raised again
+  const open = useApi<{ items: Task[]; total: number }>(/^MED-\d{3}$/.test(item) && !blocked ? `/tasks${qs({ location, med: item, page_size: 5 })}` : null);
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -80,8 +84,8 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
       const t = await client.post<Task & { duplicate?: boolean }>("/tasks", body);
       onDone(`Task ${t.id} ${t.duplicate ? "was already recorded" : "recorded"}. Nothing was ordered and no stock figure changed.`, t.id);
     } catch (x) {
-      const earlier = x instanceof ApiError ? (x.detail as { task_id?: number } | undefined)?.task_id : undefined;
-      if (earlier) setSaved(earlier);
+      const earlier = x instanceof ApiError ? (x.detail as { task_id?: number; existing?: boolean } | undefined) : undefined;
+      if (earlier?.task_id) setSaved({ id: earlier.task_id, existing: !!earlier.existing });
       setErr(x instanceof ApiError ? x.message : "The task could not be saved.");
     } finally { setBusy(false); }
   }
@@ -98,7 +102,10 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
       <p className="muted small">Synthetic operational information only. Never enter patient names, identifiers or medication orders.</p>
       {linked && <p>Linked to recommendation {linked}. The task records who is following it up; it does not accept the recommendation or order anything.</p>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
-      {saved && <button type="button" className="btn" onClick={() => onDone(`Task ${saved} is the one recorded earlier; your later edits were not saved to it.`, saved)}>Open task {saved}</button>}
+      {saved && <button type="button" className="btn" onClick={() => onDone(saved.existing ? `Task ${saved.id} was already following this up; nothing new was recorded.` : `Task ${saved.id} is the one recorded earlier; your later edits were not saved to it.`, saved.id)}>Open task {saved.id}</button>}
+      {!!open.data?.total && !open.error && (
+        <p role="status">Unfinished at {location} for {item}: {open.data.items.map((t) => `task ${t.id} (${KINDS[t.kind as keyof typeof KINDS] ?? t.kind})`).join(", ")}{open.data.total > open.data.items.length ? ` and ${open.data.total - open.data.items.length} more` : ""}. Add to one of these if it is the same work.</p>
+      )}
       <div className="toolbar">
         <div className="field"><label htmlFor="nt-loc">Task location</label>
           <select id="nt-loc" value={location} onChange={(e) => setLocation(e.target.value)} disabled={!!linked}>{access.locations.map((l) => <option key={l}>{l}</option>)}</select></div>
@@ -225,7 +232,7 @@ export default function TasksPage() {
   const [overdue, setOverdue] = useState(params.get("overdue") === "1");
   const [escalated, setEscalated] = useState(params.get("escalated") === "1");
   const [page, setPage] = useState(1);
-  const [creating, setCreating] = useState(!!params.get("recommendation"));
+  const [creating, setCreating] = useState(!!params.get("recommendation") || !!params.get("kind"));      // opened from the evidence that prompts it
   const [active, setActive] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const size = 25;
@@ -251,7 +258,7 @@ export default function TasksPage() {
   const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
   const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
-  const leaveForm = () => { setCreating(false); if (params.get("recommendation")) setParams({}, { replace: true }); };
+  const leaveForm = () => { setCreating(false); if (params.get("recommendation") || params.get("kind")) setParams({}, { replace: true }); };
 
   return (
     <div className="page">

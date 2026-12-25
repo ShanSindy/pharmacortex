@@ -82,6 +82,21 @@ describe("tasks page", () => {
     expect(await screen.findByText(/no stock figure changed/)).toBeInTheDocument();
   });
 
+  it("shows work already open for the item before another task is raised for it", async () => {
+    await signInAs("viewer", "/tasks?location=LOC-A&med=MED-001&kind=expiry_review", server(["LOC-A"], (url) =>
+      url.startsWith("/api/tasks?") && url.includes("med=MED-001") ? { status: 200, body: { items: [{ ...task, id: 31, kind: "expiry_review" }], total: 1, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } } : undefined));
+    expect(await screen.findByLabelText("Title")).toHaveValue("Expiry review: MED-001");
+    expect(await screen.findByText(/Unfinished at LOC-A for MED-001: task 31/)).toBeInTheDocument();
+  });
+
+  it("offers to open the task already following the same record", async () => {
+    const { user } = await signInAs("viewer", "/tasks?location=LOC-A&recommendation=12&med=MED-001", server(["LOC-A"], (url, init) =>
+      url === "/api/tasks" && init?.method === "POST" ? { status: 409, body: { error: { code: 409, message: { message: "task 5 is already following this up", task_id: 5, existing: true } } } } : undefined));
+    await user.click(await screen.findByRole("button", { name: "Save task" }));
+    await user.click(await screen.findByRole("button", { name: "Open task 5" }));
+    expect(await screen.findByText(/already following this up; nothing new was recorded/)).toBeInTheDocument();
+  });
+
   it("does not claim there is nothing to do when the list is empty", async () => {
     await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => url.startsWith("/api/tasks?") ? { status: 200, body: { items: [], total: 0, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } } : undefined));
     expect(await screen.findByText(/does not mean there is nothing to do/)).toBeInTheDocument();

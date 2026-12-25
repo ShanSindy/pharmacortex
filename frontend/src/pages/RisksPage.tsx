@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { useApi } from "../useApi";
 import type { ExpiryRisk, StockoutRisk, Unassessed } from "../types";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
-import { DataTable } from "../components/DataTable";
+import { DataTable, type Column } from "../components/DataTable";
 import { BarCell } from "../components/BarCell";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 import { NotAssessedNotice } from "../components/NotAssessedNotice";
@@ -16,6 +16,14 @@ export default function RisksPage() {
   const expiryHeading = useRef<HTMLHeadingElement>(null);
   const so = useApi<{ as_of: string; threshold: number; items: StockoutRisk[]; unassessed?: Unassessed[]; series?: number; ranked?: number }>(`/risks/stockout${qs({ location: loc, limit: 1000 })}`);
   const ex = useApi<{ as_of: string; items: ExpiryRisk[]; unassessed?: Unassessed[]; series?: number }>(`/risks/expiry${qs({ location: loc })}`);
+  const access = useApi<{ locations: string[] }>("/tasks/access");
+  const mine = access.error ? [] : access.data?.locations ?? [];
+  /** Only for members of that location's task team; the server enforces it either way. Raising a task changes no stock figure and orders nothing. */
+  function followUp<T>(kind: string, at: (r: T) => [string, string]): Column<T>[] {
+    if (!mine.length) return [];
+    return [{ key: "task", header: "Follow-up", render: (r) => { const [location, med] = at(r); return mine.includes(location)
+      ? <Link to={`/tasks${qs({ location, med, kind })}`} aria-label={`Raise task for ${med} at ${location}`}>Raise task</Link> : "—"; } }];
+  }
   const th = so.data?.threshold ?? 0;
   const rows = (so.data?.items ?? []).filter((r) => !onlyAlerts || r.alert);
   const gone = so.data?.unassessed ?? [];
@@ -47,6 +55,7 @@ export default function RisksPage() {
               { key: "alert", header: "Alert", sortValue: (r) => (r.alert ? 1 : 0), render: (r) => (r.alert ? <Badge tone="critical">alert</Badge> : <span className="muted">—</span>) },
               { key: "on_hand", header: "On hand", numeric: true }, { key: "forecast_daily", header: "Forecast / day", numeric: true },
               { key: "pending_orders", header: "Open orders", numeric: true },
+              ...followUp<StockoutRisk>("restock", (r) => [r.location_id, r.med_id]),
             ]} />
           </>
         )}
@@ -60,6 +69,7 @@ export default function RisksPage() {
         {ex.data && (
           <DataTable<ExpiryRisk> caption="Expiry risk" captionHidden rows={ex.data.items} rowKey={(r) => r.source_id} empty={exGone.length ? "No assessed item is expected to waste 5 or more units. Items that could not be assessed are listed above." : "No series expected to waste 5 or more units in the next 30 days."} columns={[
             { key: "med", header: "Medication" }, { key: "loc", header: "Location" }, { key: "expiring_units_30d", header: "Units likely to expire", numeric: true, render: (r) => <>{r.expiring_units_30d}{r.partial && <span className="muted small"> (some stock has no lot record)</span>}</> }, { key: "lots_within_30d", header: "Lots expiring", numeric: true },
+            ...followUp<ExpiryRisk>("expiry_review", (r) => [r.loc, r.med]),
           ]} />
         )}
       </section>
