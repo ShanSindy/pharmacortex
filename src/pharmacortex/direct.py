@@ -66,26 +66,77 @@ def _select(asked: intent.Intent, call: Any) -> list[dict]:
 
 
 Forecast = Callable[[str, str], dict[str, Any]]
+_CATEGORY = {"on_hand": "inventory", "pending_orders": "purchase_orders", "forecast": "forecast", "ranking": "stockout", "readiness": "readiness"}
 
 
-def _served_forecast(asked: intent.Intent, toolbox: ToolBox, forecast: Forecast) -> dict[str, Any]:
-    """A forecast question is answered by the guided forecast lookup, so it cannot give another figure than that lookup and the Forecast page do."""
-    lines, sources, values = [], [], []
-    for med in asked.meds:
-        result = insights.query(toolbox.snap, "forecast", location_id=asked.location, med_id=med, forecast=forecast)
-        if not (rows := result["tables"][0]["rows"]):
-            return {"status": "cannot_answer", "answer": f"No figure is given: {med} at {asked.location}: {result['completeness']['unknown'][0]['reason']}.",
-                    "claims": [], "sources": [], "tool_calls": []}
-        row = rows[0]
-        values.append(row["forecast"])
-        lines.append(f"{med} at {asked.location}: forecast {row['forecast']} units per day (80% interval {row['low']} to {row['high']}), method {row['method']}.")
-        sources += result["evidence"]
-    if asked.operation == "compare":
-        first, other = asked.meds
-        relation = "higher than" if values[0] > values[1] else "lower than" if values[0] < values[1] else "equal to"
-        lines.append(f"The forecast for {first} is {relation} the forecast for {other}.")
-    lines.append(f"Served forecast on data as of {toolbox.snap.as_of.date()}; an estimate, not an observation.")
+def from_guided(asked: intent.Intent, question: str, forecast: Forecast | None) -> bool:
+    """Whether the guided lookups answer this question. They then answer it alone, so a typed question cannot give another figure than they do, or hide what they disclose.
+    A readiness question that names the recommendation asks for the evidence stored with it, which is not the guided view of the current data."""
+    if asked.kind == "forecast":
+        return forecast is not None             # without the served forecast (library use) it is the plain average, labelled as such
+    if asked.kind == "readiness":
+        return "recommendation" not in question.lower()
+    return asked.kind in _CATEGORY
+
+
+def _refusal(reason: str) -> dict[str, Any]:
+    return {"status": "cannot_answer", "answer": f"No figure is given: {reason}.", "claims": [], "sources": [], "tool_calls": []}
+
+
+def _answered(lines: list[str], sources: list[str]) -> dict[str, Any]:
     return {"status": "answered", "answer": "\n".join(lines), "claims": [], "sources": sources, "tool_calls": []}
+
+
+def _ranking(asked: intent.Intent, snap: Any) -> dict[str, Any]:
+    result = insights.query(snap, "stockout", location_id=asked.location)
+    rows, gaps = result["tables"][0]["rows"], result["completeness"]
+    shown = rows[:asked.top_n or intent.DEFAULT_RANKING]
+    if not shown:
+        return _refusal(f"no medication at {asked.location} could be assessed")
+    lines = [f"The {len(shown)} highest of {len(rows)} assessed medications at {asked.location}; the others, some possibly with the same estimate, are not listed."]
+    lines += [f"{r['med_id']}: estimated stockout probability {r['probability']} within 7 days; on hand {r['on_hand']}, open orders {r['open_orders']}." for r in shown]
+    if gaps["unassessed"]:
+        lines.append(f"Not in this ranking, because they could not be assessed ({gaps['unassessed']}): " + "; ".join(f"{u['id']}: {u['reason']}" for u in gaps["unknown"]) + ".")
+    lines += [s for s in result["summary"] if s.startswith("Check first")]
+    return _answered(lines, result["evidence"][:len(shown)])
+
+
+def _guided(asked: intent.Intent, toolbox: ToolBox, forecast: Forecast | None) -> dict[str, Any]:
+    snap, loc, category = toolbox.snap, asked.location, _CATEGORY[asked.kind]
+    if asked.kind == "ranking":
+        return _ranking(asked, snap)
+    lines: list[str] = []
+    sources: list[str] = []
+    values: list[float] = []
+    for med in asked.meds:
+        result = insights.query(snap, category, location_id=loc, med_id=med, forecast=forecast)
+        rows = result["tables"][0]["rows"]
+        if asked.kind == "pending_orders":                      # no rows is a fact here: no order without a receipt is recorded
+            values.append(len(rows))
+            lines.append(f"{med} at {loc}: {len(rows)} purchase orders with no receipt recorded, {sum(r['qty'] for r in rows)} units.")
+            lines += [f"  {r['po_id']}: {r['qty']} units, expected {r['expected']}" + (f", {r['days_past']} days past" if r["days_past"] else "") for r in rows]
+            sources += result["evidence"] or [f"purchase_orders:{loc}:{med}:{snap.as_of.date()}"]
+            continue
+        if not rows:
+            return _refusal(f"{med} at {loc}: {result['completeness']['unknown'][0]['reason']}")
+        row = rows[0]
+        if asked.kind == "on_hand":
+            values.append(row["on_hand"])
+            lines.append(f"{med} at {loc}: {row['on_hand']} units on hand, as recorded.")
+        elif asked.kind == "forecast":
+            values.append(row["forecast"])
+            lines.append(f"{med} at {loc}: forecast {row['forecast']} units per day (80% interval {row['low']} to {row['high']}), method {row['method']}.")
+        else:
+            lines.append(f"{med} at {loc}: current data is {row['state']}. Checks: {row['checks']}.")
+        sources += result["evidence"]
+    if asked.operation == "compare" and values:
+        first, other = asked.meds
+        relation = "higher than" if values[0] > values[1] else "lower than" if values[0] < values[1] else "the same as"
+        what = {"on_hand": "stock on hand", "pending_orders": "number of open orders", "forecast": "forecast"}[asked.kind]
+        lines.append(f"The {what} for {first} is {relation} that for {other}.")
+    note = {"forecast": " The served forecast is an estimate, not an observation.", "readiness": " This is the current data, not the evidence stored with a recommendation."}
+    lines.append(f"Data as of {snap.as_of.date()}." + note.get(asked.kind, ""))
+    return _answered(lines, sources)
 
 
 def answer(asked: intent.Intent, toolbox: ToolBox, question: str, forecast: Forecast | None = None) -> dict[str, Any]:
@@ -105,8 +156,10 @@ def answer(asked: intent.Intent, toolbox: ToolBox, question: str, forecast: Fore
     if not known:
         return refuse("the named item, location or supplier is not in the current data")
     try:                                     # whatever goes wrong, the user gets a refusal, never a failed request or a guess
-        if asked.kind == "forecast" and forecast is not None:
-            return _served_forecast(asked, toolbox, forecast)
+        if from_guided(asked, question, forecast):
+            return _guided(asked, toolbox, forecast)
+        if asked.kind == "expiry" and any(snap.missing(asked.location or "", m) for m in asked.meds):      # the guided lookup withholds here, so this does too
+            return refuse("there are no inventory or demand records for it")
         selected = _select(asked, call)
         if not selected:
             return refuse("the records do not hold that figure")
@@ -116,6 +169,8 @@ def answer(asked: intent.Intent, toolbox: ToolBox, question: str, forecast: Fore
         if problems := intent.check(asked, verified["claims"], toolbox):
             return refuse(problems[0]["reason"])
         header = intent.context(asked, toolbox)
+        if asked.kind == "expiry" and (short := [m for m in asked.meds if claims.lots_short_of_stock(snap, asked.location or "", m)]):
+            verified["answer"] += f"\nSome stock of {', '.join(short)} has no lot record, so its figure may understate what will expire."
     except ToolError as e:
         return refuse(str(e))
     except Exception:                        # noqa: BLE001

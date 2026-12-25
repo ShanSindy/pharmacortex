@@ -32,6 +32,7 @@ ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 _GATE = threading.BoundedSemaphore(1)      # one in-flight generation: a 20B model on a 16 GB GPU does not parallelise safely
 DEADLINE_S = 90.0             # overall budget for one question (tool loop, final answer and repair together)
 LLM_DISABLED_REASON = "language model disabled"
+GUIDED_REASON = "answered directly from the records"
 UNSUPPORTED_FORM_REASON = "the question is not one of the supported forms"
 MIN_REPAIR_S = 5.0            # a repair round is skipped with less than this left
 GATE_WAIT_S = 5.0
@@ -276,14 +277,15 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
          structured: bool = False, forecast: direct.Forecast | None = None) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
-    question = question.strip()[:500]
+    whole = question.strip()
+    question = whole[:500]
     tb = ToolBox(snap, notes=notes or {}, readiness=readiness)
     result: dict[str, Any] = {"question": question, "as_of": str(snap.as_of.date()), "ai_generated": False, "verified": False, "fallback_reason": None}
-    if (g := guard(question)) is not None:
+    if (g := guard(whole)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
     asked = None
-    if structured:                     # decided from the question before any model call, so an unanswerable question costs no inference
+    if structured and len(whole) <= 500:     # decided from the question before any model call; a cut question is never read in part
         asked = intent.parse(question, location)
 
     def fallback() -> dict[str, Any]:  # what the user gets when the model is not used: the asked figures where the question is understood, else a fixed list or non-answer
@@ -292,10 +294,13 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
         return deterministic_summary(snap, question, location)
 
     if asked is not None and asked.missing:
-        return {**result, "status": "needs_clarification", "answer": NON_ANSWER_TEXT["needs_clarification"], "claims": [], "sources": [], "tool_calls": [],
+        said = NON_ANSWER_TEXT["needs_clarification"] if asked.meds else "Please say which location you mean (for example LOC-A), so the answer can be taken from the data."
+        return {**result, "status": "needs_clarification", "answer": said, "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "the question does not say which item or location"}
     if not llm_enabled:
         return {**result, **fallback(), "fallback_reason": LLM_DISABLED_REASON}
+    if asked is not None and forecast is not None and direct.from_guided(asked, question, forecast):      # in the application, the model never answers these
+        return {**result, **fallback(), "fallback_reason": GUIDED_REASON}
     if structured and asked is None:
         listed = deterministic_summary(snap, question, location)
         status = {"status": "cannot_answer"} if listed["answer"] == NO_MODEL_TEXT else {}

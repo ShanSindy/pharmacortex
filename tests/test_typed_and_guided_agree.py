@@ -2,7 +2,8 @@
 import pandas as pd
 import pytest
 
-from pharmacortex import direct, insights, intent
+from pharmacortex import assistant, direct, insights, intent
+from pharmacortex.claims import lots_short_of_stock
 from pharmacortex.risk import Snapshot
 from pharmacortex.synth import generate
 from pharmacortex.tools import ToolBox
@@ -42,8 +43,10 @@ def test_days_of_cover_and_stock_agree(name):
     for loc in ("LOC-A", "LOC-C"):
         _, rows = guided(snap, "inventory", loc)
         for med in snap._catalog.index:
-            stock = typed(snap, f"How much {med} is on hand at {loc}?").get((med, "on_hand"))
-            assert stock is None or stock == rows[med]["on_hand"], (name, loc, med)
+            question = f"How much {med} is on hand at {loc}?"
+            stock = direct.answer(intent.parse(question), ToolBox(snap), question)
+            assert (stock["status"] == "answered") == (med in rows), (name, loc, med)
+            assert med not in rows or f": {rows[med]['on_hand']} units on hand" in stock["answer"], (name, loc, med)
             cover = typed(snap, f"days of cover for {med} at {loc}").get((med, "days_of_cover"))
             shown = rows.get(med, {}).get("days_of_cover")
             assert (cover is None) == (shown is None), (name, loc, med, cover, shown)
@@ -86,3 +89,65 @@ def test_the_endpoint_gives_the_served_forecast(client, tokens):
     served = client.get("/forecast/LOC-A/MED-001", headers=h).json()
     out = client.post("/assistant/ask", json={"question": "demand forecast for MED-001 at LOC-A"}, headers=h).json()
     assert out["status"] == "answered" and f"forecast {served['forecast']} units per day" in out["answer"] and out["sources"] == [served["source_id"]]
+
+
+def said(snap, question, **kw):
+    return assistant.ask(question, snap, llm_enabled=False, structured=True, **kw)
+
+
+@pytest.mark.parametrize("name", sorted(SNAPSHOTS))
+def test_rankings_open_orders_and_current_readiness_are_the_guided_ones(name):
+    snap = SNAPSHOTS[name]
+    for loc in ("LOC-A", "LOC-C"):
+        guide = insights.query(snap, "stockout", location_id=loc)
+        out = said(snap, f"which medications are most likely to run out at {loc}")["answer"]
+        first = [r["med_id"] for r in guide["tables"][0]["rows"][:5]]
+        assert [line.split(":")[0] for line in out.splitlines()[1:1 + len(first)]] == first
+        for unknown in guide["completeness"]["unknown"]:
+            assert f"{unknown['id']}: {unknown['reason']}" in out, (name, loc, unknown)
+        _, ready = guided(snap, "readiness", loc)
+        orders = insights.query(snap, "purchase_orders", location_id=loc)["tables"][0]["rows"]
+        for med in snap._catalog.index:
+            assert f"current data is {ready[med]['state']}" in said(snap, f"data readiness for {med} at {loc}")["answer"], (name, loc, med)
+            mine = [r for r in orders if r["med_id"] == med]
+            text = said(snap, f"open orders for {med} at {loc}")["answer"]
+            assert f"{len(mine)} purchase orders with no receipt recorded, {sum(r['qty'] for r in mine)} units" in text, (name, loc, med)
+
+
+def test_an_expiry_figure_over_stock_with_missing_lot_records_always_says_so():
+    base = SNAPSHOTS["complete"]
+    lots = base.ds.lots.copy()
+    lots["qty"] //= 2
+    snap = Snapshot(type(base.ds)(**{**vars(base.ds), "lots": lots}), base.as_of)
+    disclosed = 0
+    for loc in ("LOC-A", "LOC-B", "LOC-C"):
+        for med in snap._catalog.index:
+            out = said(snap, f"expiry risk for {med} at {loc}")
+            if out["status"] == "answered" and lots_short_of_stock(snap, loc, med):
+                assert "has no lot record" in out["answer"], (loc, med, out["answer"])
+                disclosed += 1
+    assert disclosed, "the case under test did not occur"
+
+
+@pytest.mark.parametrize("question", ["What is the recommended quantity of MED-001?", "What quantity is recommended for MED-001?", "advised quantity for MED-001",
+                                      "What quantity is advised for MED-001 at LOC-A?"])
+def test_a_quantity_question_that_could_be_about_dosing_is_not_read_as_an_order(question):
+    assert intent.parse(question, "LOC-A") is None
+
+
+def test_a_chosen_location_that_does_not_apply_is_said_not_dropped():
+    out = said(SNAPSHOTS["complete"], "What is the lead time for SUP-2?", location="LOC-A")
+    assert "a location chosen beside the question does not apply" in out["answer"]
+
+
+def test_in_the_application_the_model_never_answers_what_a_guided_lookup_answers():
+    def never(*a):
+        raise AssertionError("the model must not be called")
+    out = assistant.ask("demand forecast for MED-001 at LOC-A", SNAPSHOTS["complete"], runner=never, llm_enabled=True, structured=True, forecast=forecast_of)
+    assert "forecast 4.25 units per day" in out["answer"] and out["fallback_reason"] == assistant.GUIDED_REASON
+
+
+def test_a_question_too_long_to_read_whole_is_not_read_in_part():
+    question = "How much MED-001 is on hand at LOC-A?" + " " * 480 + "and also should I double it for a child"
+    out = said(SNAPSHOTS["complete"], question)
+    assert out.get("status") != "answered" or out.get("guard") == "clinical"

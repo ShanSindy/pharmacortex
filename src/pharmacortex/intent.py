@@ -62,7 +62,7 @@ _NOUNS = {
     "days_of_cover": r"days of cover",
     "expiry": r"(?:expiry (?:risk|exposure)|units (?:expected|likely|forecast) to expire)",
     "anomalies": r"(?:demand )?anomal(?:y|ies)(?: events)?",
-    "replenishment": r"(?:replenishment advice|(?:advised|recommended) (?:order )?quantity)",
+    "replenishment": r"(?:replenishment advice|(?:advised|recommended) (?:re)?order quantity)",     # "recommended quantity" alone can be a dosing question
     "readiness": r"(?:data[- ])?readiness(?: state| status)?",
 }
 _LEAD_NOUN = r"(?:(?:observed|supplier) )?lead[- ]time"
@@ -94,7 +94,7 @@ def _forms() -> list[tuple[str, str, str]]:
         ("lead_time", "compare", rf"compare (?:the )?{_LEAD_NOUN}s? (?:of|for|between) <s> (?:and|with|to|vs) <s>"),
         ("ranking", "rank", rf"which {_ITEMS}{_AT} (?:are|have the) {_LIKELY_OUT}{_AT}{_HORIZON}"),
         ("ranking", "rank", rf"{_ASK}top (?P<top>\d{{1,2}}) stockout risks at <l>{_HORIZON}"),
-        ("replenishment", "fact", rf"what (?:order )?quantity is (?:advised|recommended) for <m>{_AT}"),
+        ("replenishment", "fact", rf"what (?:re)?order quantity is (?:advised|recommended) for <m>{_AT}"),
         ("readiness", "fact", rf"was the data ready when the recommendation for <m>{_AT} was made"),
         ("location_anomalies", "flags", rf"(?:are|were) there (?:any )?demand anomalies{_AT}(?: in the last 14 days)?"),
     ]
@@ -173,9 +173,11 @@ def context(intent: Intent, toolbox: ToolBox) -> str | None:
         ranked = next(r["series_ranked"] for r in toolbox.results if str(r.get("source_id", "")).startswith(f"riskrank:{intent.location}:"))
         count = min(intent.top_n or DEFAULT_RANKING, ranked)
         return f"The {count} highest of {ranked} medications ranked at {intent.location}; the others, some possibly with the same estimate, are not listed."
-    if intent.kind == "lead_time" and intent.meds:
+    if intent.kind == "lead_time":
         catalog = toolbox.snap._catalog.supplier_id
-        return " ".join(f"{m} is supplied by {catalog[m]}." for m in intent.meds if m in catalog.index) or None
+        supplied = [f"{m} is supplied by {catalog[m]}." for m in intent.meds if m in catalog.index]
+        return " ".join([*supplied, "Lead times cover all locations and all received orders to date; a location chosen beside the question does not apply,"
+                         " and the guided supplier view, limited to a period, can differ."])
     return None
 
 

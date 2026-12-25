@@ -37,7 +37,7 @@ Figures are refused where the tool's zero means "nothing to compute from": expir
 
 Costs of this choice: many reasonable phrasings are refused, and the list questions no longer call the model at all. The forms were written by someone who had seen the development cases and the page's examples, so results on those are not independent evidence of coverage. It is not language understanding.
 
-For an accepted form the application already knows which evidence answers it. It could therefore answer these questions with no model; that would change what the default (model off) shows, so it is left as a proposal.
+For an accepted form the application already knows which evidence answers it, so it can answer with no model (below).
 
 ## Figures that are refused or qualified
 Some tools return 0 when there is nothing to compute from. Expiry figures are refused with no lot records for stock on hand, or when the last weekly lot snapshot holds stock that has expired since (this makes the refusal fairly common). Anomaly counts are refused without enough history for a baseline. A probability, days of cover or advised quantity is refused when recent demand records are too few or patchy, or when the stock counted includes expired lots; a probability with no recent demand is refused, since nothing was simulated. Probabilities under 1% or over 99% are worded that way. An expiry estimate is refused on the same demand gate. A location's count of medications flagged for expiry is refused when any one item cannot be assessed; in an independent reviewer's probe of unmodified synthetic data that was 119 of 423 location snapshots (28%), rising with the age of the weekly lot snapshot, so that figure is often unavailable. A probability difference smaller than the simulation's noise says so, and a missing stored recommendation is not worded as stored evidence.
@@ -45,11 +45,15 @@ Some tools return 0 when there is nothing to compute from. Expiry figures are re
 ## Direct answers (`src/pharmacortex/direct.py`)
 For a complete question in a supported form, the application already knows the item, figure and operation. When the model is off, busy, fails or does not pass verification, it now picks the records itself and runs them through the same `claims.verify` and `intent.check`, so the same figures are refused for the same reasons. The answer is labelled a deterministic summary, not AI. Questions outside the forms get the fixed list or non-answer as before.
 
-A forecast question is the exception to the claim path: in the application it is answered by the guided forecast lookup, so it gives the served model's figure and interval, the same
-as the Forecast page, and is refused for the same reasons. (Without that service, as in library use, it is the plain average of recent demand, labelled as such.)
+**Where a guided lookup answers the same question** (stock on hand, open orders, stockout ranking, current data readiness, forecast), the typed question is answered by that
+lookup, with its gaps and "check first" lines, and in the application the model is not asked. A forecast is the served model's figure, as on the Forecast page. A readiness
+question that names the recommendation gets the evidence stored with it; one that does not gets the current data.
 
-**Typed and guided answers.** Both read the same records through the same evidence gates; `tests/test_typed_and_guided_agree.py` checks that stock, days of cover,
-stockout probability, expiry and forecast agree item by item, or that neither gives a figure.
+**The other forms** (stockout probability, days of cover, expiry, anomalies, replenishment advice, lead time, stored readiness) go through claims. They use the same evidence
+gates; expiry also says when some stock has no lot record. `tests/test_typed_and_guided_agree.py` checks typed against guided answers on complete and gappy data.
+
+**Known differences.** Lead time uses all received orders, the guided supplier view a chosen period. Anomaly counts use the last 14 records, the Risks page 14 calendar
+days. "Recommended quantity" without "order" is not accepted, because it can be a dosing question.
 
 **What a typed question cannot say.** There are no date ranges: each figure has one fixed horizon, and a question naming another is refused. Medication and location are
 filters; a question naming two of either beyond a two-item comparison, or adding any condition, is not one of the forms. A location chosen beside the question is used only when
