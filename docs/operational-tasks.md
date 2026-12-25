@@ -62,3 +62,6 @@ answered like a missing one. The **huddle** page shows waiting escalations, over
 figures stay on the overview, so an empty huddle is not a statement that all is well. An open page learns of a revoked membership at its next request; it does not poll.
 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
+
+## Guided lookup
+The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). Typed questions about tasks are not supported.
