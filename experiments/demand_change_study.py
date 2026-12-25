@@ -36,7 +36,7 @@ HORIZONS = (7, 14, 28)
 SHAPE = 0.4                                         # gamma mixing of the specialty items in synth.generate
 WEEKDAY = np.array([1.15, 1.1, 1.05, 1.0, 1.0, 0.7, 0.55])
 SCENARIOS = ("stable", "step_up", "step_down", "discontinued", "trend", "seasonal", "new_item")
-RECORDS = ("missing_unknown", "missing_as_zero", "censored_as_demand", "censored_excluded")
+RECORDS = ("missing_unknown", "missing_as_zero", "censored_as_demand", "censored_excluded", "censored_empty_shelf_excluded")
 METHODS = ("served_fallback", "ma28", "ma182", "history_mean", "sba_a0.03", "sba_a0.1", "tsb_a0.03", "tsb_a0.1", "seasonal_naive", "pooled_season")
 DECIDE_LEVEL, REVIEW, LEAD, SHELF = 0.95, 7, 3, 150
 LEADS, LEAD_P = np.array([2, 3, 4, 9]), np.array([0.35, 0.35, 0.2, 0.1])      # variable lead time, mean 3.1 days
@@ -71,6 +71,31 @@ def world(seed: int, scenario: str) -> dict:
     return {"mean": mean, "demand": demand, "observed": observed, "changed_from": changed_from, "level": level}
 
 
+def opening_stock(w: dict) -> np.ndarray:
+    """[day, series] stock on the shelf before the day's demand, under a deliberately tight weekly top-up, so that stock runs out."""
+    target = np.ceil(w["level"] * 7 + 1)
+    stock = target.copy()
+    out = np.zeros(w["demand"].shape)
+    for t in range(DAYS):
+        if t % 7 == 0:
+            stock = target.copy()
+        out[t] = stock
+        stock = stock - np.minimum(w["demand"][t], stock)
+    return out
+
+
+def censoring_diagnosis() -> dict[str, float]:
+    """Which days each exclusion rule removes, measured against the true demand (known only because the data are generated)."""
+    worlds = [world(seed, "stable") for seed in SEEDS]
+    demand = np.concatenate([w["demand"] for w in worlds], axis=1)
+    opening = np.concatenate([opening_stock(w) for w in worlds], axis=1)
+    short, empty = demand > opening, opening == 0
+    values = {"share_of_days_dropped_as_short": short.mean(), "true_demand_all_days": demand.mean(), "true_demand_on_days_dropped_as_short": demand[short].mean(),
+              "true_demand_on_days_kept": demand[~short].mean(), "share_of_days_with_an_empty_shelf": empty.mean(),
+              "share_of_empty_shelf_days_kept": (empty & ~short).sum() / empty.sum(), "true_demand_kept_on_empty_shelf_days": demand[empty & ~short].mean()}
+    return {k: round(float(v), 4) for k, v in values.items()}
+
+
 def recorded(w: dict, seed: int, kind: str) -> np.ndarray:
     """What the records say about a stable item when days go unrecorded or sales are limited by stock."""
     demand = w["demand"]
@@ -82,17 +107,12 @@ def recorded(w: dict, seed: int, kind: str) -> np.ndarray:
         lost |= (np.arange(DAYS)[:, None] >= gap[None, :]) & (np.arange(DAYS)[:, None] < gap[None, :] + 30)
         out[lost] = np.nan if kind == "missing_unknown" else 0.0
         return out
-    target = np.ceil(w["level"] * 7 + 1)                  # a deliberately tight weekly top-up, so that stock runs out
-    stock = target.copy()
-    short = np.zeros(demand.shape, bool)
-    for t in range(DAYS):
-        if t % 7 == 0:
-            stock = target.copy()
-        out[t] = np.minimum(demand[t], stock)
-        short[t] = demand[t] > stock
-        stock = stock - out[t]
-    if kind == "censored_excluded":
-        out[short | (out < demand)] = np.nan
+    opening = opening_stock(w)
+    out = np.minimum(demand, opening)
+    if kind == "censored_excluded":                       # known only afterwards, from the day's own demand
+        out[demand > opening] = np.nan
+    if kind == "censored_empty_shelf_excluded":           # known before the day's demand
+        out[opening == 0] = np.nan
     return out
 
 
@@ -262,6 +282,8 @@ def study(scenarios: tuple[str, ...] = SCENARIOS, records: tuple[str, ...] = REC
     stable = [world(seed, "stable") for seed in SEEDS]
     for kind in records:
         result["records"][kind] = evaluate([(w, recorded(w, seed, kind)) for w, seed in zip(stable, SEEDS, strict=True)], decisions=False)
+    if records:
+        result["censoring_diagnosis"] = censoring_diagnosis()
     result["variable_lead_time"] = lead_time_case()
     return result
 

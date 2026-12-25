@@ -6,6 +6,8 @@ Script `experiments/demand_change_study.py`, results `docs/results/demand_change
 before it ran; two things changed after first runs: the served fallback was added as a baseline, and demand is now drawn by inverse transform, because a test showed that days before a
 change were not identical across situations as intended. The figures below are from the corrected generator.
 
+A second stockout rule and a diagnosis of the first were added to Q3 after review; no earlier figure changed.
+
 Each situation is switched on alone for 120 sparse series (same base levels and random streams across situations): daily demand is gamma-mixed Poisson with weekday
 effects; changes happen at a random day in the scored window (days 548-729). Error below is the root mean squared distance of a 7-day forecast from the **true expected**
 demand, divided by the average expected demand; 0 would be perfect.
@@ -37,6 +39,9 @@ item (served 96.4% with 9.4). **This is the most favourable case possible**: eve
 on groups that only partly share a season, not that it works on them. Elsewhere it is weak where its SBA base is weak: 0.97 for a new item and 1.70 after a discontinuation.
 
 ## Q3. Unrecorded days and stockouts
+**Observed sales are not demand.** When the shelf runs short, sales record what could be supplied. The demand that was not met is not recorded anywhere, so it is unknown,
+not zero. The generator knows it, which is what makes the bias below measurable.
+
 Relative bias of the 7-day forecast on unchanged demand, with 10% of days plus a 30-day gap unrecorded, or a tight weekly top-up that runs out:
 
 | Records | Served | 28-day | All history | SBA 0.03 |
@@ -44,11 +49,25 @@ Relative bias of the 7-day forecast on unchanged demand, with 10% of days plus a
 | Unrecorded days left unknown | -2.3% | -0.2% | +0.4% | -0.7% |
 | Unrecorded days written as zero | -11.8% | -9.9% | -14.0% | -17.4% |
 | Stockout-day sales used as demand | -16.9% | -16.7% | -16.6% | -17.2% |
-| Stockout days left out | **-22.7%** | -22.6% | -23.4% | -23.8% |
+| Days where demand exceeded stock left out | **-22.7%** | -22.6% | -23.4% | -23.8% |
+| Days that started with an empty shelf left out (added after the first results) | -7.4% | -7.1% | -8.7% | -9.3% |
 
 * Keeping an unrecorded day unknown, as the application does, removes most of the bias that zero-filling creates.
-* **Unfavorable: dropping stockout days makes the bias worse, not better.** Stock runs out on the busiest days, so what remains is the quiet ones. Correcting censoring needs
-  a model of demand above the observed sales, which was not built here.
+* **Unfavorable: leaving out the days where demand exceeded stock makes the bias worse than doing nothing.**
+
+### Why leaving those days out worsens the bias
+The rule decides whether to keep a day **by looking at that day's demand**, the very quantity being estimated (`censoring_diagnosis` in the script; pooled over the three seeds):
+
+* It drops 4.4% of days. Their true demand averages **3.93** units against **0.63** over all days, so the days kept average only **0.48**, 24% too low.
+* A day is flagged only when something was asked for and could not be supplied. 8.2% of days start with an empty shelf, and **71% of them are kept**, because nothing was
+  asked for on them. Every one of those kept days records zero.
+
+So the rule removes high-demand days and keeps the zeros. Deciding instead from the stock on the shelf **before** the day's demand does not select on the outcome, and in
+this generator it cut the served method's bias to -7.4%. It is not zero: days that started with some stock and ran out are still counted at what was sold. Removing that
+remainder needs a model of demand above the observed sales, which was not built here.
+
+Two cautions. The second rule was chosen after seeing the first result, on development data only, and has not been tested on unused seeds. And it needs a record of the
+stock on hand before each day; where that record is itself missing or wrong, the day's status is unknown and this result does not apply.
 
 ## Q4. Does the 80% range stay honest?
 The range uses a spread fitted to past totals. On unchanged demand it contained the outcome 82-88% of the time (counts are discrete, so some excess is expected). After a

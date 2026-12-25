@@ -52,3 +52,17 @@ def test_the_committed_results_are_what_the_script_produces():
     for method in ("served_fallback", "sba_a0.03", "tsb_a0.1"):
         a, b = stored["scenarios"]["step_down"]["7"][method]["all"], fresh["scenarios"]["step_down"]["7"][method]["all"]
         assert a["relative_rmse_from_true_mean"] == pytest.approx(b["relative_rmse_from_true_mean"], abs=0.002), method
+
+
+def test_dropping_short_days_selects_on_the_demand_being_estimated():
+    """Why leaving stockout days out lowers the estimate: the rule keeps a day or drops it according to that day's demand."""
+    w = study.world(1, "stable")
+    opening = study.opening_stock(w)
+    short, empty = w["demand"] > opening, opening == 0
+    assert w["demand"][short].mean() > 3 * w["demand"].mean()
+    assert (empty & ~short).any() and (w["demand"][empty & ~short] == 0).all()      # an empty-shelf day survives only if nothing was asked for
+    by_shelf = study.recorded(w, 1, "censored_empty_shelf_excluded")
+    np.testing.assert_array_equal(np.isnan(by_shelf), empty)                        # decided by the stock state, not by the day's demand
+    d = study.censoring_diagnosis()
+    assert d["true_demand_on_days_dropped_as_short"] > d["true_demand_all_days"] > d["true_demand_on_days_kept"]
+    assert d["true_demand_kept_on_empty_shelf_days"] == 0
