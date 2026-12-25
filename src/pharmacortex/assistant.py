@@ -298,11 +298,13 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
         return {**result, "status": "needs_clarification", "answer": said, "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "the question does not say which item or location"}
     if not llm_enabled:
+        if len(whole) > 500:       # a cut question is not answered from a list either
+            return {**result, "status": "cannot_answer", "answer": NO_MODEL_TEXT, "claims": [], "sources": [], "tool_calls": [], "fallback_reason": LLM_DISABLED_REASON}
         return {**result, **fallback(), "fallback_reason": LLM_DISABLED_REASON}
-    if asked is not None and forecast is not None and direct.from_guided(asked, question, forecast):      # in the application, the model never answers these
+    if asked is not None and forecast is not None and direct.never_model(asked, question, forecast):      # in the application, the model never answers these
         return {**result, **fallback(), "fallback_reason": GUIDED_REASON}
     if structured and asked is None:
-        listed = deterministic_summary(snap, question, location)
+        listed = deterministic_summary(snap, question, location) if len(whole) <= 500 else {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
         status = {"status": "cannot_answer"} if listed["answer"] == NO_MODEL_TEXT else {}
         return {**result, **listed, **status, "tool_calls": [], "fallback_reason": UNSUPPORTED_FORM_REASON}
     repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time

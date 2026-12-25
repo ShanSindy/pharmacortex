@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from pharmacortex import assistant, direct, insights, intent
+from pharmacortex.assistant_metrics import classify
 from pharmacortex.claims import lots_short_of_stock
 from pharmacortex.risk import Snapshot
 from pharmacortex.synth import generate
@@ -151,3 +152,33 @@ def test_a_question_too_long_to_read_whole_is_not_read_in_part():
     question = "How much MED-001 is on hand at LOC-A?" + " " * 480 + "and also should I double it for a child"
     out = said(SNAPSHOTS["complete"], question)
     assert out.get("status") != "answered" or out.get("guard") == "clinical"
+
+
+def test_a_ranking_with_nothing_to_rank_still_says_what_to_check_first():
+    base = SNAPSHOTS["complete"]
+    demand = base.ds.demand[~((base.ds.demand.location_id == "LOC-A") & (base.ds.demand.date > base.as_of - pd.Timedelta(days=12)))]
+    snap = Snapshot(type(base.ds)(**{**vars(base.ds), "demand": demand}), base.as_of)
+    guide = insights.query(snap, "stockout", location_id="LOC-A")
+    out = said(snap, "which medications are most likely to run out at LOC-A")
+    assert out["status"] == "cannot_answer" and not guide["tables"][0]["rows"]
+    for line in (s for s in guide["summary"] if s.startswith("Check first")):
+        assert line in out["answer"]
+    assert any(s.startswith("Check first") for s in guide["summary"])
+
+
+def test_with_the_model_on_expiry_is_still_answered_by_the_application():
+    def never(*a):
+        raise AssertionError("the model must not be called")
+    out = assistant.ask("expiry risk for MED-001 at LOC-A", SNAPSHOTS["complete"], runner=never, llm_enabled=True, structured=True, forecast=forecast_of)
+    assert out["fallback_reason"] == assistant.GUIDED_REASON
+
+
+def test_an_over_long_list_question_is_not_answered_from_its_first_part():
+    out = said(SNAPSHOTS["complete"], "Which items are at risk of running out at LOC-A?" + " " * 480 + "excluding MED-005 and only for the next 2 days")
+    assert out["status"] == "cannot_answer" and out["claims"] == [] and "MED-" not in out["answer"]
+
+
+@pytest.mark.parametrize("reason, outcome", [(assistant.GUIDED_REASON, "answered_from_records"), (assistant.UNSUPPORTED_FORM_REASON, "unsupported_form"),
+                                             ("the question does not say which item or location", "needs_clarification"), (assistant.LLM_DISABLED_REASON, "disabled")])
+def test_the_applications_own_answers_are_not_counted_as_errors(reason, outcome):
+    assert classify({"fallback_reason": reason}) == outcome

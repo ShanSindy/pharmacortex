@@ -79,6 +79,11 @@ def from_guided(asked: intent.Intent, question: str, forecast: Forecast | None) 
     return asked.kind in _CATEGORY
 
 
+def never_model(asked: intent.Intent, question: str, forecast: Forecast | None) -> bool:
+    """Questions the application answers itself even with the model on: those of the guided lookups, and expiry, whose lot-record caveats are applied here."""
+    return asked.kind == "expiry" or from_guided(asked, question, forecast)
+
+
 def _refusal(reason: str) -> dict[str, Any]:
     return {"status": "cannot_answer", "answer": f"No figure is given: {reason}.", "claims": [], "sources": [], "tool_calls": []}
 
@@ -91,13 +96,14 @@ def _ranking(asked: intent.Intent, snap: Any) -> dict[str, Any]:
     result = insights.query(snap, "stockout", location_id=asked.location)
     rows, gaps = result["tables"][0]["rows"], result["completeness"]
     shown = rows[:asked.top_n or intent.DEFAULT_RANKING]
+    unassessed = [f"Not in this ranking, because they could not be assessed ({gaps['unassessed']}): " + "; ".join(f"{u['id']}: {u['reason']}" for u in gaps["unknown"]) + "."] if gaps["unassessed"] else []
+    unassessed += [s for s in result["summary"] if s.startswith("Check first")]      # said with or without a ranking: it matters most when nothing can be ranked
     if not shown:
-        return _refusal(f"no medication at {asked.location} could be assessed")
+        refused = _refusal(f"no medication at {asked.location} could be assessed")
+        return {**refused, "answer": "\n".join([refused["answer"], *unassessed])}
     lines = [f"The {len(shown)} highest of {len(rows)} assessed medications at {asked.location}; the others, some possibly with the same estimate, are not listed."]
     lines += [f"{r['med_id']}: estimated stockout probability {r['probability']} within 7 days; on hand {r['on_hand']}, open orders {r['open_orders']}." for r in shown]
-    if gaps["unassessed"]:
-        lines.append(f"Not in this ranking, because they could not be assessed ({gaps['unassessed']}): " + "; ".join(f"{u['id']}: {u['reason']}" for u in gaps["unknown"]) + ".")
-    lines += [s for s in result["summary"] if s.startswith("Check first")]
+    lines += [*unassessed, f"Data as of {snap.as_of.date()}."]
     return _answered(lines, result["evidence"][:len(shown)])
 
 
