@@ -1,14 +1,48 @@
 # Possible interoperability with MediBridge (synthetic data)
 
-Status: **discovery only. Nothing is implemented or tested, and no certification or conformance to any standard is claimed.** MediBridge's repository, interfaces and
-data were not inspected, so everything about its side is an open question. No real healthcare system or data is involved.
+Status: **discovery only. Nothing is implemented or tested, and no certification or conformance to any standard is claimed.** MediBridge's committed source and
+documentation were read, read-only, on 2026-12-25 at its `main` commit `37f1da6` (dated 2026-12-10). Nothing was run, called or changed there. Statements about
+MediBridge below describe that commit; anything about its running behaviour is as its own documents report it. No real healthcare system or data is involved.
 
 This adds the MediBridge view to [interoperability-assessment.md](interoperability-assessment.md), which holds the table-by-table FHIR mapping, the resource maturity
 levels (read from hl7.org on 2026-12-23), the HL7 v2 reading and the file-based contract. Those are not repeated here.
 
-## Assumed roles, to be confirmed
-MediBridge would produce synthetic operational records; PharmaCortex would consume them and analyse. Data flows **one way**. PharmaCortex never creates, changes or
-sends an order, and returns nothing that another system could act on automatically.
+## What MediBridge implements
+| Area | Found in the code |
+|---|---|
+| HL7 v2 | `POST /hl7/adt` over HTTP (no MLLP): `ADT^A04` and `ADT^A08` only, version exactly 2.5, with acknowledgments. It registers and updates **patients**. Duplicates are detected by sending application, facility and control id |
+| FHIR R4 | read and search of `Patient`, `Practitioner`, `PractitionerRole`, plus a public `CapabilityStatement`. JSON only, no writes, no other resources |
+| Records | patients and identifiers, providers, appointments, users, audit log, HL7 message tracking |
+| Authentication | a person's username and password for a short-lived bearer token; roles admin, clinician, scheduler, viewer. **No machine or service credential** |
+| Outbound | none found: no HTTP client, webhook or message sender in the application code |
+| Audit | audit events for REST writes, and for patients created or changed through HL7. Its `docs/interoperability.md` says HL7 writes create no audit event; the code at this commit (`hl7_service.py`) does, so that document is out of date |
+| Validation claims | its documentation states that no HL7 or FHIR validator has been run and claims no conformance |
+| State of development | its roadmap declares feature development frozen on 2026-12-10 |
+
+**Not present:** any medication, pharmacy, order, inventory, supplier, location or facility resource or table. The only facility-like values are the sender fields of
+an incoming HL7 message, which are free strings chosen by the sender.
+
+## Is there an operational boundary today?
+**No.** Everything MediBridge holds or serves that carries content is about patients, providers or appointments, none of which may enter PharmaCortex. Nothing it has
+describes stock, supply or a pharmacy location, and it sends nothing.
+
+| Candidate exchange | Possible today? |
+|---|---|
+| Synthetic operational events | No producer: MediBridge emits no events |
+| Inventory information | No such data |
+| Location references | No location resource; HL7 sender strings are not a location register |
+| Nonclinical status | Only `GET /health`, `GET /ready` and the public `GET /fhir/metadata` |
+| Integration metadata | `GET /hl7/messages` lists sender, type and time of processed patient messages. Administrator only, derived from patient traffic, and its documentation says sender names may be sensitive. **Do not use it** |
+
+A status check of the three public endpoints would be technically possible and of little value: it would say that a demonstration server answers, nothing about
+pharmacy operations. It is not recommended.
+
+## What would have to change first
+A real exchange needs MediBridge to gain new, nonclinical capability, which its freeze excludes today: a location register, supply or inventory records with
+documented units, a way to export or serve them, and a machine credential limited to reading them. Until the maintainer lifts the freeze and decides that MediBridge
+should hold such data, the file-based contract in the assessment, fed by the synthetic generator, is the honest way to exercise an import in PharmaCortex.
+
+The rest of this document is the design that would apply **if** a synthetic producer existed. No MediBridge component it names exists.
 
 ## Data boundaries
 | May cross | Must not cross |
@@ -64,9 +98,14 @@ Import lineage, a replay record and the identifier mapping each need new tables.
 incremental import is new work. Marking a snapshot as partial has no column either.
 
 ## Limitations
-* No producer, contract or sample from MediBridge has been seen.
+* Based on reading one commit; MediBridge was not run, and its tests were not executed.
 * PharmaCortex has no standard drug codes, units, lot numbers or partial deliveries, so a faithful exchange needs schema work first.
 * No FHIR validator has been run.
 
+## Recommended next step
+Do not build an integration. Decide whether MediBridge should ever hold supply data. If not, drop this item and, if an import is wanted for its own sake, implement the
+file-based contract with synthetic files.
+
 ## Questions for the maintainer
-1. What is MediBridge meant to send, and in what form? 2. FHIR R4 or R5? 3. Who owns the identifier mapping? 4. Is a file exchange enough?
+1. Should MediBridge gain supply or location data at all, given its feature freeze? 2. If not, is a file import from the synthetic generator worth building on its own?
+3. Who would own the identifier mapping?
