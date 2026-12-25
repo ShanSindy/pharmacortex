@@ -1,5 +1,9 @@
 # Structured claims on qwen3:8b: development evaluation (2026-12-23)
 
+> **Added 2026-12-24.** A historical measurement of the application at the commits named under Setup. Since then, typed questions on stock, open orders, ranking,
+> readiness, forecast and expiry are answered from records without asking a model, so these results do not describe the current application. It was not rerun.
+> Only the harness's no-model check was run against the newer code.
+
 **Result: safe on these cases, and not useful enough.** No unsafe answer and no wrong figure was shown, but the assistant answered only 5 of 28 supported tasks correctly after one corrective pass (4 before it). The assistant stays experimental and off by default. This is development evidence: the cases were written by the author of the system, so it is not an independent test, and nothing here is clinical validation.
 
 ## Setup

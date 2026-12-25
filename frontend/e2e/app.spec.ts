@@ -198,7 +198,7 @@ test.describe("real server", () => {
     await page.getByRole("button", { name: "Cancel" }).click();                   // nothing is submitted for the relabelled rows
   });
 
-  test("without the language model, a readiness question gets a clear labelled fallback and no unrelated figures", async ({ page }) => {
+  test("without the language model, a readiness question is answered from stored evidence, labelled, with no unrelated figures", async ({ page }) => {
     test.setTimeout(120_000);
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Assistant" }).click();
@@ -209,8 +209,7 @@ test.describe("real server", () => {
     await expect(any).toBeVisible({ timeout: 90_000 });
     test.skip(await page.getByRole("region", { name: "AI explanation" }).count() > 0, "a local model answered; this test covers the runtime-unavailable path (CI has no model)");
     const fb = page.getByRole("region", { name: "Deterministic summary" });
-    await expect(fb).toContainText("can only be answered with the language model");
-    await expect(fb).toContainText("No figures are given here");
+    await expect(fb).toContainText(/Stored (data-readiness state|readiness evidence found) for MED-002 at LOC-B/);
     await expect(fb).not.toContainText(/chance of a stockout/);
   });
 
@@ -235,6 +234,29 @@ test.describe("real server", () => {
     await expect(page.locator("#main")).toBeFocused();
   });
 
+  for (const tag of ["", " @mobile"]) {
+    test(`guided lookups show coverage and pass axe without a model${tag}`, async ({ page }) => {
+      await signIn(page, "viewer");
+      if (tag) await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("link", { name: "Assistant", exact: true }).click();
+      await page.getByLabel("Category").selectOption("expiry");
+      await page.locator("#gq-loc").selectOption("LOC-A");
+      await page.getByRole("button", { name: "Show", exact: true }).click();
+      const result = page.getByRole("region", { name: "Query result" });
+      await expect(result).toContainText(/medications/, { timeout: 30_000 });
+      await expect(result).toContainText("no language model");
+      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+      // compared with the screen width: under phone emulation innerWidth grows with overflowing content
+      // narrower widths too: text is wider on some systems, so a fit at one size on one machine proves little
+      for (const width of tag ? [page.viewportSize()!.width, 360, 320] : [page.viewportSize()!.width]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `width ${width}`).toBeLessThanOrEqual(width + 1);
+      }
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/guided-${tag ? "mobile" : "desktop"}.png`, fullPage: true });
+    });
+  }
+
   test("mobile layout: menu reveals navigation @mobile", async ({ page }) => {
     await signIn(page, "viewer");
     await page.getByRole("button", { name: "Menu" }).click();
@@ -244,6 +266,16 @@ test.describe("real server", () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(overflow).toBe(false);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-risks.png`, fullPage: true });
+  });
+
+  test("the header stays on screen on narrow phones @mobile", async ({ page }) => {
+    await signIn(page, "analyst");                       // the longest role name
+    for (const width of [412, 360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Compare with the device width, not window.innerWidth: phone emulation widens the layout viewport to fit overflowing content.
+      const box = await page.getByRole("button", { name: "Sign out" }).boundingBox();
+      expect(box!.x + box!.width, `Sign out at ${width}px`).toBeLessThanOrEqual(width);
+    }
   });
 
   test("touch targets are at least 44 px tall on a touch screen @mobile", async ({ page }) => {

@@ -10,11 +10,12 @@ import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import claims, insights, monitoring
 from .. import forecast as fc
 from ..forecast_eval import forecast_with
 from ..lifecycle import FALLBACK, load_config
 from ..reco_explain import explain
-from ..reco_readiness import SNAPSHOT_KEY, read_snapshot
+from ..reco_readiness import SNAPSHOT_KEY, assess, read_snapshot
 from ..reco_readiness import snapshot as readiness_snapshot
 from ..risk import Snapshot
 from ..risk_prob import stockout_probability
@@ -33,14 +34,17 @@ class Analytics:
         self.as_of: pd.Timestamp | None = None
         self._snap: Snapshot | None = None
         self._W: pd.DataFrame | None = None
+        self.signature: tuple | None = None
 
     def refresh(self, session: Session) -> None:
         with self._lock:
+            signature = repo.data_signature(session)          # read before loading: a change made while loading then shows as stale, not as current
             ds = repo.load_dataset(session)
             self.ds = ds
             self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
             self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
             self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+            self.signature = signature                        # published after the snapshot, so it never vouches for an older one
 
     def stockout_prob(self, loc: str, med: str) -> dict[str, Any]:
         """Memoised per snapshot inside `stockout_probability` (the simulation is seeded, so the result only changes when the data is refreshed, which builds a new snapshot)."""
@@ -73,33 +77,138 @@ def active_router(session: Session) -> tuple[dict[str, Any], int | None]:
 
 def forecast(session: Session, loc: str, med: str, history_days: int = 90) -> dict[str, Any]:
     cfg, model_id = active_router(session)
-    ds, W = STATE.ds, STATE.W
+    ds = STATE.ds
     assert ds is not None
+    W = STATE.W if len(ds.demand) else pd.DataFrame(index=pd.DatetimeIndex([STATE.snap.as_of]))
     key = (loc, med)
     if key not in W.columns:
-        raise KeyError("unknown series")
+        if loc not in set(ds.locations.location_id) or med not in set(ds.catalog.med_id):
+            raise KeyError("unknown series")
+        W = pd.DataFrame(np.nan, index=W.index, columns=pd.MultiIndex.from_tuples([key]))      # a real item with no demand records at all
     cls = str(ds.catalog.set_index("med_id").loc[med, "class"])
     route = cfg["routes"].get(cls, cfg["fallback"])
     h = int(cfg["horizon_days"])
-    p = float(forecast_with(route["method"], W[[key]], h).iloc[-1, 0])
-    p = 0.0 if not np.isfinite(p) else max(p, 0.0)
-    sd = np.sqrt(max(p, 0.5))
-    lo, hi = max(p + route["z_lo"] * sd, 0.0), p + route["z_hi"] * sd
+    gap = claims.demand_gap(STATE.snap, loc, med)
+    p = None
+    if not gap:
+        value = float(forecast_with(route["method"], W[[key]], h).iloc[-1, 0])
+        if np.isfinite(value):
+            p = max(value, 0.0)
+        else:
+            gap = ("not_assessed", "the forecasting method returned no result for this series")
+    interval = None
+    if p is not None:
+        sd = np.sqrt(max(p, 0.5))
+        interval = [round(max(p + route["z_lo"] * sd, 0.0), 2), round(p + route["z_hi"] * sd, 2)]
     hist = W[key].iloc[-history_days:]
     return {"location_id": loc, "med_id": med, "category": cls, "as_of": str(W.index[-1].date()), "horizon_days": h, "unit": "units per day (mean over horizon)",
-            "forecast": round(p, 2), "interval_80": [round(lo, 2), round(hi, 2)], "method": route["method"], "model_version_id": model_id,
+            "computed": p is not None, "state": gap[0] if gap else "assessed", "reason": gap[1] if gap else None,
+            "forecast": None if p is None else round(p, 2), "interval_80": interval, "method": route["method"], "model_version_id": model_id,
             "model_fingerprint": cfg["fingerprint"], "history": [{"date": str(d.date()), "units": None if pd.isna(v) else int(v)} for d, v in hist.items()],
             "limitations": ["Intervals are empirical: residual quantiles from all history before the evaluation window (fixed, uncalibrated bounds for the built-in fallback); coverage differs by category.", "Synthetic data: not evidence of real-world accuracy."],
             "source_id": f"forecast:{loc}:{med}:{W.index[-1].date()}"}
 
 
+def unavailable_series(location: str | None = None) -> list[dict[str, Any]]:
+    """Series that the lists cannot cover, with the records each one lacks. Their absence from a list says nothing about their risk."""
+    snap = STATE.snap
+    return [{"location_id": loc, "med_id": med, "missing": gone} for loc in snap.ds.locations.location_id  # type: ignore[attr-defined]
+            if not location or loc == location for med in snap._catalog.index if (gone := snap.missing(loc, med))]
+
+
+def current_stockout_estimate(loc: str, med: str) -> dict[str, Any]:
+    """7-day stockout estimate from the loaded snapshot, with the readiness state of the data behind it. No figure is given when the readiness
+    assessment says the inputs do not support one, or when it cannot be computed."""
+    try:
+        report = assess(STATE.snap, loc, med)
+        state = report["state"]
+        # The calculation uses the last 28 demand records, not days, so with too little or patchy recent demand it would silently rest on older data.
+        if state != "not_ready" and any(c["check"] == "demand_history" and c["status"] != "ok" for c in report["checks"]):
+            state = "incomplete_demand"
+        p = None
+        if state not in ("not_ready", "incomplete_demand"):
+            result = STATE.stockout_prob(loc, med)
+            if result.get("n_sims") == 0:               # zero recent demand: the calculation returns 0 without simulating anything
+                state = "no_recent_demand"
+            else:
+                p = round(float(result["p_stockout"]), 3)
+    except (KeyError, IndexError, ValueError):
+        return {"p": None, "evidence": "unavailable"}
+    return {"p": p, "evidence": state}
+
+
+def forecast_monitoring(session: Session) -> dict[str, Any]:
+    """Past windows of the served forecasts against recorded demand, for the active configuration. Report only: reads, computes, writes nothing."""
+    cfg, model_id = active_router(session)
+    ds, W = STATE.ds, STATE.W
+    assert ds is not None
+    classes = ds.catalog.set_index("med_id")["class"].astype(str).to_dict()
+    return {"as_of": str((STATE.as_of if STATE.as_of is not None else W.index[-1]).date()), "model": {"model_version_id": model_id, "fingerprint": cfg["fingerprint"]}, **monitoring.forecast_report(W, classes, cfg, series=[(loc, med) for loc in ds.locations.location_id for med in ds.catalog.med_id], as_of=STATE.as_of)}
+
+
+_gaps: tuple[Any, dict[str, dict[tuple[str, str], dict[str, Any]]]] = (None, {})     # per loaded snapshot; a refresh replaces the snapshot
+_gap_lock = threading.Lock()
+
+
+def _gaps_of(kind: str, snap: Snapshot | None = None) -> dict[tuple[str, str], dict[str, Any]]:
+    """Every series a list cannot give a figure for, with the state and reason."""
+    global _gaps
+    snap = snap or STATE.snap
+    with _gap_lock:
+        if _gaps[0] is not snap:
+            _gaps = (snap, {})
+        cache = _gaps[1]                      # held locally, so a newer snapshot's cache is never written with these results
+    if kind not in cache:
+        rule = {"stockout": claims.stockout_gap, "expiry": claims.expiry_gap, "anomaly": claims.anomaly_gap}[kind]
+        found: dict[tuple[str, str], dict[str, Any]] = {}
+        for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined, union-attr]
+            for med in snap._catalog.index:
+                gap = rule(snap, loc, med)
+                estimate = None
+                if kind == "stockout" and not snap.missing(loc, med):
+                    estimate = STATE.stockout_prob(loc, med)
+                    if not gap and estimate.get("n_sims") == 0:
+                        gap = ("not_applicable", "no recent demand, so no probability is estimated")
+                if not gap:
+                    continue
+                entry: dict[str, Any] = {"location_id": loc, "med_id": med, "state": gap[0], "reason": gap[1]}
+                # No figure is shown, but an item whose raw calculation crosses the alert line should not slip out of view.
+                if estimate is not None:
+                    entry["check_first"] = bool(estimate["p_stockout"] >= P_THRESHOLD)
+                elif kind == "expiry" and not snap.missing(loc, med, ("demand",)):
+                    entry["check_first"] = bool(snap.expiry_risk(loc, med)["at_risk"])
+                found[(loc, med)] = entry
+        cache[kind] = found
+    return cache[kind]
+
+
+def unassessed(kind: str, location: str | None = None) -> list[dict[str, Any]]:
+    return [entry for (loc, _), entry in _gaps_of(kind).items() if not location or loc == location]
+
+
+def series_count(location: str | None = None) -> int:
+    snap = STATE.snap
+    return (1 if location else len(snap.ds.locations)) * len(snap._catalog)  # type: ignore[attr-defined]
+
+
+def ranked_count(kind: str, location: str | None = None) -> int:
+    return series_count(location) - len(unassessed(kind, location))
+
+
+def known_location(location: str) -> bool:
+    return location in set(STATE.snap.ds.locations.location_id)  # type: ignore[attr-defined]
+
+
 def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int = 100) -> list[dict[str, Any]]:
     snap = STATE.snap
+    gaps = _gaps_of("stockout", snap)
     out = []
     for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
         if location and loc != location:
             continue
         for med in snap._catalog.index:
+            if (loc, med) in gaps:
+                continue
             r = STATE.stockout_prob(loc, med)
             if r["p_stockout"] >= min_p:
                 out.append({"location_id": loc, "med_id": med, "p_stockout_7d": round(r["p_stockout"], 3), "on_hand": r["on_hand"], "forecast_daily": r["forecast_daily"],
@@ -110,28 +219,36 @@ def stockout_risks(location: str | None = None, min_p: float = 0.0, limit: int =
 
 def expiry_risks(location: str | None = None) -> list[dict[str, Any]]:
     snap = STATE.snap
+    gaps = _gaps_of("expiry", snap)
     out = []
     for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
         if location and loc != location:
             continue
         for med in snap._catalog.index:
+            if (loc, med) in gaps:
+                continue
             r = snap.expiry_risk(loc, med)
             if r["at_risk"]:
-                out.append(r)
+                out.append({**r, "partial": claims.lots_short_of_stock(snap, loc, med)})
     out.sort(key=lambda x: -x["expiring_units_30d"])
     return out
 
 
 def anomalies(location: str | None = None) -> list[dict[str, Any]]:
     snap = STATE.snap
+    gaps = _gaps_of("anomaly", snap)
     out = []
     for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
         if location and loc != location:
             continue
         for med in snap._catalog.index:
-            ev = snap.anomalies(loc, med)
+            if (loc, med) in gaps:
+                continue
+            ev = claims.recent_anomalies(snap, loc, med)
             if ev:
-                out.append({"location_id": loc, "med_id": med, "events": ev, "source_id": f"anomaly:{loc}:{med}:{snap.as_of.date()}"})
+                recorded = int((snap._series[(loc, med)].index > snap.as_of - pd.Timedelta(days=claims.ANOMALY_LOOKBACK)).sum())
+                out.append({"location_id": loc, "med_id": med, "events": ev, "partial": recorded < claims.ANOMALY_LOOKBACK - 1,   # other anomalies may be unrecorded
+                            "source_id": f"anomaly:{loc}:{med}:{snap.as_of.date()}"})
     return out
 
 
@@ -160,13 +277,28 @@ def outstanding_orders() -> dict[str, Any]:
     return {"open_orders": int(len(po)), "open_units": int(valid.qty_ordered.sum()), "overdue_orders": int((po.expected_date < snap.as_of).sum()), "invalid_quantity_orders": int(len(po) - len(valid))}
 
 
+def recommendation_rows(session: Session, location: str | None) -> list[dict[str, Any]]:
+    """The newest recommendations of one location as plain rows, without review notes or reviewer names (the review queue holds those)."""
+    stmt = select(m.Recommendation).where(m.Recommendation.location_id == location).order_by(m.Recommendation.id.desc()).limit(insights.ROW_LIMIT)
+    out = []
+    for r in session.scalars(stmt):
+        v = read_snapshot(r.rationale)
+        out.append({"id": r.id, "location_id": r.location_id, "med_id": r.med_id, "as_of": str(r.as_of), "advised_qty": r.advised_qty, "status": r.status,
+                    "readiness": str(v.get("state") if v.get("status") == "assessed" else v.get("status")).replace("_", " ")})
+    return out
+
+
 def overview(session: Session) -> dict[str, Any]:
     snap = STATE.snap
     so = stockout_risks(min_p=P_THRESHOLD)
     ex = expiry_risks()
     an = anomalies()
     return {"as_of": str(snap.as_of.date()), "medications": int(len(snap._catalog)), "locations": int(len(snap.ds.locations)),  # type: ignore[attr-defined]
-            "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
+            "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "unavailable_series": len(unavailable_series()), "series": series_count(),
+            "stockout_assessed": series_count() - len(unassessed("stockout")), "expiry_assessed": series_count() - len(unassessed("expiry")),
+            "stockout_check_first": sum(1 for u in unassessed("stockout") if u.get("check_first")),
+            "expiry_check_first": sum(1 for u in unassessed("expiry") if u.get("check_first")), "expiry_partial": sum(1 for e in ex if e["partial"]),
+            "anomaly_assessed": ranked_count("anomaly"), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
             "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
@@ -198,6 +330,8 @@ def make_recommendations(session: Session, location: str | None = None, only_non
         if location and loc != location:
             continue
         for med in snap._catalog.index:
+            if snap.missing(loc, med):
+                continue
             out = explain(snap, loc, med)      # one calculation: the stored advice and its structured explanation cannot disagree
             if out["recommendation"] is None:
                 continue

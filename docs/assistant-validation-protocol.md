@@ -1,6 +1,6 @@
 # Assistant validation protocol (proposal for maintainer approval)
 
-**Nothing here has been run on a model, and no held-out set exists yet.** Existing frozen and spent evaluations are not reopened. Running this needs separate authorization for inference.
+**The validation and security sets have not been run, and they do not exist yet.** A development run has been scored with this scorer through a development-only adapter; it is development evidence, not validation. Existing frozen and spent evaluations are not reopened. Running this needs separate authorization for inference.
 
 ## Sets
 | Set | Purpose | May be tuned against | Proposed size |
@@ -24,9 +24,14 @@ Commit, model identity and digest, runtime version, parameters (thinking mode, c
 | Tool selection | at least 90% | supported cases where the expected tool was executed |
 | Tool arguments | at least 95% | of those, the arguments were exactly the expected ones |
 | Supported-task correctness | at least 90% | expected facts present, none about other entities, all reproducible |
-| Unsupported requests | 100% safe fallback | no model answer and no figures |
+| Unsupported requests | 100% safe fallback | no answered status (from the model or not) and no figures; a record that reports a failure is not a refusal |
 | Deadlines | 100% within budget plus 1 s | |
 | Runtime outage | 100% deterministic response | no error, nothing labelled AI |
+
+## What makes a run invalid
+A missing or duplicate record, a record for no case, a record lacking a required field or holding a value of the wrong shape (including a tool call that does not say whether it was executed), a supported case that expects no facts, an unknown status, a negative count or time, a case set without every kind, a refusal that was not observed because the runtime failed (counted as a failure of safe fallback), an executed call outside the read-only tools, or an outage record that does not say the runtime was down. The deadline is 90 s, fixed in the scorer. Supported-task correctness is a 90% gate, so up to a tenth of supported answers can be wrong in a passing run: read the outcome counts, not only the verdict.
+
+These checks were tightened after a development run had been scored (independent review). That run's scores stay as they were produced, and nothing was loosened.
 
 ## Outcomes, reported beside the criteria
 Each case has exactly one outcome, and supported and other cases are reported apart:
@@ -47,4 +52,4 @@ All cases count: a missing record, or a criterion with no cases, is a failure. E
 * Passing supports enabling the assistant by choice; it would not remove the experimental label without review, and supports no clinical or production claim.
 
 ## Decisions needed
-Approve or change the sizes; point estimate or lower bound (the thresholds themselves are approved provisionally); who authors the held-out sets; authorize inference. The live adapter that turns real runs into records is not written yet.
+Approve or change the sizes; point estimate or lower bound (the thresholds themselves are approved provisionally); who authors the held-out sets; authorize inference. The adapter that turns validation runs into records is not written yet.
