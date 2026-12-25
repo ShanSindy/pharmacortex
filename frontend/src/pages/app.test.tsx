@@ -397,9 +397,20 @@ describe("guided table sorting", () => {
   });
 });
 
+describe("a link with a period", () => {
+  it("fills the guided form's period, so the lookup shows what the summary counted", async () => {
+    await signInAs("viewer", "/assistant?lookup=waste&location=LOC-A&days=30", (url) => url.includes("/assistant/categories")
+      ? { body: { items: [{ category: "waste", label: "Recorded expiry waste", filters: ["location_id", "days"] }] } } : undefined);
+    await screen.findByRole("option", { name: "Recorded expiry waste" });
+    expect(screen.getByLabelText("Period")).toHaveValue("30");
+  });
+});
+
 describe("overview record follow-up", () => {
   const records = { medications: 36, window_days: { waste: 30, supplier: 90 }, dates: { inventory: "2026-12-31", latest_demand: "2026-12-31", lot_snapshot: null, latest_order: "2026-12-30" },
-    locations: [{ location_id: "LOC-A", with_record_gaps: 4, stock_without_lot_record: 2, waste_units: 17, waste_cost: 41.5 }],
+    locations: [{ location_id: "LOC-A", with_record_gaps: 4, lots_checked: 34, stock_without_lot_record: 2, waste_units: 17, waste_cost: 41.5 },
+      { location_id: "LOC-B", with_record_gaps: 36, lots_checked: 0, stock_without_lot_record: 0, waste_units: 0, waste_cost: 0 }],
+    notes: ["Demand records begin 2026-12-27, later than the start of the requested window."],
     suppliers: [{ supplier_id: "SUP-1", due: 0, on_time: 0, late: 0, not_received: 0, on_time_share: null, fill: null }] };
   const overview = { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [], records } };
 
@@ -407,10 +418,14 @@ describe("overview record follow-up", () => {
     const { user } = await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? overview
       : url.includes("/assistant/categories") ? { body: { items: [{ category: "inventory", label: "Current inventory", filters: ["location_id"] }, { category: "completeness", label: "Data completeness", filters: ["location_id"] }] } } : undefined);
     const card = await screen.findByRole("region", { name: "Records, waste and suppliers" });
-    expect(card).toHaveTextContent("lots last counted never");
-    expect(within(card).getByRole("link", { name: "4 of 36" })).toBeInTheDocument();
-    expect(within(card).getAllByRole("cell", { name: "—" }).length).toBe(2);
-    await user.click(within(card).getByRole("link", { name: "4 of 36" }));
+    expect(card).toHaveTextContent("lot count never");
+    expect(card).toHaveTextContent("Demand records begin 2026-12-27");
+    expect(within(card).getByRole("link", { name: "LOC-A: stock not covered by lot records, 2 of 34" })).toHaveAttribute("href", "/assistant?lookup=completeness&location=LOC-A");
+    expect(within(card).queryByRole("link", { name: /LOC-B: stock not covered/ })).not.toBeInTheDocument();     // nothing could be checked: not "0 of 36"
+    expect(within(card).getByRole("link", { name: "LOC-B: recorded expiry waste" })).toHaveTextContent("none recorded");
+    expect(within(card).getByRole("link", { name: "LOC-A: recorded expiry waste" })).toHaveAttribute("href", "/assistant?lookup=waste&location=LOC-A&days=30");
+    expect(within(card).getAllByRole("cell", { name: "—" }).length).toBe(3);
+    await user.click(within(card).getByRole("link", { name: "LOC-A: medications with a record gap, 4 of 36" }));
     await screen.findByRole("option", { name: "Data completeness" });
     expect(screen.getByLabelText("Category")).toHaveValue("completeness");
     expect(document.getElementById("gq-loc")).toHaveValue("LOC-A");

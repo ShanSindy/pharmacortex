@@ -114,6 +114,29 @@ def test_replacing_a_frame_or_copying_the_snapshot_is_noticed(ds):
     agree(snap, ds)
 
 
+def test_a_new_lot_date_alone_is_noticed(ds):
+    snap = Snapshot(ds, ds.inventory.date.max())
+    agree(snap, ds)
+    for lot_date in sorted(ds.lots.date.unique())[:40]:           # only the date changes: the history and the lots stay as they are
+        snap._lot_date = pd.Timestamp(lot_date)
+        agree(snap, ds)
+
+
+def test_the_card_does_not_count_unknown_stock_as_covered(ds, monkeypatch):
+    last = ds.inventory.date.max()
+    data = changed(ds, inventory=ds.inventory[~((ds.inventory.date == last) & (ds.inventory.location_id == "LOC-A"))])
+    row = services._record_attention(Snapshot(data, last))["locations"][0]
+    assert row["location_id"] == "LOC-A" and row["lots_checked"] == 0 and row["stock_without_lot_record"] == 0
+
+
+def test_the_card_keeps_what_the_lookups_say_about_short_records(ds):
+    last = ds.inventory.date.max()
+    recent = last - pd.Timedelta(days=5)
+    data = changed(ds, demand=ds.demand[ds.demand.date > recent], purchase_orders=ds.purchase_orders[ds.purchase_orders.order_date > recent])
+    notes = " ".join(services._record_attention(Snapshot(data, last))["notes"])
+    assert "Demand records begin" in notes and "Purchase order records begin" in notes and "does not prove nothing was wasted" in notes
+
+
 def test_concurrent_first_reads_agree(ds):
     snap = Snapshot(ds, ds.inventory.date.max())
     expected = [scan(snap, loc, med) for loc, med in keys(ds)]

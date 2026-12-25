@@ -6,8 +6,8 @@ export interface OutstandingOrders { open_orders: number; open_units: number; ov
 export interface RecordAttention {
   medications: number; window_days: { waste: number; supplier: number };
   dates: { inventory: string | null; latest_demand: string | null; lot_snapshot: string | null; latest_order: string | null };
-  locations: { location_id: string; with_record_gaps: number; stock_without_lot_record: number; waste_units: number; waste_cost: number }[];
-  suppliers: { supplier_id: string; due: number; on_time: number; late: number; not_received: number; on_time_share: string | null; fill: string | null }[];
+  locations: { location_id: string; with_record_gaps: number; lots_checked: number; stock_without_lot_record: number; waste_units: number; waste_cost: number }[];
+  notes: string[]; suppliers: { supplier_id: string; due: number; on_time: number; late: number; not_received: number; on_time_share: string | null; fill: string | null }[];
 }
 export interface Overview { records?: RecordAttention; unavailable_series?: number; series?: number; stockout_assessed?: number; expiry_assessed?: number; stockout_check_first?: number; expiry_check_first?: number; expiry_partial?: number; anomaly_assessed?: number; review_queue?: ReviewQueue; outstanding_orders?: OutstandingOrders; as_of: string; medications: number; locations: number; stockout_alerts: number; expiry_alerts: number; anomaly_series: number; expiring_units_30d: number;
   top_stockout: StockoutRisk[]; top_expiry: ExpiryRisk[]; stockout_alert_threshold: number; note: string }
