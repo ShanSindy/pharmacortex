@@ -272,12 +272,19 @@ def _waste(snap: Snapshot, loc: str, meds: list[str], days: int, **_: Any) -> di
             "evidence": [f"waste:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
 
 
+def order_records(snap: Snapshot, loc: str) -> bool:
+    """Whether any purchase order, received or not, is recorded for the location. Without one, "none open" would say nothing."""
+    return bool((snap._po.location_id == loc).any())
+
+
 def _purchase_orders(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> dict[str, Any]:
     po = snap._po[(snap._po.location_id == loc) & snap._po.med_id.isin(meds) & snap._po.receipt_date.isna()].sort_values(["expected_date", "po_id"])
     rows = [{"po_id": r.po_id, "med_id": r.med_id, "supplier_id": r.supplier_id, "qty": int(r.qty_ordered), "ordered": str(r.order_date.date()), "expected": str(r.expected_date.date()),
              "days_past": max(0, (snap.as_of - r.expected_date).days)} for r in po.itertuples()]
     late = sum(1 for r in rows if r["days_past"] > 0)
-    return {"summary": [f"{len(rows)} purchase orders at {loc} have no receipt recorded; past the expected date: {late}."],
+    said = (f"{len(rows)} purchase orders at {loc} have no receipt recorded; past the expected date: {late}." if order_records(snap, loc)
+            else f"There are no purchase order records at all for {loc}, so whether anything is on order there is unknown.")
+    return {"summary": [said],
             "tables": [_table("Orders without a receipt", [_col("po_id", "Order"), _col("med_id", "Medication"), _col("supplier_id", "Supplier"), _col("qty", "Quantity ordered", True),
                                                           _col("ordered", "Ordered"), _col("expected", "Expected"), _col("days_past", "Days past expected", True)], rows)],
             "completeness": None, "limitations": ["A missing receipt means delivery is not evidenced; the order may be late, lost or simply not yet recorded."],
@@ -409,7 +416,7 @@ def _completeness_query(snap: Snapshot, loc: str, meds: list[str], **_: Any) -> 
     c = _completeness(len(meds), unknown)
     return {"summary": [f"{c['assessed']} of {c['total']} medications at {loc} have no gap in the records checked; {c['unassessed']} have at least one."],
             "tables": [_table("Records by medication", [_col("med_id", "Medication"), _col("demand_days", "Demand days of 28", True), _col("inventory", "Inventory on data date"), _col("lots", "Lots"), _col("gaps", "Gaps")], rows)],
-            "completeness": c, "limitations": [_lot_snapshot_note(snap), "Only these records are checked; a record that is present can still be wrong."],
+            "completeness": c, "limitations": [_lot_snapshot_note(snap), "Only these records are checked: demand in the last 28 days, inventory on the data date and lot records. Purchase orders, receipts and waste are not checked, and a record that is present can still be wrong."],
             "evidence": [f"completeness:{loc}:{r['med_id']}:{snap.as_of.date()}" for r in rows]}
 
 

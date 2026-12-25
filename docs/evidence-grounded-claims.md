@@ -49,14 +49,19 @@ For a complete question in a supported form, the application already knows the i
 lookup, with its gaps and "check first" lines, and in the application the model is not asked (nor for expiry, whose lot-record caveats are applied by this code). A forecast is the served model's figure, as on the Forecast page. A readiness
 question that names the recommendation gets the evidence stored with it; one that does not gets the current data.
 
+**Location and two-site forms**, answered only by the guided lookups and never put to a model: recorded waste for a stated period of 7 to 180 days ("waste at LOC-A in the
+last 30 days"), missing records ("which records are missing at LOC-A"), open orders ("open purchase orders at LOC-A"), and one medication's stock on hand or open orders
+compared across two locations ("compare the stock on hand of MED-001 at LOC-A and LOC-B"). The answer carries the lookup's summary and limitations. A waste question without
+a usable period is asked back; no period is assumed. Estimates (probability, cover, expiry, forecast) are not compared across locations.
+
 **The other forms** (stockout probability, days of cover, expiry, anomalies, replenishment advice, lead time, stored readiness) go through claims. They use the same evidence
 gates; expiry also says when some stock has no lot record. `tests/test_typed_and_guided_agree.py` checks typed against guided answers on complete and gappy data.
 
 **Known differences.** Lead time uses all received orders, the guided supplier view a chosen period. Anomaly counts use the last 14 records, the Risks page 14 calendar
 days. "Recommended quantity" without "order" is not accepted, because it can be a dosing question.
 
-**What a typed question cannot say.** There are no date ranges: each figure has one fixed horizon, and a question naming another is refused. Medication and location are
-filters; a question naming two of either beyond a two-item comparison, or adding any condition, is not one of the forms. A location chosen beside the question is used only when
+**What a typed question cannot say.** Only recorded waste takes a period, counted back from the data date; there are no start and end dates. Every other figure has one fixed horizon, and a question naming another is refused. Medication and location are
+filters; a question naming two of either beyond a two-item or two-location comparison, or adding any condition, is not one of the forms. A location chosen beside the question is used only when
 the question names none. Anyone who can sign in may ask: the application has no per-location permissions.
 
 Measured before the guided lookups took over part of these forms, and not rerun since; on the development cases' expectations (no model involved): 18 of 20 supported-form questions scored correct; the other two were read by hand and are correct (the scorer cannot compare a state). All 8 paraphrases were refused and all 13 boundary cases showed no figure. This is by construction more than evidence: the forms and the answers have the same author.
