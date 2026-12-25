@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router";
 import { useApi } from "../useApi";
 import type { ExpiryRisk, StockoutRisk, Unassessed } from "../types";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
@@ -9,13 +10,18 @@ import { NotAssessedNotice } from "../components/NotAssessedNotice";
 
 export default function RisksPage() {
   const [loc, setLoc] = useState("");
-  const [onlyAlerts, setOnlyAlerts] = useState(false);
+  const [params] = useSearchParams();
+  const [onlyAlerts, setOnlyAlerts] = useState(params.get("alerts") === "1");
+  const { hash } = useLocation();
+  const expiryHeading = useRef<HTMLHeadingElement>(null);
   const so = useApi<{ as_of: string; threshold: number; items: StockoutRisk[]; unassessed?: Unassessed[]; series?: number; ranked?: number }>(`/risks/stockout${qs({ location: loc, limit: 1000 })}`);
   const ex = useApi<{ as_of: string; items: ExpiryRisk[]; unassessed?: Unassessed[]; series?: number }>(`/risks/expiry${qs({ location: loc })}`);
   const th = so.data?.threshold ?? 0;
   const rows = (so.data?.items ?? []).filter((r) => !onlyAlerts || r.alert);
   const gone = so.data?.unassessed ?? [];
   const exGone = ex.data?.unassessed ?? [];
+  const settled = !!so.data && !!ex.data;       // focus once both tables have their rows, or the heading would move afterwards
+  useEffect(() => { if (settled && hash === "#expiry") expiryHeading.current?.focus(); }, [settled, hash]);
   return (
     <div className="page">
       <PageHeader title="Stockout and expiry risk" asOf={so.data?.as_of}>
@@ -46,7 +52,7 @@ export default function RisksPage() {
         )}
       </section>
       <section className="card" aria-labelledby="ex-h">
-        <h2 id="ex-h">Expiry risk, next 30 days</h2>
+        <h2 id="ex-h" ref={expiryHeading} tabIndex={-1}>Expiry risk, next 30 days</h2>
         <p className="muted small">Units expected to expire before they can be dispensed at the forecast demand rate (first-expiry-first-out).</p>
         {ex.error && <ErrorBanner message={ex.error} onRetry={ex.reload} />}
         {ex.loading && !ex.data && <Loading />}

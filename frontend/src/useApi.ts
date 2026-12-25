@@ -15,7 +15,13 @@ export function useApi<T>(path: string | null): ApiState<T> {
     setState((s) => ({ data: (cache.get(path) as T) ?? s.data, error: null, loading: true }));
     client.get<T>(path, ctl.signal).then(
       (d) => { cache.set(path, d); setState({ data: d, error: null, loading: false }); },
-      (e) => { if ((e as Error).name !== "AbortError") setState((s) => ({ ...s, error: e instanceof ApiError ? e.message : "Unexpected error", loading: false })); },
+      (e) => {
+        if ((e as Error).name === "AbortError") return;
+        // refused or gone: what was read before must not stay on screen or in the cache
+        const withdrawn = e instanceof ApiError && (e.status === 403 || e.status === 404);
+        if (withdrawn) cache.delete(path);
+        setState((s) => ({ data: withdrawn ? null : s.data, error: e instanceof ApiError ? e.message : "Unexpected error", loading: false }));
+      },
     );
     return () => ctl.abort();
   }, [path, tick, client, cache]);

@@ -31,7 +31,8 @@ def _user(name: str, nullable: bool = True) -> sa.Column:
 def upgrade() -> None:
     op.create_table("task_grants",
                     sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
-                    sa.Column("location_id", sa.String(16), primary_key=True))
+                    sa.Column("location_id", sa.String(16), primary_key=True),
+                    sa.Column("supervisor", sa.Boolean, server_default=sa.false(), nullable=False))
     op.create_table("tasks",
                     sa.Column("id", sa.Integer, primary_key=True),
                     sa.Column("location_id", sa.String(16), sa.ForeignKey("locations.location_id"), nullable=False),

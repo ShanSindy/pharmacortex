@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import type { ReactNode } from "react";
 import { useApi } from "../useApi";
 
@@ -13,24 +14,25 @@ export function PageHeader({ title, children, asOf }: { title: string; children?
 
 export interface Location { location_id: string; name: string }
 
-export function LocationSelect({ value, onChange, allowAll = true, id = "loc", allLabel = "All locations" }: { value: string; onChange: (v: string) => void; allowAll?: boolean; id?: string; allLabel?: string }) {
+export function LocationSelect({ value, onChange, allowAll = true, id = "loc", allLabel = "All locations", only }: { value: string; onChange: (v: string) => void; allowAll?: boolean; id?: string; allLabel?: string; only?: string[] }) {
   const { data } = useApi<{ items: Location[] }>("/locations");
   return (
     <div className="field">
       <label htmlFor={id}>Location</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         {allowAll && <option value="">{allLabel}</option>}
-        {data?.items.map((l) => <option key={l.location_id} value={l.location_id}>{l.location_id} · {l.name}</option>)}
+        {data?.items.filter((l) => !only || only.includes(l.location_id)).map((l) => <option key={l.location_id} value={l.location_id}>{l.location_id} · {l.name}</option>)}
       </select>
     </div>
   );
 }
 
-export function Stat({ label, value, unit, hint }: { label: string; value: ReactNode; unit?: string; hint?: string }) {
+/** `to` leads to the records behind the figure. A figure that could not be worked out ("—") is not a link. */
+export function Stat({ label, value, unit, hint, to }: { label: string; value: ReactNode; unit?: string; hint?: string; to?: string }) {
   return (
     <div className="stat" role="group" aria-label={label}>
       <span className="stat-label">{label}</span>
-      <span className="stat-value num">{value}{unit && <span className="stat-unit"> {unit}</span>}</span>
+      <span className="stat-value num">{to && value !== "—" ? <Link to={to} aria-label={`${label}: ${String(value)}, view details`}>{value}</Link> : value}{unit && <span className="stat-unit"> {unit}</span>}</span>
       {hint && <span className="stat-hint">{hint}</span>}
     </div>
   );
