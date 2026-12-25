@@ -71,3 +71,10 @@ def test_dropping_short_days_selects_on_the_demand_being_estimated():
 def test_planning_on_the_mean_lead_time_uses_the_mean_not_a_rounded_one():
     assert study.LEADS @ study.LEAD_P == pytest.approx(3.45)
     assert study.mean_lead_cover() == pytest.approx(study.REVIEW + 3.45 - 1)
+
+
+def test_new_item_methods_are_also_compared_on_the_rows_they_all_forecast():
+    out = study.new_item_common_rows()
+    assert out["rows"] > 0 and out["relative_rmse_from_true_mean"]["sba_a0.03"] > out["relative_rmse_from_true_mean"]["history_mean"]
+    stored = json.loads((ROOT / "docs" / "results" / "demand_change_development.json").read_text(encoding="utf-8"))
+    assert stored["new_item_common_rows"] == out

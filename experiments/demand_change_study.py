@@ -246,6 +246,25 @@ def evaluate(cases: list[tuple[dict, np.ndarray]], decisions: bool) -> dict:
     return out
 
 
+def new_item_common_rows(h: int = 7) -> dict:
+    """New items, scored only where every one of a few methods has a forecast: they start forecasting after different numbers of records."""
+    methods = ("served_fallback", "ma182", "history_mean", "sba_a0.03", "sba_a0.1")
+    origins = np.zeros(DAYS, bool)
+    origins[TEST_FROM::7] = True
+    means, made = [], {m: [] for m in methods}
+    for seed in SEEDS:
+        w = world(seed, "new_item")
+        fs = forecasts(pd.DataFrame(w["observed"], index=DATES), h)
+        means.append(totals(w["mean"], h)[origins])
+        for m in methods:
+            made[m].append(fs[m][origins])
+    mu = np.concatenate(means, axis=1)
+    f = {m: np.concatenate(v, axis=1) for m, v in made.items()}
+    keep = np.isfinite(mu) & np.all([np.isfinite(x) for x in f.values()], axis=0)
+    return {"horizon": h, "rows": int(keep.sum()),
+            "relative_rmse_from_true_mean": {m: round(float(np.sqrt(((x[keep] - mu[keep]) ** 2).mean()) / mu[keep].mean()), 4) for m, x in f.items()}}
+
+
 def mean_lead_cover() -> float:
     """Days of demand to cover when planning on the mean lead time: not rounded, so that the baseline is not under-planned."""
     return REVIEW + float(LEADS @ LEAD_P) - 1
@@ -289,6 +308,8 @@ def study(scenarios: tuple[str, ...] = SCENARIOS, records: tuple[str, ...] = REC
         result["records"][kind] = evaluate([(w, recorded(w, seed, kind)) for w, seed in zip(stable, SEEDS, strict=True)], decisions=False)
     if records:
         result["censoring_diagnosis"] = censoring_diagnosis()
+    if "new_item" in scenarios:
+        result["new_item_common_rows"] = new_item_common_rows()
     result["variable_lead_time"] = lead_time_case()
     return result
 

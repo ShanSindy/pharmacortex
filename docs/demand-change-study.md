@@ -39,9 +39,9 @@ down the apparent advantage of SBA 0.1 disappears (0.71 against 0.70 served).
 * **The long memory that wins on constant demand loses after a change.** After a discontinuation the all-history average still forecasts 18 times the true demand, SBA 0.03
   15 times, the served fallback 3 times. SBA and Croston update only when demand occurs, so they cannot notice that it stopped; TSB updates every day. After a step up
   the all-history average forecasts half the true demand, the served fallback four fifths.
-* **SBA 0.03 learns a new item badly.** The tables overstate this, because methods are scored on different rows: SBA forecasts from the first demand, the averages need
+* **SBA 0.03 learns a new item badly.** The tables overstate this, because methods are scored on different rows: SBA forecasts from the first demand (and forecasts zero before it, which the tables above score), the averages need
   14 records and the served fallback more. On the rows all of them forecast, the error is 0.61 for SBA 0.03 against 0.25 for the all-history average; SBA 0.1 (0.34) is
-  better there than the served fallback (0.40). In the stock simulation the served fallback filled 76% of a new item's demand against 88-89% for the SBA variants and the
+  better there than the served fallback (0.40). In the stock simulation the served fallback filled 76% of a new item's demand against 88-90% for the SBA variants and the
   pooled one; part of that gap is that a missing forecast is treated as a target of zero.
 * No method is best everywhere. **This is a reason not to promote SBA** on the strength of the earlier constant-demand result.
 
@@ -68,8 +68,16 @@ Relative bias of the 7-day forecast on unchanged demand, with 10% of days plus a
 | Days where demand exceeded stock left out | **-22.7%** | -22.6% | -23.4% | -23.8% |
 | Days that started with an empty shelf left out (added after the first results) | -7.4% | -7.1% | -8.7% | -9.3% |
 
-Bias is not error. For the served method the 7-day error from the true mean is 0.33 with stockout-day sales used as demand, 0.37 with the demand-based rule and 0.36 with
-the shelf-based rule (28 days: 0.32, 0.37, 0.36). **The shelf-based rule reduces bias but does not reduce error**, because it also discards information.
+Bias is not error. The 7-day error from the true mean under the three stockout treatments:
+
+| Records | Served | 28-day | 182-day | All history | SBA 0.03 | SBA 0.1 | TSB 0.03 | TSB 0.1 |
+|---|---|---|---|---|---|---|---|---|
+| Stockout-day sales used as demand | 0.33 | 0.32 | 0.22 | 0.20 | 0.22 | 0.27 | 0.23 | 0.34 |
+| Days where demand exceeded stock left out | 0.37 | 0.37 | 0.29 | 0.27 | 0.28 | 0.32 | 0.29 | 0.36 |
+| Days that started with an empty shelf left out | 0.36 | 0.36 | 0.16 | 0.13 | 0.16 | 0.25 | 0.20 | 0.37 |
+
+The shelf-based rule lowers error for the long-memory methods (182-day, all history, SBA 0.03). **For the served fallback, the 28-day average and TSB 0.1 it does not**:
+their error is higher than with stockout-day sales used as demand, although their bias is smaller.
 
 * Keeping an unrecorded day unknown, as the application does, removes most of the bias that zero-filling creates.
 * **Unfavorable: leaving out the days where demand exceeded stock makes the bias worse than doing nothing.**
@@ -104,7 +112,7 @@ as a span, seasonal naive beside it):
 | Seasonal | 82-94% | 74% | 60-96% | 87% |
 | New item | 70-79% | 76% | 44-58% | 51% |
 
-* At 7 days on unchanged demand the range is about right or slightly wide (counts are discrete). **At 28 days it is too narrow even when nothing changes.**
+* At 7 days on unchanged demand the range is about right or slightly wide (counts are discrete). **At 28 days, for most methods, it is too narrow even when nothing changes.**
 * After a step up coverage falls well short; after a discontinuation, 28-day ranges around long averages almost never contain the outcome.
 * At 7 days after a step down or discontinuation the ranges are mostly wide enough to "cover" while the forecast is far too high. **A coverage figure at or above 80% is
   not by itself evidence of a good forecast.**

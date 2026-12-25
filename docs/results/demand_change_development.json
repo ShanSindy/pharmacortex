@@ -6792,6 +6792,17 @@
   "share_of_empty_shelf_days_kept": 0.7101,
   "true_demand_kept_on_empty_shelf_days": 0.0
  },
+ "new_item_common_rows": {
+  "horizon": 7,
+  "rows": 1899,
+  "relative_rmse_from_true_mean": {
+   "served_fallback": 0.3958,
+   "ma182": 0.246,
+   "history_mean": 0.246,
+   "sba_a0.03": 0.614,
+   "sba_a0.1": 0.3428
+  }
+ },
  "variable_lead_time": {
   "mean_lead": {
    "fill_rate": 0.9685,
