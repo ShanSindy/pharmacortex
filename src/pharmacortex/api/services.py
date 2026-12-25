@@ -280,15 +280,17 @@ def outstanding_orders() -> dict[str, Any]:
 WASTE_DAYS, SUPPLIER_DAYS = 30, 90     # the periods the overview reports; the guided lookups offer others
 
 
-_records: tuple[Any, dict[str, Any]] = (None, {})     # per loaded snapshot: these figures change only when the records are reloaded
+_records: tuple[tuple, dict[str, Any]] = ((), {})
 
 
 def record_attention() -> dict[str, Any]:
-    """`_record_attention` computed once per loaded snapshot (it takes over a second, and the overview is read often)."""
+    """`_record_attention` computed once per loaded snapshot (it takes over a second, and the overview is read often). Computed again if a refresh publishes a new
+    snapshot or a frame it reads is replaced."""
     global _records
     snap, held = STATE.snap, _records
-    if held[0] is not snap:
-        held = _records = (snap, _record_attention(snap))
+    read = (snap, snap.ds, snap._inv, snap._inv_hist, snap._demand, snap._lots, snap._po, snap._catalog, snap._lot_date, snap.as_of)
+    if len(held[0]) != len(read) or any(a is not b for a, b in zip(held[0], read, strict=True)):
+        held = _records = (read, _record_attention(snap))
     return held[1]
 
 

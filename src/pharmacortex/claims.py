@@ -200,13 +200,16 @@ LOT_MAX_AGE_DAYS = 7          # the age past which the readiness assessment alre
 Gap = tuple[str, str]      # (state, reason): why there is no figure. States: missing_data, insufficient_history, stale_data, incomplete_data, not_applicable, not_assessed
 
 
-def _stock_when_counted(snap: Snapshot) -> dict[tuple[str, str], int]:
-    """Recorded stock on the day of the lot snapshot, read once per snapshot (scanning the whole inventory history for every item was most of the cost of the gates)."""
-    held = snap.__dict__.get("_stock_when_counted")
-    if held is None:
-        then = snap._inv_hist[snap._inv_hist.date == snap._lot_date]
-        held = snap.__dict__["_stock_when_counted"] = {(str(loc), str(med)): int(units) for loc, med, units in zip(then.location_id, then.med_id, then.on_hand, strict=True)}
-    return held
+def _stock_when_counted(snap: Snapshot) -> dict[tuple[str, str], Any]:
+    """Recorded stock on the day of the lot snapshot, read once per snapshot (scanning the whole inventory history for every item was most of the cost of the gates).
+    Read again if the history or the lot date is replaced on the snapshot, as `risk_prob`'s memo does. The first row of an item counts, and figures are not converted
+    here, so that one bad record affects only its own item."""
+    memo = snap.__dict__.get("_stock_when_counted")
+    if memo is None or memo[0] is not snap._inv_hist or memo[1] is not snap._lot_date:
+        history, lot_date = snap._inv_hist, snap._lot_date
+        then = history[history.date == lot_date].drop_duplicates(["location_id", "med_id"])
+        memo = snap.__dict__["_stock_when_counted"] = (history, lot_date, dict(zip(zip(then.location_id, then.med_id, strict=True), then.on_hand, strict=True)))
+    return memo[2]
 
 
 def lots_short_of_stock(snap: Snapshot, loc: str, med: str) -> bool:
@@ -214,7 +217,10 @@ def lots_short_of_stock(snap: Snapshot, loc: str, med: str) -> bool:
     if snap.missing(loc, med, ("inventory",)):
         return False
     held = sum(lot["qty"] for lot in snap.lots(loc, med))
-    return held < snap.on_hand(loc, med) or held < _stock_when_counted(snap).get((loc, med), 0)
+    if held < snap.on_hand(loc, med):
+        return True
+    then = _stock_when_counted(snap).get((loc, med))
+    return then is not None and held < int(then)
 
 
 def _lot_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
