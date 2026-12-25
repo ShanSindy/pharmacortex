@@ -318,3 +318,81 @@ describe("overview review queue", () => {
     expect(screen.queryByRole("region", { name: /waiting for review/i })).not.toBeInTheDocument();
   });
 });
+
+describe("series that cannot be assessed", () => {
+  const gap = (state: string, reason: string, extra = {}) => ({ location_id: "LOC-A", med_id: "MED-009", state, reason, ...extra });
+
+  it("are listed with their reason on the risk page, never as a zero", async () => {
+    await signInAs("viewer", "/risks", (url) => url.includes("/risks/stockout")
+      ? { body: { as_of: "2026-12-31", threshold: 0.15, items: [], series: 3, unassessed: [gap("stale_data", "the latest demand record is 9 days old", { check_first: true })] } }
+      : url.includes("/risks/expiry") ? { body: { as_of: "2026-12-31", items: [], series: 3, unassessed: [gap("missing_data", "no lot records for stock that is on hand")] } } : undefined);
+    expect(await screen.findByText(/risk is unknown, not low/)).toHaveTextContent("1 of 3 items could not be assessed");
+    expect(await screen.findByText(/exposure is unknown, not zero/)).toBeInTheDocument();
+    expect(screen.getByText(/Check these first/)).toHaveTextContent("MED-009 at LOC-A");
+    expect(screen.getByText("Out of date")).toBeInTheDocument();
+    expect(screen.getByText("Missing data")).toBeInTheDocument();
+    expect(screen.queryByText("No series match.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No series expected to waste/)).not.toBeInTheDocument();
+  });
+
+  it("are counted on the overview, and nothing assessed is not zero alerts", async () => {
+    const { routes } = await import("../test/harness");
+    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? { body: { ...(routes(url, "viewer")!.body as object), series: 3, stockout_assessed: 0, expiry_assessed: 3, stockout_alerts: 0 } } : undefined);
+    expect(await screen.findByText(/could not be assessed for stockout risk/)).toHaveTextContent("3 of 3 items");
+    expect(screen.getByRole("group", { name: /stockout alerts/i })).toHaveTextContent("—");
+  });
+
+  it("are disclosed on the anomaly page", async () => {
+    await signInAs("viewer", "/anomalies", (url) => url.includes("/anomalies")
+      ? { body: { as_of: "2026-12-31", items: [], series: 3, unassessed: [gap("insufficient_history", "too little recorded history")] } }
+      : undefined);
+    expect(await screen.findByText(/anomalies is unknown/)).toBeInTheDocument();
+    expect(screen.getByText("Not enough history")).toBeInTheDocument();
+    expect(screen.queryByText("No anomalies in the last 14 days.")).not.toBeInTheDocument();
+  });
+});
+
+describe("a forecast that could not be computed", () => {
+  it("says why and shows no number", async () => {
+    await signInAs("viewer", "/forecast", (url) => url.includes("/forecast/") ? { body: {
+      location_id: "LOC-A", med_id: "MED-001", category: "analgesic", as_of: "2026-12-31", horizon_days: 7, unit: "units per day", computed: false, state: "stale_data",
+      reason: "the latest demand record is 9 days old", forecast: null, interval_80: null, method: "m", model_version_id: null, model_fingerprint: "f",
+      history: [{ date: "2026-12-31", units: null }], limitations: [], source_id: "s" } } : undefined);
+    expect(await screen.findByText(/not a forecast of zero demand/)).toHaveTextContent("Out of date: the latest demand record is 9 days old");
+    expect(screen.getByRole("img", { name: /No forecast could be computed/ })).toBeInTheDocument();
+    expect(screen.queryByText(/^Forecast 0/)).not.toBeInTheDocument();
+  });
+});
+
+describe("guided questions", () => {
+  const categories = { body: { items: [{ category: "expiry", label: "Expiry exposure", filters: ["location_id", "med_id"] }, { category: "inventory", label: "Current inventory", filters: ["location_id"] }] } };
+  const answer = { category: "expiry", label: "Expiry exposure", as_of: "2026-12-31", location_id: "LOC-A", med_id: null, supplier_id: null, days: null, summary: ["1 of the 2 medications that could be assessed are flagged."],
+    tables: [{ title: "Units", columns: [{ key: "med_id", label: "Medication", numeric: false }, { key: "units", label: "Units", numeric: true }], rows: [{ med_id: "MED-001", units: null }] }],
+    completeness: { of: "medications", total: 3, assessed: 2, unassessed: 1, complete: false, unknown: [{ id: "MED-003", reason: "no demand records" }] }, limitations: ["Estimate."], evidence: ["expiry:LOC-A:MED-001:2026-12-31"] };
+
+  it("asks for a location, then shows the answer with what could not be assessed", async () => {
+    const { user, calls } = await signInAs("viewer", "/assistant", (url) =>
+      url.includes("/assistant/categories") ? categories : url.includes("/assistant/query") ? { body: answer }
+        : url.includes("/locations") ? { body: { items: [{ location_id: "LOC-A", name: "Central" }] } } : undefined);
+    await screen.findByRole("option", { name: "Expiry exposure" });
+    await user.selectOptions(screen.getByLabelText("Category"), "expiry");
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a location");
+    await screen.findAllByRole("option", { name: /LOC-A/ });
+    await user.selectOptions(document.getElementById("gq-loc") as HTMLSelectElement, "LOC-A");
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    const result = await screen.findByRole("region", { name: "Query result" });
+    expect(result).toHaveTextContent("1 of 3 medications could not be assessed");
+    expect(result).toHaveTextContent("MED-003: no demand records");
+    expect(within(result).getByRole("cell", { name: "—" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/api/assistant/query?category=expiry&location_id=LOC-A")).toBe(true);
+  });
+});
+
+describe("guided table sorting", () => {
+  it("orders percentages as numbers", async () => {
+    const { sortKey } = await import("../components/GuidedQuery");
+    const values = ["100%", "<1%", "12.5%", ">99%", "9%", "52%"];
+    expect([...values].sort((a, b) => (sortKey(a) as number) - (sortKey(b) as number))).toEqual(["<1%", "9%", "12.5%", "52%", ">99%", "100%"]);
+  });
+});

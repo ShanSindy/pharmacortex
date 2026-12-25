@@ -31,7 +31,7 @@ describe("risks", () => {
     const { user, calls } = await signInAs("viewer", "/risks", risks);
     await user.selectOptions(await screen.findByLabelText("Location"), "LOC-A");
     await waitFor(() => expect(requested(calls, "/risks/expiry")).toContain("/api/risks/expiry?location=LOC-A"));
-    expect(requested(calls, "/risks/stockout")).toContain("/api/risks/stockout?location=LOC-A&limit=100");
+    expect(requested(calls, "/risks/stockout")).toContain("/api/risks/stockout?location=LOC-A&limit=1000");
   });
 
   it("shows an API error with a retry that requests again", async () => {

@@ -161,17 +161,20 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
         return {"answer": f"{', '.join(unknown)}: not in the current data. No figures are given.", "claims": [], "sources": []}
     locs = named_locs or locs
     meds = meds or list(snap._catalog.index)
+    check_first: list[str] = []                    # no figure can be given, but the raw calculation crosses the line
     unreadable = 0                                 # items whose records cannot support a figure: reported as unknown, never counted as "not at risk"
     if asked == "expiry":
         kind = "expiry-risk (at least 5 units forecast to remain unsold when they expire within 30 days)"
         for loc in locs:
             for med in meds:
-                if claims.unknown_expiry(snap, loc, med) or claims.stale_demand(snap, loc, med):
+                if claims.expiry_gap(snap, loc, med):
                     unreadable += 1
+                    if not snap.missing(loc, med, ("demand",)) and snap.expiry_risk(loc, med)["at_risk"]:
+                        check_first.append(f"{med} at {loc}")
                     continue
                 r = snap.expiry_risk(loc, med)
                 if r["at_risk"]:
-                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units forecast to expire unsold within 30 days"); sources.append(r["source_id"]); ranks.append(r["expiring_units_30d"])
+                    lines.append(f"{loc} {med}: {r['expiring_units_30d']} units forecast to expire unsold within 30 days{' (some stock has no lot record, so this may be incomplete)' if claims.lots_short_of_stock(snap, loc, med) else ''}"); sources.append(r["source_id"]); ranks.append(r["expiring_units_30d"])
     elif asked == "anomaly":
         kind = "demand-anomaly (last 14 days)"
         for loc in locs:
@@ -179,21 +182,29 @@ def deterministic_summary(snap: Snapshot, question: str, location: str | None = 
                 if claims.unknown_anomalies(snap, loc, med):
                     unreadable += 1
                     continue
-                ev = snap.anomalies(loc, med)
+                ev = claims.recent_anomalies(snap, loc, med)
                 if ev:
                     lines.append(f"{loc} {med}: {len(ev)} demand anomaly event(s) in the last 14 days"); sources.append(f"anomaly:{loc}:{med}:{snap.as_of.date()}")
     else:
         kind = "stockout-alert (at least 15% estimated chance within 7 days)"
         for loc in locs:
             for med in meds:
-                if claims.unsupported_probability(snap, loc, med):
+                if claims.stockout_gap(snap, loc, med):
                     unreadable += 1
+                    if not snap.missing(loc, med) and stockout_probability(snap, loc, med)["p_stockout"] >= 0.15:
+                        check_first.append(f"{med} at {loc}")
                     continue
                 r = stockout_probability(snap, loc, med)
+                if r.get("n_sims") == 0:                 # no recent demand: nothing was simulated, so this is not "no risk"
+                    unreadable += 1
+                    continue
                 if r["p_stockout"] >= 0.15:
                     lines.append(f"{loc} {med}: {claims.probability_text(round(r['p_stockout'] * 100))} chance of a stockout within 7 days (on hand {r['on_hand']})"); sources.append(r["source_id"]); ranks.append(r["p_stockout"])
     scope = f"{', '.join(meds) if len(meds) < len(snap._catalog.index) else 'all medications'}, {', '.join(locs)}"
     gap = f" {unreadable} item(s) unknown: their records cannot support a figure, so they are not counted either way." if unreadable else ""
+    if check_first:
+        more = f" and {len(check_first) - 15} more" if len(check_first) > 15 else ""
+        gap += f" Check these first, their records are too weak for a figure but they may be at risk: {', '.join(check_first[:15])}{more}."
     if not lines:
         return {"answer": f"No item with usable records meets the {kind} criterion ({scope}).{gap}" if unreadable else f"No item meets the {kind} criterion in the current data ({scope}).",
                 "claims": [], "sources": []}

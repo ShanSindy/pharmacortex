@@ -73,6 +73,11 @@ class Snapshot:
         l = self._lots[(self._lots.location_id == loc) & (self._lots.med_id == med)]
         return [{"qty": int(r.qty), "expiry": r.expiry.date().isoformat()} for r in l.itertuples()]
 
+    def missing(self, loc: str, med: str, needs: tuple[str, ...] = ("demand", "inventory")) -> list[str]:
+        """Which of the records a calculation needs this series lacks. Callers leave such a series out and say so; it is unknown, never "not at risk"."""
+        have = {"demand": (loc, med) in self._series, "inventory": bool(((self._inv.location_id == loc) & (self._inv.med_id == med)).any())}
+        return [n for n in needs if not have[n]]
+
     # ---- risk flags -------------------------------------------------------------------------
     def stockout_risk(self, loc: str, med: str) -> dict:
         f = self.forecast_daily(loc, med); oh = self.on_hand(loc, med)
@@ -119,10 +124,12 @@ class Snapshot:
 
     def location_flags(self, loc: str) -> dict:
         meds = list(self._catalog.index)
-        so = [r for m in meds if (r := self.stockout_risk(loc, m))["at_risk"]]
-        ex = [r for m in meds if (r := self.expiry_risk(loc, m))["at_risk"]]
-        an = [{"loc": loc, "med": m, "events": a, "source_id": f"anomaly:{loc}:{m}:{self.as_of.date()}"} for m in meds if (a := self.anomalies(loc, m))]
-        return {"as_of": self.as_of.date().isoformat(), "location": loc, "stockout": so, "expiry": ex, "anomaly": an}
+        gone = [m for m in meds if self.missing(loc, m)]
+        with_demand = [m for m in meds if not self.missing(loc, m, ("demand",))]
+        so = [r for m in meds if m not in gone and (r := self.stockout_risk(loc, m))["at_risk"]]
+        ex = [r for m in with_demand if (r := self.expiry_risk(loc, m))["at_risk"]]
+        an = [{"loc": loc, "med": m, "events": a, "source_id": f"anomaly:{loc}:{m}:{self.as_of.date()}"} for m in with_demand if (a := self.anomalies(loc, m))]
+        return {"as_of": self.as_of.date().isoformat(), "location": loc, "stockout": so, "expiry": ex, "anomaly": an, **({"unavailable": gone} if gone else {})}
 
 
 def anomaly_isolation_forest(ds, as_of, loc: str, med: str, contamination: float = 0.02, lookback: int = 14) -> list[str]:
