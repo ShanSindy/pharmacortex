@@ -444,7 +444,9 @@ def create_app() -> FastAPI:
         """Guided read-only query: the category and filters choose the records; the application writes the answer. No model."""
         ensure_loaded(session)
         rows = services.recommendation_rows(session, location_id) if category in ("recommendations", "review_history") else None
-        open_tasks = tasks.lookup_rows(session, location_id, insights.ROW_LIMIT) if category == "tasks" and location_id else None
+        open_tasks = None
+        if category == "tasks" and location_id and session.get(m.Location, location_id) is not None:      # an unknown one is refused by the query itself
+            open_tasks = tasks.lookup_rows(session, session.scalars(select(m.User).where(m.User.username == p.username)).one(), location_id, insights.ROW_LIMIT)
         try:
             return insights.query(services.STATE.snap, category, location_id=location_id, med_id=med_id, supplier_id=supplier_id, days=days, cover_days=cover_days, threshold=services.P_THRESHOLD,
                                   forecast=lambda loc, med: services.forecast(session, loc, med), recommendations=rows, tasks=open_tasks)

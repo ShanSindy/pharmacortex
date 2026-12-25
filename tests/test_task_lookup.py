@@ -30,3 +30,30 @@ def test_nothing_recorded_is_not_reported_as_nothing_to_do(client, world):
 def test_filters_are_validated(client, world):
     assert look(client, world, location_id="LOC-Z").status_code == 422
     assert look(client, world, days=30, supplier_id="SUP-1").status_code == 422
+
+
+def test_the_lookup_has_the_same_location_boundary_as_the_task_list(client, world):
+    from sqlalchemy import select
+
+    from pharmacortex.api import db
+    from pharmacortex.api import models as m
+    ok(make(client, world, title="Secret wording", note="More wording"))
+    r = client.get("/assistant/query", headers=world["ana"], params={"category": "tasks", "location_id": "LOC-A"})
+    assert r.status_code == 403 and "wording" not in r.text and "unfinished tasks are recorded" not in r.text
+    with db.session() as s:
+        last = s.scalars(select(m.AuditLog).where(m.AuditLog.username == "ana", m.AuditLog.action == "forbidden", m.AuditLog.entity == "task").order_by(m.AuditLog.id.desc()).limit(1)).one()
+    assert last.outcome == "denied"
+    assert client.get("/assistant/query", headers=world["adam"], params={"category": "tasks", "location_id": "LOC-A"}).status_code == 200
+
+
+def test_missing_or_unknown_arguments_are_refused_rather_than_guessed(client, world):
+    assert client.get("/assistant/query", headers=world["vera"], params={"category": "tasks"}).status_code == 422
+    assert look(client, world, med_id="MED-999").status_code == 422
+    assert client.get("/assistant/query", params={"category": "tasks", "location_id": "LOC-A"}).status_code == 401
+
+
+def test_a_typed_question_about_tasks_is_not_answered_with_task_content(client, world):
+    ok(make(client, world, title="Secret wording", note="More wording"))
+    for who in ("vera", "ana"):
+        out = ok(client.post("/assistant/ask", headers=world[who], json={"question": "Which operational tasks are unresolved at LOC-A?"}))
+        assert "wording" not in str(out) and not any("task" in str(t) for t in out.get("tool_calls", []))

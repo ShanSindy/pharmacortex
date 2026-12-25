@@ -52,4 +52,4 @@ stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GE
 Overdue is judged by the server's UTC date. Inventory figures are as of the data date of the synthetic snapshot. The two are labelled separately.
 
 ## Guided lookup
-The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only. Typed questions about tasks are not supported.
+The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). Typed questions about tasks are not supported.
