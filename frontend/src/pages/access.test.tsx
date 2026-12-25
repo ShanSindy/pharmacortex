@@ -51,6 +51,7 @@ describe("team access page", () => {
 
   it("is not reachable by other roles", async () => {
     const { calls } = await signInAs("analyst", "/access");
+    expect(await screen.findByRole("heading", { level: 1, name: /overview/i })).toBeInTheDocument();      // redirected, not merely still loading
     expect(screen.queryByRole("heading", { name: "Team access" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Team access" })).not.toBeInTheDocument();
     expect(calls.some((c) => c.url.includes("/admin/"))).toBe(false);

@@ -117,18 +117,26 @@ def test_an_inactive_account_has_no_effective_access_and_can_only_lose_grants(cl
             s.commit()
 
 
-def test_a_revocation_waits_for_a_change_already_in_progress(client, world):
-    """The write holds a shared lock on the grant, so the revocation cannot slip in between its check and its commit."""
+@pytest.mark.parametrize("change_to", ["none", "supervisor"])
+def test_a_change_to_access_waits_for_a_write_in_progress_and_neither_is_lost(client, world, change_to):
+    """A real write: it holds a shared lock on the grant and then needs the user row for its foreign keys. The administrator must not hold that row against it."""
     from pharmacortex.api import db, tasks
     from pharmacortex.api import models as m
+    task = ok(make(client, world))
     replies = []
     with db.session() as writing:
         vera = writing.scalar(select(m.User).where(m.User.username == "vera"))
         assert tasks.may_write(writing, vera, "LOC-A")
-        t = threading.Thread(target=lambda: replies.append(change(client, world, "vera", "none", "member")))
+        t = threading.Thread(target=lambda: replies.append(change(client, world, "vera", change_to, "member")))
         t.start()
         t.join(timeout=1.5)
         assert t.is_alive() and not replies
-        writing.rollback()
+        writing.add(m.TaskEvent(task_id=task["id"], actor_id=vera.id, action="comment", from_state="open", to_state="open", owner_id=None, note="written while waiting"))
+        writing.commit()
     t.join(timeout=30)
-    assert replies and replies[0].status_code == 200
+    assert replies and replies[0].status_code == 200, [r.text for r in replies]
+    assert "written while waiting" in client.get(f"/tasks/{task['id']}", headers=world["adam"]).text
+
+
+def test_a_name_with_an_invisible_character_is_refused_as_input(client, world):
+    assert change(client, world, "ve\x00ra", "member", "none").status_code == 422

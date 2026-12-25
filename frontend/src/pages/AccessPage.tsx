@@ -9,6 +9,8 @@ import { Badge, ErrorBanner, Loading } from "../components/States";
 type Level = "none" | "member" | "supervisor";
 interface Person { username: string; role: string; active: boolean; grants: Record<string, Level> }
 interface Listing { locations: string[]; users: Person[] }
+// includes locations a reseed removed but someone still has a grant for, so that grant can be seen and removed
+const columnsFor = (d: Listing) => [...new Set([...d.locations, ...d.users.flatMap((u) => Object.keys(u.grants))])].sort();
 interface Entry { id: number; at: string; by: string | null; username: string; location_id: string; level: Level; previous: Level | null }
 interface Result { changed: boolean; level: Level; username: string; location_id: string; unfinished_owned: number }
 
@@ -59,7 +61,7 @@ export default function AccessPage() {
   const columns: Column<Person>[] = [
     { key: "username", header: "User" },
     { key: "role", header: "Application role", render: (p) => <>{p.role}{!p.active && <> <Badge tone="warning">inactive: no access</Badge></>}</> },
-    ...(list.data?.locations ?? []).map((location): Column<Person> => ({
+    ...(list.data ? columnsFor(list.data) : []).map((location): Column<Person> => ({
       key: location, header: location, sortValue: (p) => p.grants[location] ?? "none",
       render: (p) => p.role === "admin" ? <span>All access (administrator)</span> : <Cell key={`${p.username}-${p.grants[location] ?? "none"}-${round}`} person={p} location={location} save={save} />,
     })),

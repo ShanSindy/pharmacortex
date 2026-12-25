@@ -3,7 +3,7 @@ Grants are the only thing written, so nothing here can raise anyone above what t
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,7 +16,7 @@ ACTIONS = ("task.grant", "task.revoke")
 
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    username: Annotated[str, Field(min_length=1, max_length=64)]
+    username: Annotated[str, Field(min_length=1, max_length=64), AfterValidator(tasks._visible)]
     location_id: tasks.Identifier
     level: Level
     expected: Level          # what the administrator's screen showed; anything else now means someone changed it meanwhile
@@ -40,10 +40,15 @@ def listing(session: Session) -> dict[str, Any]:
 
 
 def apply(session: Session, actor: str, body: Change) -> dict[str, Any]:
-    user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())      # changes to one person happen one at a time
+    # Changes to one person happen one at a time. "No key update", not "update": that person's own writes, which hold their grant, then need this row for their
+    # foreign keys, and a stronger lock here would deadlock with them.
+    user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update(key_share=True))
     if user is None:
         raise HTTPException(404, "unknown user")
     grant = session.get(m.TaskGrant, (user.id, body.location_id), with_for_update=True)      # waits for that person's writes in progress
+    by = session.scalar(select(m.User).where(m.User.username == actor).execution_options(populate_existing=True))      # as they are after any wait
+    if by is None or not by.is_active or by.role != "admin":
+        raise HTTPException(403, "administrator access is required")
     current = level_of(grant)
     # a grant can outlive its location (a reseed with fewer locations): it may still be taken away
     if session.get(m.Location, body.location_id) is None and not (grant is not None and body.level == "none"):
