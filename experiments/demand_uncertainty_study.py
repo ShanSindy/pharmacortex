@@ -3,7 +3,8 @@
     python experiments/demand_uncertainty_study.py [--out docs/results/demand_uncertainty_development.json]
 
 Follows `intermittent_demand_study.py` (same development seeds, series, origins and chronology). The generator is known, so the distribution of each future total
-can be computed exactly: independent daily negative binomial counts (gamma-mixed Poisson, shape 0.4), with injected spikes and outages at their overall rate. That
+can be computed exactly: independent daily counts (negative binomial, a gamma-mixed Poisson of shape 0.4, for specialty items; Poisson for core items), with injected
+spikes and outages at their overall rate. That
 distribution is used only to score, never by a forecasting method. It gives the lowest expected value of each metric, which separates noise from model error.
 Spikes are placed without replacement in the generator; treating days as independent is an approximation that the calibration check in the output tests."""
 from __future__ import annotations
@@ -36,10 +37,10 @@ SPREADS = ("poisson", "fitted", "true")
 
 
 @cache
-def daily_pmf(mean: float) -> np.ndarray:
+def daily_pmf(mean: float, specialty: bool = True) -> np.ndarray:
     """Distribution of one day's recorded demand, days before the first possible anomaly aside."""
     k = np.arange(DAILY_MAX + 1)
-    plain = stats.nbinom.pmf(k, SHAPE, SHAPE / (SHAPE + mean))
+    plain = stats.nbinom.pmf(k, SHAPE, SHAPE / (SHAPE + mean)) if specialty else stats.poisson.pmf(k, mean)
     plain[-1] += max(0.0, 1 - plain.sum())
     multipliers = 3 + 2 * (np.arange(200) + 0.5) / 200
     spiked = np.floor(np.maximum(np.outer(k, multipliers), mean + 8))             # max(demand * U(3,5), mean + 8), then truncated to a whole number
@@ -49,10 +50,10 @@ def daily_pmf(mean: float) -> np.ndarray:
     return out
 
 
-def total_pmf(means: np.ndarray) -> np.ndarray:
+def total_pmf(means: np.ndarray, specialty: bool = True) -> np.ndarray:
     out = np.array([1.0])
     for mean in means:
-        out = np.convolve(out, daily_pmf(round(float(mean), 3)))[: 2 * DAILY_MAX]
+        out = np.convolve(out, daily_pmf(round(float(mean), 3), specialty))[: 2 * DAILY_MAX]
     return out / out.sum()
 
 
@@ -74,7 +75,7 @@ def describe(pmf: np.ndarray) -> dict[str, float]:
 
 def exact(frame: pd.DataFrame, truth: dict, h: int) -> tuple[pd.DataFrame, list[np.ndarray]]:
     """The exact predictive distribution behind every (series, origin) row."""
-    pmfs = [total_pmf(truth[(r.seed, r.location_id, r.med_id)][r.t + 1:r.t + 1 + h]) for r in frame.itertuples()]
+    pmfs = [total_pmf(truth[(r.seed, r.location_id, r.med_id)][r.t + 1:r.t + 1 + h], r.group == "specialty") for r in frame.itertuples()]
     return pd.DataFrame([describe(p) for p in pmfs], index=frame.index), pmfs
 
 
@@ -93,6 +94,8 @@ def decompose(frame: pd.DataFrame, ex: pd.DataFrame, names: list[str]) -> dict:
         mse = float((error**2).mean())
         out["methods"][name] = {"rmse_from_true_mean_units": round(math.sqrt(mse), 4), "bias_units": round(float(error.mean()), 4),
                                 "squared_bias": round(float(error.mean() ** 2), 4), "error_variance": round(float(error.var(ddof=0)), 4),
+                                # each series' own average error, so that over- and under-forecast series do not cancel
+                                "share_from_each_series_average_error": round(float((error.groupby([frame.seed, frame.location_id, frame.med_id]).transform("mean") ** 2).mean() / mse), 4),
                                 "share_of_expected_squared_error_removable": round(mse / (mse + float(ex.variance.mean())), 4),
                                 "realised_wape": round(float((frame[f"p:{name}"] - frame.y).abs().sum() / frame.y.sum()), 4),
                                 "realised_rmse_units": round(float(np.sqrt(((frame[f"p:{name}"] - frame.y) ** 2).mean())), 4)}
@@ -157,7 +160,7 @@ def stock(data: dict) -> list[dict]:
         for key in W.columns:
             item = catalog.loc[key[1]]
             lead = max(1, int(round(lead_of[item.supplier_id])))
-            cover = base.REVIEW_DAYS + lead
+            cover = base.REVIEW_DAYS + lead - 1
             if cover not in cache:
                 cache[cover] = (base.point_forecasts(W, cover), fitted_ratio(W, cover))
             points, ratios = cache[cover]
@@ -165,30 +168,36 @@ def stock(data: dict) -> list[dict]:
             truth = d["truth"][key]
             # the order placed at day t covers the next `cover` days; past the end of the data the last day's average is carried forward
             padded = np.concatenate([truth, np.repeat(truth[-1], cover)])
-            pmfs = {t: total_pmf(padded[t + 1:t + 1 + cover]) for t in days if (t - base.TEST_FROM) % base.REVIEW_DAYS == 0}
+            specialty = item["class"] == "specialty"
+            pmfs = {t: total_pmf(padded[t + 1:t + 1 + cover], specialty) for t in [base.TEST_FROM - 1, *days] if (t - base.TEST_FROM) % base.REVIEW_DAYS == 0 or t == base.TEST_FROM - 1}
             true_mean = {t: float(np.arange(len(p)) @ p) for t, p in pmfs.items()}
             for level in SERVICE_LEVELS:
                 true_q = np.zeros(len(days))
                 for t, p in pmfs.items():
-                    true_q[t - base.TEST_FROM] = quantile_of(p, level)
+                    if t >= base.TEST_FROM:
+                        true_q[t - base.TEST_FROM] = quantile_of(p, level)
                 for mean_name in MEANS:
                     if mean_name == "true_mean":
                         mean = np.zeros(len(days))
                         for t, v in true_mean.items():
-                            mean[t - base.TEST_FROM] = v
+                            if t >= base.TEST_FROM:
+                                mean[t - base.TEST_FROM] = v
+                        before = true_mean[base.TEST_FROM - 1]
                     else:
                         mean = points[mean_name][key].iloc[base.TEST_FROM:].to_numpy(float)
+                        before = float(points[mean_name][key].iloc[base.TEST_FROM - 1])
                     for spread in ("poisson", "fitted"):
                         ratio = np.ones(len(days)) if spread == "poisson" else ratios[key].iloc[base.TEST_FROM:].to_numpy(float)
-                        _add(totals, (mean_name, spread, level), W[key], spread_quantile(mean, ratio, level), lead, item)
-                _add(totals, ("true_mean", "true", level), W[key], true_q, lead, item)
+                        opening = spread_quantile(np.array([before]), np.ones(1) if spread == "poisson" else ratios[key].iloc[[base.TEST_FROM - 1]].to_numpy(float), level)[0]
+                        _add(totals, (mean_name, spread, level), W[key], spread_quantile(mean, ratio, level), lead, item, float(opening))
+                _add(totals, ("true_mean", "true", level), W[key], true_q, lead, item, float(quantile_of(pmfs[base.TEST_FROM - 1], level)))
     return [{"mean": m, "spread": s, "level": q, "fill_rate": round(a["served"] / a["demanded"], 4), "stockout_share_of_demand_days": round(a["stockout_days"] / a["demand_days"], 4),
              "mean_units_on_hand_per_item": round(a["mean_on_hand"] / a["items"], 3), "expired_units": int(a["expired"]), "expired_cost": round(a["expired_cost"], 2),
              "mean_stock_value": round(a["stock_cost"], 2)} for (m, s, q), a in sorted(totals.items())]
 
 
-def _add(totals: dict, arm: tuple, demand: pd.Series, up_to: np.ndarray, lead: int, item: pd.Series) -> None:
-    out = base.simulate(demand.iloc[base.TEST_FROM:].to_numpy(float), up_to, lead, base.REVIEW_DAYS, int(item.shelf_life_days * base.SHELF_FRACTION))
+def _add(totals: dict, arm: tuple, demand: pd.Series, up_to: np.ndarray, lead: int, item: pd.Series, opening: float) -> None:
+    out = base.simulate(demand.iloc[base.TEST_FROM:].to_numpy(float), up_to, lead, base.REVIEW_DAYS, int(item.shelf_life_days * base.SHELF_FRACTION), opening)
     out["expired_cost"] = out["expired"] * item.unit_cost
     out["stock_cost"] = out["mean_on_hand"] * item.unit_cost
     agg = totals.setdefault(arm, {})
@@ -227,6 +236,8 @@ def monitoring_case() -> dict:
     names = ["served_fallback", "ma28", "history_mean", "sba_a0.03"]
     frame = pd.DataFrame([{"seed": 2026, "location_id": k[0], "med_id": k[1], "t": t, "y": float(y[k].iloc[t]), **{f"p:{n}": float(points[n][k].iloc[t]) for n in names}}
                           for k in keys for t in origins])
+    classes = ds.catalog.set_index("med_id")["class"]
+    frame["group"] = np.where(classes[frame.med_id].to_numpy() == "specialty", "specialty", "core")
     ex, _ = exact(frame, {(2026, *k): np.asarray(ds.truth["demand_mean"][k]) for k in keys}, 7)
     return decompose(frame, ex, names)
 
@@ -247,7 +258,10 @@ def study() -> dict:
         below = np.array([np.concatenate([[0.0], np.cumsum(p)])[int(v)] for p, v in zip(pmfs, frame.y.clip(upper=2 * DAILY_MAX - 1), strict=True)])
         mass = np.array([p[min(int(v), len(p) - 1)] for p, v in zip(pmfs, frame.y, strict=True)])
         pit = below + np.random.default_rng(0).random(len(frame)) * mass      # uniform on 0..1 if the computed distribution is the right one
-        block["calibration_of_true_distribution"] = {str(q): round(float((pit <= q).mean()), 4) for q in LEVELS}
+        block["calibration_of_true_distribution"] = {name: {str(q): round(float((pit[mask] <= q).mean()), 4) for q in LEVELS}
+                                                     for name, mask in (("all", np.ones(len(frame), bool)), ("specialty", (frame.group == "specialty").to_numpy()),
+                                                                        ("core", (frame.group == "core").to_numpy()))}
+        block["by_group"] = {name: decompose(group, ex.loc[group.index], names) for name, group in frame.groupby("group")}
         result["horizons"][str(h)] = block
     rows = stock(data)
     result["stock"] = rows

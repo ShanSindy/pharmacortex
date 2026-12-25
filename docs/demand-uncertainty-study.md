@@ -6,8 +6,10 @@ No validation, hold-out or sealed seed was used.
 
 ## Expected demand and actual demand are different targets
 A forecast of 3.5 units a week can be exactly right about the average and still miss most weeks, because individual weeks are 0, 2 or 11. The generator is known, so
-the distribution of each future total can be computed exactly and every score split into what no forecaster could remove and what belongs to the method. The computed
-distribution is calibrated on the scored data (its stated 10/50/80/90/95% levels hold 9.7/49.4/80.7/90.6/95.4% of outcomes at 7 days).
+the distribution of each future total can be computed exactly (gamma-mixed Poisson for specialty items, Poisson for core items, plus injected spikes and outages) and
+every score split into what no forecaster could remove and what belongs to the method. Calibration at the stated 10/50/80/90/95% levels, 7 days: specialty series
+10.0/49.9/80.2/90.3/95.3% of outcomes. The 3 core series give 8/45/89/97/100% on only 78 points; a separate check on 3000 core observations from seeds used by no
+evaluation gave 10.2/50.7/80.1/89.9/94.9%.
 
 ## The 72% case
 18 lumpy series, 432 weekly targets (the monitoring view's case).
@@ -26,28 +28,30 @@ distribution is calibrated on the scored data (its stated 10/50/80/90/95% levels
 * The error a method itself adds is small in the long-average methods (about 1% of expected squared error for the all-history average, 2% for SBA) and about 15% for the
   served 28-day methods.
 
-## Decomposition on the three development seeds (111 series)
+## Decomposition on the three development seeds (111 series: 108 specialty, 3 seasonal core)
 | | 7 days | 14 days |
 |---|---|---|
-| Lowest expected WAPE of any forecast | 62.2% | 46.5% |
-| Expected WAPE of the true mean | 65.1% | 47.8% |
-| Noise, root mean squared (units) | 3.90 | 5.52 |
+| Lowest expected WAPE of any forecast | 60.0% | 44.9% |
+| Expected WAPE of the true mean | 62.9% | 46.2% |
+| Noise, root mean squared (units) | 3.66 | 5.18 |
 
 | Share of expected squared error a perfect forecast would remove | 7 days | 14 days |
 |---|---|---|
-| 28-day average | 17.6% | 28.9% |
-| Served fallback | 15.3% | 25.8% |
-| 182-day average | 9.6% | 17.6% |
-| All-history average | 5.8% | 10.9% |
-| TSB, alpha 0.03 | 6.8% | 13.0% |
-| SBA, alpha 0.03 | 5.1% | 10.2% |
+| 28-day average | 19.5% | 31.6% |
+| Served fallback | 17.1% | 28.3% |
+| 182-day average | 10.7% | 19.4% |
+| All-history average | 6.4% | 12.0% |
+| TSB, alpha 0.03 | 7.7% | 14.5% |
+| SBA, alpha 0.03 | 5.7% | 11.3% |
 
-* **Bias** is a minor part: squared bias is under 1% of each method's own error variance for SBA and the 28-day average. Their error is mostly estimation noise from
-  short memory, which is why longer memory helps.
-* **Occurrence** has almost nothing left to gain: the plain historical share scores Brier 0.120 against 0.118 for the true probability. TSB scores 0.134.
+* **Bias:** averaged over all series it is small (squared, under 1% of each method's error variance). That hides series that are persistently over- or under-forecast:
+  each series' own average error accounts for 47% of SBA's (small) removable error at 7 days, 27% of the all-history average's and 15% of the 28-day average's. This
+  includes slowly varying estimation error, so it is not all bias.
+* **Occurrence** has little left to gain: the historical share scores Brier 0.120 against 0.118 for the true probability. TSB scores 0.126.
 * **Quantity when demand occurred:** mean absolute error 2.69 (SBA) against 2.61 for the true conditional mean; the 28-day average has 2.99.
-* **Unfavorable:** on the 9 intermittent (not lumpy) series the served fallback is closer to the truth than SBA (1.69 against 2.01 units at 7 days, 3.68 against
-  4.24 at 14). Nine series are too few to generalise from, and the advantage of long memory depends on demand that barely changes.
+* **Unfavorable: long memory fails on seasonal sparse items.** On the 3 core series the share a perfect forecast would remove is 22% for the 28-day average, 43% for
+  SBA and 63% for the all-history average (specialty: 19%, 4% and 1%). The two intermittent core series are also why the served fallback beats SBA on the
+  intermittent group (1.68 against 1.98 units from the truth).
 
 ## Uncertainty: quantiles and intervals
 The average and the spread were chosen separately. `poisson` assumes no extra variability; `fitted` estimates variance over mean from past totals.
@@ -58,35 +62,38 @@ The average and the spread were chosen separately. `poisson` assumes no extra va
 | 28-day + fitted | 83% | 7.7 | 0.88 | 0.59 | 94% |
 | SBA + Poisson | 70% | 4.9 | 0.85 | 0.64 | 89% |
 | SBA + fitted | 88% | 8.0 | 0.79 | 0.53 | 95% |
-| True distribution | 89% | 8.1 | 0.78 | 0.51 | 96% |
+| True distribution | 89% | 7.8 | 0.76 | 0.49 | 96% |
 
 Spread and average each matter for quantile loss; spread matters more at the 0.95 level. Only a fitted spread makes a requested level mean what it says.
 
 ## Inventory, stockouts and waste
-The same stylised weekly order-up-to simulation as the first study (not the application's policy), days 548-729.
+The same stylised weekly order-up-to simulation as the first study (not the application's policy), days 548-729. One simulated path per item, no intervals, and expiry
+counts are small.
 
-**At a requested quantile the spread decides what you get.** SBA with a Poisson spread at 0.95 delivers a 91.5% fill rate with 7.0 units on hand per item and 13
-expired units; with a fitted spread, 96.8% with 10.7 units and 47 expired. A Poisson spread did not reach a 95% fill rate at any level up to 0.98.
+**At a requested quantile the spread decides what you get.** SBA with a Poisson spread at 0.95 delivers an 89.7% fill rate with 6.3 units on hand per item and 11
+expired units; with a fitted spread, 95.9% with 9.8 units and 38 expired. No Poisson arm reached a 95% fill rate at any level up to 0.98.
 
-**At the same fill rate the average decides what it costs.** Interpolated to a 90% fill rate:
+**At the same fill rate the average decides what it costs.** Interpolated to a 90% fill rate, the only target both spreads can be compared at:
 
 | Average + spread | Units on hand per item | Expired units | Expired value |
 |---|---|---|---|
-| 28-day + fitted | 7.8 | 34 | 3108 |
-| 28-day + Poisson | 7.5 | 25 | 2626 |
-| SBA + fitted | 6.5 | 15 | 466 |
-| SBA + Poisson | 6.4 | 12 | 404 |
-| True distribution | 6.3 | 6 | 512 |
+| 28-day + fitted | 7.6 | 32 | 3009 |
+| 28-day + Poisson | 7.4 | 26 | 2630 |
+| SBA + fitted | 6.5 | 15 | 462 |
+| SBA + Poisson | 6.4 | 12 | 392 |
+| True distribution | 6.1 | 5 | 313 |
+
+At 95% with a fitted spread: 28-day average 10.5 units and 80 expired, SBA 9.2 and 32, true mean 8.8 and 16.
 
 So, on this data:
 1. To **choose a service level and get it**, a better spread is worth more than a better average.
-2. To **use less stock and waste less for the service actually achieved**, a better average is worth more. The spread adds nothing there; it changes which level to ask for.
+2. To **use less stock and waste less for the service achieved**, a better average is worth more. At 90% fill the spread added nothing; it changes which level to ask for.
 
 ## Limits
-One synthetic generator with almost constant specialty demand: this favours long memory and cannot show where it fails (a change in use, a new item, a discontinuation).
-Stock-outs do not censor demand. Fixed lead times in the simulation. 36 medication clusters, no correction for the number of comparisons, and the same development
+One synthetic generator with almost constant specialty demand (108 of 111 series): this favours long memory and cannot show where it fails (a change in use, a new item, a discontinuation).
+Stock-outs do not censor demand. Fixed lead times in the simulation. 39 medication clusters, no correction for the number of comparisons, and the same development
 seeds as earlier studies. Nothing here is evidence about real pharmacy demand or about `recommend()`, which does not order from forecast quantiles.
 
 ## Next step, if wanted
-Before any candidate: a development generator in which sparse demand changes over time. Then SBA plus a fitted spread against the served method, on unused seeds,
+Before any candidate: a development generator in which sparse demand changes over time. Then SBA plus a fitted spread against the served method, for sparse items without a season, on unused seeds,
 with a promotion rule written beforehand.
