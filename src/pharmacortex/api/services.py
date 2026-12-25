@@ -38,13 +38,24 @@ class Analytics:
 
     def refresh(self, session: Session) -> None:
         with self._lock:
-            signature = repo.data_signature(session)          # read before loading: a change made while loading then shows as stale, not as current
-            ds = repo.load_dataset(session)
-            self.ds = ds
-            self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
-            self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
-            self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
-            self.signature = signature                        # published after the snapshot, so it never vouches for an older one
+            self._load(session)
+
+    def load_if_empty(self, session: Session) -> None:
+        """For the first requests of a process: whoever arrives while the data is loading waits and then uses it, instead of loading it again and discarding
+        what has been computed from it. The session's read transaction is ended either way, so no connection is held afterwards."""
+        with self._lock:
+            if not self.ready():
+                self._load(session)
+                session.commit()
+
+    def _load(self, session: Session) -> None:
+        signature = repo.data_signature(session)          # read before loading: a change made while loading then shows as stale, not as current
+        ds = repo.load_dataset(session)
+        self.ds = ds
+        self.as_of = pd.Timestamp(ds.inventory.date.max()) if len(ds.inventory) else None
+        self._snap = Snapshot(ds, self.as_of) if self.as_of is not None else None
+        self._W = fc.wide_demand(ds.demand) if len(ds.demand) else None
+        self.signature = signature                        # published after the snapshot, so it never vouches for an older one
 
     def stockout_prob(self, loc: str, med: str) -> dict[str, Any]:
         """Memoised per snapshot inside `stockout_probability` (the simulation is seeded, so the result only changes when the data is refreshed, which builds a new snapshot)."""
@@ -140,6 +151,7 @@ def current_stockout_estimate(loc: str, med: str) -> dict[str, Any]:
 def forecast_monitoring(session: Session) -> dict[str, Any]:
     """Past windows of the served forecasts against recorded demand, for the active configuration. Report only: reads, computes, writes nothing."""
     cfg, model_id = active_router(session)
+    session.commit()          # the configuration is read: compute without a connection
     ds = STATE.ds
     assert ds is not None
     if not len(ds.demand):         # nothing to compare a forecast with: say so instead of failing
@@ -153,6 +165,9 @@ def forecast_monitoring(session: Session) -> dict[str, Any]:
 
 _gaps: tuple[Any, dict[str, dict[tuple[str, str], dict[str, Any]]]] = (None, {})     # per loaded snapshot; a refresh replaces the snapshot
 _gap_lock = threading.Lock()
+# The first computation over every series takes seconds of CPU. It runs once at a time: requests arriving meanwhile wait and then find it done, instead of
+# each repeating it and slowing all of them. Nothing may touch the database while holding this lock (a caller may be waiting with a connection).
+_compute_lock = threading.RLock()
 
 
 def _gaps_of(kind: str, snap: Snapshot | None = None) -> dict[tuple[str, str], dict[str, Any]]:
@@ -163,27 +178,28 @@ def _gaps_of(kind: str, snap: Snapshot | None = None) -> dict[tuple[str, str], d
         if _gaps[0] is not snap:
             _gaps = (snap, {})
         cache = _gaps[1]                      # held locally, so a newer snapshot's cache is never written with these results
-    if kind not in cache:
-        rule = {"stockout": claims.stockout_gap, "expiry": claims.expiry_gap, "anomaly": claims.anomaly_gap}[kind]
-        found: dict[tuple[str, str], dict[str, Any]] = {}
-        for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined, union-attr]
-            for med in snap._catalog.index:
-                gap = rule(snap, loc, med)
-                estimate = None
-                if kind == "stockout" and not snap.missing(loc, med):
-                    estimate = STATE.stockout_prob(loc, med)
-                    if not gap and estimate.get("n_sims") == 0:
-                        gap = ("not_applicable", "no recent demand, so no probability is estimated")
-                if not gap:
-                    continue
-                entry: dict[str, Any] = {"location_id": loc, "med_id": med, "state": gap[0], "reason": gap[1]}
-                # No figure is shown, but an item whose raw calculation crosses the alert line should not slip out of view.
-                if estimate is not None:
-                    entry["check_first"] = bool(estimate["p_stockout"] >= P_THRESHOLD)
-                elif kind == "expiry" and not snap.missing(loc, med, ("demand",)):
-                    entry["check_first"] = bool(snap.expiry_risk(loc, med)["at_risk"])
-                found[(loc, med)] = entry
-        cache[kind] = found
+    with _compute_lock:
+        if kind not in cache:
+            rule = {"stockout": claims.stockout_gap, "expiry": claims.expiry_gap, "anomaly": claims.anomaly_gap}[kind]
+            found: dict[tuple[str, str], dict[str, Any]] = {}
+            for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined, union-attr]
+                for med in snap._catalog.index:
+                    gap = rule(snap, loc, med)
+                    estimate = None
+                    if kind == "stockout" and not snap.missing(loc, med):
+                        estimate = STATE.stockout_prob(loc, med)
+                        if not gap and estimate.get("n_sims") == 0:
+                            gap = ("not_applicable", "no recent demand, so no probability is estimated")
+                    if not gap:
+                        continue
+                    entry: dict[str, Any] = {"location_id": loc, "med_id": med, "state": gap[0], "reason": gap[1]}
+                    # No figure is shown, but an item whose raw calculation crosses the alert line should not slip out of view.
+                    if estimate is not None:
+                        entry["check_first"] = bool(estimate["p_stockout"] >= P_THRESHOLD)
+                    elif kind == "expiry" and not snap.missing(loc, med, ("demand",)):
+                        entry["check_first"] = bool(snap.expiry_risk(loc, med)["at_risk"])
+                    found[(loc, med)] = entry
+            cache[kind] = found
     return cache[kind]
 
 
@@ -226,15 +242,16 @@ def expiry_risks(location: str | None = None) -> list[dict[str, Any]]:
     snap = STATE.snap
     gaps = _gaps_of("expiry", snap)
     out = []
-    for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
-        if location and loc != location:
-            continue
-        for med in snap._catalog.index:
-            if (loc, med) in gaps:
+    with _compute_lock:
+        for loc in snap.ds.locations.location_id:  # type: ignore[attr-defined]
+            if location and loc != location:
                 continue
-            r = snap.expiry_risk(loc, med)
-            if r["at_risk"]:
-                out.append({**r, "partial": claims.lots_short_of_stock(snap, loc, med)})
+            for med in snap._catalog.index:
+                if (loc, med) in gaps:
+                    continue
+                r = snap.expiry_risk(loc, med)
+                if r["at_risk"]:
+                    out.append({**r, "partial": claims.lots_short_of_stock(snap, loc, med)})
     out.sort(key=lambda x: -x["expiring_units_30d"])
     return out
 
@@ -338,13 +355,16 @@ def overview(session: Session) -> dict[str, Any]:
     so = stockout_risks(min_p=P_THRESHOLD)
     ex = expiry_risks()
     an = anomalies()
+    with _compute_lock:
+        records = record_attention(snap)
+    queue = review_queue(session)        # the only database read, after the computation, so no connection is held during it
     return {"as_of": str(snap.as_of.date()), "medications": int(len(snap._catalog)), "locations": int(len(snap.ds.locations)),  # type: ignore[attr-defined]
             "stockout_alerts": len(so), "expiry_alerts": len(ex), "anomaly_series": len(an), "unavailable_series": len(unavailable_series()), "series": series_count(),
             "stockout_assessed": series_count() - len(unassessed("stockout")), "expiry_assessed": series_count() - len(unassessed("expiry")),
             "stockout_check_first": sum(1 for u in unassessed("stockout") if u.get("check_first")),
             "expiry_check_first": sum(1 for u in unassessed("expiry") if u.get("check_first")), "expiry_partial": sum(1 for e in ex if e["partial"]),
             "anomaly_assessed": ranked_count("anomaly"), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
-            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(), "records": record_attention(snap),
+            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": queue, "outstanding_orders": outstanding_orders(), "records": records,
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
 
