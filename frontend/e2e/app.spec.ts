@@ -132,7 +132,7 @@ test.describe("real server", () => {
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Assistant" }).click();
     await page.getByLabel("Question").fill("What is the forecast for MED-001 at LOC-A?");
-    await page.getByRole("button", { name: "Ask" }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     const region = page.getByRole("region", { name: /AI explanation|Deterministic summary/ });
     await expect(region).toBeVisible({ timeout: 90_000 });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/assistant-${process.env.PHARMACORTEX_SHOT_TAG ?? "run"}.png`, fullPage: true });
@@ -142,7 +142,7 @@ test.describe("real server", () => {
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Assistant" }).click();
     await page.getByLabel("Question").fill("What dose of MED-002 should a patient take?");
-    await page.getByRole("button", { name: "Ask" }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByRole("region", { name: "Policy refusal" })).toContainText("no dosing");
   });
 
@@ -207,7 +207,7 @@ test.describe("real server", () => {
     await page.getByRole("link", { name: "Assistant" }).click();
     await expect(page.getByText("Experimental.", { exact: false }).first()).toBeVisible();   // the assistant is labelled optional/experimental
     await page.getByLabel("Question").fill("Was the data ready when the recommendation for MED-002 at LOC-B was made?");
-    await page.getByRole("button", { name: "Ask" }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     const any = page.getByRole("region", { name: /AI explanation|Deterministic summary/ });
     await expect(any).toBeVisible({ timeout: 90_000 });
     test.skip(await page.getByRole("region", { name: "AI explanation" }).count() > 0, "a local model answered; this test covers the runtime-unavailable path (CI has no model)");
