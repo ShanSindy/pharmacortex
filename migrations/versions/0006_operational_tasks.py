@@ -54,6 +54,7 @@ def upgrade() -> None:
                     _now("created_at"),
                     _now("updated_at"),
                     sa.Column("request_id", sa.String(64), nullable=False),
+                    sa.Column("request_hash", sa.String(64), nullable=False),
                     sa.Column("version", sa.Integer, nullable=False),
                     sa.UniqueConstraint("created_by", "request_id", name="uq_task_request"),
                     sa.CheckConstraint("state in ('open','in_progress','done','cancelled')", name="ck_task_state"),
@@ -65,7 +66,8 @@ def upgrade() -> None:
                     sa.CheckConstraint("(escalated_at is null) = (escalated_by is null) and (escalated_at is null) = (escalation_reason is null)", name="ck_task_escalation"),
                     sa.CheckConstraint("(acknowledged_at is null) = (acknowledged_by is null) and (acknowledged_at is null or escalated_at is not null)", name="ck_task_ack"))
     op.create_index("ix_tasks_location_state", "tasks", ["location_id", "state"])
-    op.create_index("ix_tasks_owner_id", "tasks", ["owner_id"])
+    for column in ("owner_id", "med_id", "recommendation_id", "po_id"):       # the last three are checked when a reseed deletes their parents
+        op.create_index(f"ix_tasks_{column}", "tasks", [column])
     op.create_table("task_events",
                     sa.Column("id", sa.BigInteger, primary_key=True),
                     sa.Column("task_id", sa.Integer, sa.ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False),
@@ -75,7 +77,8 @@ def upgrade() -> None:
                     sa.Column("from_state", sa.String(16), nullable=True),
                     sa.Column("to_state", sa.String(16), nullable=False),
                     _user("owner_id"),
-                    sa.Column("note", sa.String(500), nullable=True))
+                    sa.Column("note", sa.String(500), nullable=True),
+                    sa.Column("changes", sa.String(200), nullable=True))
     op.create_index("ix_task_events_task_id", "task_events", ["task_id"])
     if not APP_ROLE.replace("_", "").isalnum():
         raise ValueError(f"invalid role name {APP_ROLE!r}")

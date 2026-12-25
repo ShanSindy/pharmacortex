@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
@@ -26,7 +26,7 @@ export interface Task {
 interface Detail extends Task {
   data_as_of: string | null;
   source: { kind: string; id: string | number; status?: string; as_of?: string; advised_qty?: number; order_date?: string; expected_date?: string; receipt_date?: string | null } | null;
-  history: { at: string; by: string; action: string; from_state: string | null; to_state: string; owner: string | null; note: string | null }[];
+  history: { at: string; by: string; action: string; from_state: string | null; to_state: string; owner: string | null; note: string | null; changes: string | null }[];
 }
 interface Access { username: string; admin: boolean; locations: string[] }
 
@@ -37,25 +37,33 @@ const requestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toStr
 
 export function escalationText(t: Task) {
   if (!t.escalation) return "—";
-  return t.escalation.acknowledged_by ? `Acknowledged by ${t.escalation.acknowledged_by}` : "Waiting for acknowledgement";
+  if (t.escalation.acknowledged_by) return `Acknowledged by ${t.escalation.acknowledged_by}`;
+  return unfinished(t) ? "Waiting for acknowledgement" : "Closed without acknowledgement";
 }
 
 function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; initial: URLSearchParams; onDone: (msg: string, id: number) => void; onCancel: () => void }) {
   const { client } = useSession();
-  const linked = initial.get("recommendation");
-  const asked = initial.get("location") ?? "";
+  // read once: navigating while the form is open must not change or drop the link it was opened with
+  const [from] = useState(() => {
+    const rec = initial.get("recommendation") ?? "";
+    return { linked: /^[1-9][0-9]{0,8}$/.test(rec) ? rec : null, location: initial.get("location") ?? "", med: initial.get("med") ?? "" };
+  });
+  const linked = from.linked;
+  const asked = from.location;
   const [rid] = useState(requestId);
   const [location, setLocation] = useState(access.locations.includes(asked) ? asked : access.locations[0]);
   const [kind, setKind] = useState(linked ? "restock" : "other");
   const [priority, setPriority] = useState("normal");
-  const [title, setTitle] = useState(linked ? `Restock ${initial.get("med") ?? ""}`.trim() : "");
-  const [med, setMed] = useState(initial.get("med") ?? "");
+  const [title, setTitle] = useState(linked ? `Restock ${from.med}`.trim() : "");
+  const [med, setMed] = useState(from.med);
   const [due, setDue] = useState("");
   const [po, setPo] = useState("");
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const blocked = !!linked && asked !== "" && !access.locations.includes(asked);
+
+  const [saved, setSaved] = useState<number | null>(null);
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -69,20 +77,28 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
       if (po.trim() && !linked) body.po_id = po.trim().toUpperCase();
       if (linked) body.recommendation_id = Number(linked);
       if (note.trim()) body.note = note.trim();
-      const t = await client.post<Task>("/tasks", body);
-      onDone(`Task ${t.id} recorded. Nothing was ordered and no stock figure changed.`, t.id);
+      const t = await client.post<Task & { duplicate?: boolean }>("/tasks", body);
+      onDone(`Task ${t.id} ${t.duplicate ? "was already recorded" : "recorded"}. Nothing was ordered and no stock figure changed.`, t.id);
     } catch (x) {
+      const earlier = x instanceof ApiError ? (x.detail as { task_id?: number } | undefined)?.task_id : undefined;
+      if (earlier) setSaved(earlier);
       setErr(x instanceof ApiError ? x.message : "The task could not be saved.");
     } finally { setBusy(false); }
   }
 
-  if (blocked) return <div className="banner banner-error" role="alert">You do not have task access at {asked}, so a task for this recommendation cannot be raised by you.</div>;
+  if (blocked) return (
+    <div className="banner banner-error" role="alert">
+      <span>You do not have task access at {asked}, so a task for this recommendation cannot be raised by you.</span>
+      <button type="button" className="btn btn-small" onClick={onCancel}>Close</button>
+    </div>
+  );
   return (
     <form className="card" onSubmit={send} aria-label="New task">
       <h2>New task</h2>
       <p className="muted small">Synthetic operational information only. Never enter patient names, identifiers or medication orders.</p>
       {linked && <p>Linked to recommendation {linked}. The task records who is following it up; it does not accept the recommendation or order anything.</p>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
+      {saved && <button type="button" className="btn" onClick={() => onDone(`Task ${saved} is the one recorded earlier; your later edits were not saved to it.`, saved)}>Open task {saved}</button>}
       <div className="toolbar">
         <div className="field"><label htmlFor="nt-loc">Task location</label>
           <select id="nt-loc" value={location} onChange={(e) => setLocation(e.target.value)} disabled={!!linked}>{access.locations.map((l) => <option key={l}>{l}</option>)}</select></div>
@@ -129,15 +145,20 @@ function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Ac
   const [owner, setOwner] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = t?.id === id;
+  // the panel opens above the table, and the pressed button often disappears after an action: keep the focus on the panel
+  useEffect(() => { if (shown) heading.current?.focus(); }, [shown, t?.history.length]);
 
   async function act(action: string, extra: Record<string, string> = {}) {
     if (!t) return;
     const text = note.trim();
     if (["cancel", "reopen", "comment", "escalate"].includes(action) && text.length < 3) { setErr("Write a note of at least 3 characters first."); return; }
-    setBusy(true); setErr(null);
+    setBusy(true); setErr(null); setDone("");
     try {
       await client.post(`/tasks/${t.id}/actions`, { action, version: t.version, ...(text.length >= 3 ? { note: text } : {}), ...extra });
-      setNote(""); setOwner("");
+      setNote(""); setOwner(""); setDone("Change saved.");
     } catch (x) {
       setErr(x instanceof ApiError ? x.message : "The change could not be saved.");
     } finally { setBusy(false); reload(); onChanged(); }
@@ -150,7 +171,8 @@ function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Ac
   const open = unfinished(t);
   return (
     <section className="card" aria-label={`Task ${t.id}`}>
-      <h2>Task {t.id}: {t.title}</h2>
+      <h2 ref={heading} tabIndex={-1}>Task {t.id}: {t.title}</h2>
+      <p role="status" className="muted small">{done}</p>
       <dl className="kv-row">
         <div><dt>State</dt><dd>{STATES[t.state]}</dd></div>
         <div><dt>Location</dt><dd>{t.location_id}</dd></div>
@@ -166,7 +188,7 @@ function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Ac
       <ol>
         {t.history.map((e, i) => (
           <li key={i}>{when(e.at)}: {e.by} {DID[e.action] ?? e.action}{e.from_state && e.from_state !== e.to_state ? ` (${STATES[e.from_state]} to ${STATES[e.to_state]})` : ""}
-            {e.action === "assign" && ` to ${e.owner}`}{e.note && `: ${e.note}`}</li>
+            {e.action === "assign" && ` to ${e.owner}`}{e.changes && ` (${e.changes})`}{e.note && `: ${e.note}`}</li>
         ))}
       </ol>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
@@ -177,7 +199,7 @@ function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Ac
           <div className="actions">
             {t.state === "open" && (!t.owner || t.owner === access.username) && button("claim", "Claim", true)}
             {t.state === "in_progress" && involved && button("complete", "Complete", true)}
-            {t.state === "in_progress" && involved && button("release", "Release")}
+            {open && t.owner && involved && button("release", "Release")}
             {button("comment", "Comment")}
             {open && (!t.escalation || t.escalation.acknowledged_by) && button("escalate", "Escalate")}
             {open && t.escalation && !t.escalation.acknowledged_by && t.escalation.by !== access.username && button("acknowledge", "Acknowledge escalation")}

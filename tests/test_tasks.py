@@ -176,14 +176,19 @@ def test_a_repeated_submission_creates_one_task_even_when_concurrent(client, wor
     assert [r.status_code for r in results] == [200] * 4, [r.text for r in results]
     assert len({r.json()["id"] for r in results}) == 1 and sorted(r.json()["duplicate"] for r in results) == [False, True, True, True]
     assert count(m.Task) == 1 and count(m.TaskEvent) == 1
-    assert make(client, world, request_id="same-request-id-1", title="Something else").status_code == 409
+    first = results[0].json()["id"]
+    for over in ({"title": "Something else"}, {"priority": "urgent"}, {"due_date": "2030-01-01"}, {"note": "added on retry"}, {"med_id": "MED-001"}):
+        r = make(client, world, request_id="same-request-id-1", **over)
+        assert r.status_code == 409 and r.json()["error"]["message"]["task_id"] == first, over
+    assert count(m.Task) == 1
     assert ok(make(client, world, "otto", request_id="same-request-id-1"))["duplicate"] is False        # ids are per creator
 
 
 @pytest.mark.parametrize("over", [
     {"title": "  "}, {"title": "a"}, {"title": "x" * 121}, {"title": "two\nlines"}, {"kind": "compounding"}, {"priority": "low"}, {"location_id": "LOC-Z"},
     {"med_id": "MED-999"}, {"request_id": "short"}, {"recommendation_id": 999999}, {"po_id": "PO-NOPE"}, {"recommendation_id": 1, "po_id": "PO-000000"},
-    {"note": "x" * 501}, {"patient_id": "123"}, {"state": "done"},
+    {"note": "x" * 501}, {"patient_id": "123"}, {"state": "done"}, {"title": "abc\u202edef"}, {"title": "abc\u200bdef"}, {"note": "nul\x00here"},
+    {"location_id": "LOC-\x00"}, {"po_id": "PO\x00"},
 ])
 def test_bad_or_unexpected_input_is_refused_and_nothing_is_stored(client, world, over):
     from pharmacortex.api import models as m
@@ -307,3 +312,21 @@ def test_the_operator_grants_and_revokes_task_access_and_it_is_audited(client, w
         actions = s.scalars(select(m.AuditLog.action).where(m.AuditLog.entity == "user", m.AuditLog.entity_id == "ana").order_by(m.AuditLog.id)).all()
     assert actions[-2:] == ["task.grant", "task.revoke"]
     assert "nothing to change" in capsys.readouterr().out
+
+
+def test_control_characters_in_queries_are_refused_not_server_errors(client, world):
+    for path in ("/tasks?location=%00", "/tasks/assignees?location=%00"):
+        assert client.get(path, headers=world["vera"]).status_code == 422, path
+
+
+def test_an_assigned_open_task_can_be_released_and_an_update_records_what_changed(client, world):
+    task = ok(make(client, world))
+    assert act(client, world, task, "release").status_code == 409                      # nothing to release
+    task = ok(act(client, world, task, "assign", owner="otto"))
+    task = ok(act(client, world, task, "release", "otto"))
+    assert (task["owner"], task["state"]) == (None, "open")
+    task = ok(act(client, world, task, "update", priority="urgent", due_date="2030-01-02"))
+    assert task["history"][-1]["changes"] == "priority normal to urgent; due date none to 2030-01-02"
+    task = ok(act(client, world, task, "update", clear_due_date=True))
+    assert task["history"][-1]["changes"] == "due date 2030-01-02 to none" and task["due_date"] is None
+    assert act(client, world, task, "update", priority="urgent").status_code == 422

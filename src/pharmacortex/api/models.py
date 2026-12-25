@@ -219,6 +219,7 @@ class Task(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     request_id: Mapped[str] = mapped_column(String(64))     # chosen by the client, so a repeated submission does not create a second task
+    request_hash: Mapped[str] = mapped_column(String(64))   # of the whole submission: a repeat must match it exactly
     version: Mapped[int] = mapped_column(Integer, default=1)
     __table_args__ = (UniqueConstraint("created_by", "request_id", name="uq_task_request"),
                       CheckConstraint("state in ('open','in_progress','done','cancelled')", name="ck_task_state"),
@@ -229,7 +230,8 @@ class Task(Base):
                       CheckConstraint("recommendation_id is null or po_id is null", name="ck_task_one_source"),
                       CheckConstraint("(escalated_at is null) = (escalated_by is null) and (escalated_at is null) = (escalation_reason is null)", name="ck_task_escalation"),
                       CheckConstraint("(acknowledged_at is null) = (acknowledged_by is null) and (acknowledged_at is null or escalated_at is not null)", name="ck_task_ack"),
-                      Index("ix_tasks_location_state", "location_id", "state"))
+                      Index("ix_tasks_location_state", "location_id", "state"), Index("ix_tasks_med_id", "med_id"),
+                      Index("ix_tasks_recommendation_id", "recommendation_id"), Index("ix_tasks_po_id", "po_id"))
 
 
 class TaskEvent(Base):
@@ -244,3 +246,4 @@ class TaskEvent(Base):
     to_state: Mapped[str] = mapped_column(String(16))
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    changes: Mapped[str | None] = mapped_column(String(200), nullable=True)      # written by the application: what an update changed

@@ -11,7 +11,7 @@ preparation queues are out of scope because they depend on patient orders.
 Types: restocking, supply shortage, inventory discrepancy, equipment or operations, supplier follow-up, expiry review, other.
 
 ## Lifecycle
-`open` to `in_progress` (claim) or `cancelled`. `in_progress` to `open` (release), `done` or `cancelled`. `done` and `cancelled` return to `open` only by reopening, with a reason.
+`open` to `in_progress` (claim) or `cancelled`. `in_progress` to `open` (release), `done` or `cancelled`. An assigned open task can also be released. `done` and `cancelled` return to `open` only by reopening, with a reason.
 A task in progress always has an owner (enforced by the database). An escalation is a separate flag with a reason, acknowledged by a different person; acknowledging is not completing.
 
 ## Who may do what
@@ -27,9 +27,11 @@ have access to the location.
 
 ## Consistency
 * Each change locks the row and compares the `version` the caller read; a mismatch is a 409. A comment does not change the version.
-* Creation carries a client-chosen `request_id`, unique per creator, so a repeated or retried submission returns the same task.
+* Creation carries a client-chosen `request_id`, unique per creator. An identical retry returns the same task; the same id with any different detail is a 409 naming
+  the task already recorded. Actions carry no request id: a comment retried after a lost response appears twice.
+* Revocation and deactivation apply to requests that have not yet passed the check; the grant is locked while a change commits.
 * The history event and the audit entry are written in the transaction that changes the task. The audit entry never contains titles or notes.
-* The runtime database role cannot update, delete or truncate history. It can delete tasks, which only the reseed does.
+* The runtime database role cannot update, delete or truncate history directly. It can delete a task, which removes that task's history; only the reseed does so.
 
 ## Free text, retention and reseeding
 Titles (120 characters) and notes (500) cannot be validated for content; the page says never to enter patient information. A note typed by mistake can only be removed by a
