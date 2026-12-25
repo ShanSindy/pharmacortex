@@ -2,22 +2,21 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
-import { useApi } from "../useApi";
+import { useMembership, useScoped, type Access, type Membership } from "../useMembership";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { ErrorBanner, Loading } from "../components/States";
 import type { Task } from "./TasksPage";
 
 interface Item { task_id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null; escalation_waiting: boolean }
 interface Handoff { id: number; location_id: string; note: string | null; items: Item[]; omitted: number; created_by: string; created_at: string; acknowledged_by: string | null; acknowledged_at: string | null }
-interface Access { username: string; admin: boolean; locations: string[] }
 
 const when = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 const requestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 const SHOWN = 5;
 
-function TaskSummary({ title, filter, query, location, none }: { title: string; filter: Record<string, string>; query: string; location: string; none: string }) {
-  const { data: answer, error, reload } = useApi<{ items: Task[]; total: number; today: string }>(`/tasks${qs({ ...filter, location, page_size: SHOWN })}`);
-  const data = error ? undefined : answer;      // a failed refresh must not leave an older zero on screen
+function TaskSummary({ title, filter, query, location, none, who }: { title: string; filter: Record<string, string>; query: string; location: string; none: string; who: Membership }) {
+  // a failed or out-of-scope answer is not shown, so an older zero cannot stay on screen
+  const { data, error, reload } = useScoped<{ items: Task[]; total: number; locations: string[]; today: string }>(`/tasks${qs({ ...filter, location, page_size: SHOWN })}`, who);
   return (
     <section className="card" aria-label={title}>
       <h2>{title}{data ? ` (${data.total})` : ""}</h2>
@@ -53,17 +52,18 @@ function HandoffEntry({ h, access, onAcknowledge, busy }: { h: Handoff; access: 
   );
 }
 
-function Handoffs({ location, access }: { location: string; access: Access | null }) {
+function Handoffs({ location, who }: { location: string; who: Membership }) {
+  const access = who.data;
   const { client } = useSession();
   const [page, setPage] = useState(1);
-  const { data, error, reload } = useApi<{ items: Handoff[]; total: number }>(`/handoffs${qs({ location, page, page_size: SHOWN })}`);
+  const { data, error, reload } = useScoped<{ items: Handoff[]; total: number; locations: string[] }>(`/handoffs${qs({ location, page, page_size: SHOWN })}`, who);
   const [note, setNote] = useState("");
   const [rid, setRid] = useState(requestId);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const pages = data ? Math.max(1, Math.ceil(data.total / SHOWN)) : 1;
-  const waiting = useApi<{ total: number }>(`/handoffs${qs({ location, pending: "true", page_size: 1 })}`);
+  const waiting = useScoped<{ total: number; locations: string[] }>(`/handoffs${qs({ location, pending: "true", page_size: 1 })}`, who);
   const status = useRef<HTMLParagraphElement>(null);
   const mayWrite = !!location && !!access && access.locations.includes(location);
 
@@ -97,7 +97,7 @@ function Handoffs({ location, access }: { location: string; access: Access | nul
       <p className="muted small">A handoff lists a location's unfinished tasks as they stood when it was written. It is not updated afterwards. Acknowledging it records only that it was read.</p>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       <p role="status" ref={status} tabIndex={-1}>{msg}</p>
-      {waiting.data && !waiting.error && waiting.data.total > 0 && <p><strong>{waiting.data.total} not yet acknowledged</strong>, including any on older pages.</p>}
+      {waiting.data && waiting.data.total > 0 && <p><strong>{waiting.data.total} not yet acknowledged</strong>, including any on older pages.</p>}
       {mayWrite ? (
         <form onSubmit={record} aria-label={`New handoff for ${location}`}>
           <label htmlFor="handoff-note">Note (optional)</label>
@@ -108,7 +108,7 @@ function Handoffs({ location, access }: { location: string; access: Access | nul
       ) : access && <p className="muted small">{location ? `Writing a handoff needs task access at ${location}.` : "Choose a location to write a handoff."}</p>}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {!data && !error && <Loading />}
-      {data && !error && data.total === 0 && <p className="muted">No handoff is recorded{location ? ` for ${location}` : ""}.</p>}
+      {data && data.total === 0 && <p className="muted">No handoff is recorded{location ? ` for ${location}` : ""}.</p>}
       {data && data.total > 0 && <ul>{data.items.map((h) => <HandoffEntry key={h.id} h={h} access={access} busy={busy} onAcknowledge={acknowledge} />)}</ul>}
       {pages > 1 && (
         <nav className="toolbar" aria-label="Handoff pages">
@@ -123,17 +123,26 @@ function Handoffs({ location, access }: { location: string; access: Access | nul
 
 export default function HuddlePage() {
   const [params] = useSearchParams();
-  const [location, setLocation] = useState(params.get("location") ?? "");
-  const access = useApi<Access>("/tasks/access");
+  const [chosen, setLocation] = useState(params.get("location") ?? "");
+  const who = useMembership();
+  const locations = who.data?.locations ?? [];
+  const location = locations.includes(chosen) ? chosen : "";
+  const key = `${location}:${who.mine}`;
   return (
     <div className="page">
-      <PageHeader title="Daily huddle">Escalations, overdue and urgent work and shift handoffs. Only what people have recorded appears here; stock figures are on the <Link to="/">overview</Link>.</PageHeader>
-      <div className="toolbar"><LocationSelect value={location} onChange={setLocation} /></div>
-      {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
-      <TaskSummary key={`escalated:${location}`} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
-      <TaskSummary key={`overdue:${location}`} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
-      <TaskSummary key={`urgent:${location}`} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
-      <Handoffs key={location} location={location} access={access.data ?? null} />
+      <PageHeader title="Daily huddle">Escalations, overdue and urgent work and shift handoffs for your locations. Only what people have recorded appears here; stock figures are on the <Link to="/">overview</Link>.</PageHeader>
+      {who.error && <ErrorBanner message={who.error} onRetry={who.reload} />}
+      {!who.data && !who.error && <Loading />}
+      {who.data && locations.length === 0 && <p className="muted">You are not a member of any location's task team, so no tasks or handoffs are shown to you. An operator grants membership.</p>}
+      {who.data && locations.length > 0 && (
+        <>
+          <div className="toolbar"><LocationSelect value={location} onChange={setLocation} only={locations} allLabel="All my locations" /></div>
+          <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
+          <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
+          <TaskSummary key={`urgent:${key}`} who={who} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
+          <Handoffs key={key} location={location} who={who} />
+        </>
+      )}
     </div>
   );
 }

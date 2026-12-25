@@ -28,7 +28,7 @@ interface Detail extends Task {
   source: { kind: string; id: string | number; status?: string; as_of?: string; advised_qty?: number; order_date?: string; expected_date?: string; receipt_date?: string | null } | null;
   history: { at: string; by: string; action: string; from_state: string | null; to_state: string; owner: string | null; note: string | null; changes: string | null }[];
 }
-interface Access { username: string; admin: boolean; locations: string[] }
+interface Access { username: string; admin: boolean; locations: string[]; supervises: string[] }
 
 const when = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 const unfinished = (t: Task) => t.state === "open" || t.state === "in_progress";
@@ -138,9 +138,8 @@ function SourceRecord({ t }: { t: Detail }) {
 function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Access; onChanged: () => void; onClose: () => void }) {
   const { client } = useSession();
   const { data: t, error, reload } = useApi<Detail>(`/tasks/${id}`);
-  const canWrite = !!t && access.locations.includes(t.location_id);
-  const involved = !!t && (access.admin || t.owner === access.username || t.created_by === access.username);
-  const assignees = useApi<{ items: string[] }>(canWrite && involved && t && unfinished(t) ? `/tasks/assignees${qs({ location: t.location_id })}` : null);
+  const involved = !!t && (access.admin || access.supervises.includes(t.location_id) || t.owner === access.username || t.created_by === access.username);
+  const assignees = useApi<{ items: string[] }>(involved && t && unfinished(t) ? `/tasks/assignees${qs({ location: t.location_id })}` : null);
   const [note, setNote] = useState("");
   const [owner, setOwner] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -192,36 +191,27 @@ function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Ac
         ))}
       </ol>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
-      {canWrite ? (
-        <>
-          <label htmlFor="task-note">Note (required to comment, escalate, cancel or reopen)</label>
-          <textarea id="task-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
-          <div className="actions">
-            {t.state === "open" && (!t.owner || t.owner === access.username) && button("claim", "Claim", true)}
-            {t.state === "in_progress" && involved && button("complete", "Complete", true)}
-            {open && t.owner && involved && button("release", "Release")}
-            {button("comment", "Comment")}
-            {open && (!t.escalation || t.escalation.acknowledged_by) && button("escalate", "Escalate")}
-            {open && t.escalation && !t.escalation.acknowledged_by && t.escalation.by !== access.username && button("acknowledge", "Acknowledge escalation")}
-            {open && involved && button("cancel", "Cancel task")}
-            {!open && involved && button("reopen", "Reopen")}
-            <button type="button" className="btn btn-ghost" onClick={onClose}>Close panel</button>
-          </div>
-          {open && involved && assignees.data && (
-            <div className="toolbar">
-              <div className="field"><label htmlFor="task-owner">Assign to</label>
-                <select id="task-owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
-                  <option value="">Choose a person</option>{assignees.data.items.map((u) => <option key={u}>{u}</option>)}
-                </select></div>
-              <button type="button" className="btn" disabled={busy || !owner} onClick={() => act("assign", { owner })}>Assign</button>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="muted">You can read this task. Changing it needs task access at {t.location_id}, which an operator grants.</p>
-          <div className="actions"><button type="button" className="btn btn-ghost" onClick={onClose}>Close panel</button></div>
-        </>
+      <label htmlFor="task-note">Note (required to comment, escalate, cancel or reopen)</label>
+      <textarea id="task-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
+      <div className="actions">
+        {t.state === "open" && (!t.owner || t.owner === access.username) && button("claim", "Claim", true)}
+        {t.state === "in_progress" && involved && button("complete", "Complete", true)}
+        {open && t.owner && involved && button("release", "Release")}
+        {button("comment", "Comment")}
+        {open && (!t.escalation || t.escalation.acknowledged_by) && button("escalate", "Escalate")}
+        {open && t.escalation && !t.escalation.acknowledged_by && t.escalation.by !== access.username && button("acknowledge", "Acknowledge escalation")}
+        {open && involved && button("cancel", "Cancel task")}
+        {!open && involved && button("reopen", "Reopen")}
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Close panel</button>
+      </div>
+      {open && involved && assignees.data && (
+        <div className="toolbar">
+          <div className="field"><label htmlFor="task-owner">Assign to</label>
+            <select id="task-owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
+              <option value="">Choose a person</option>{assignees.data.items.map((u) => <option key={u}>{u}</option>)}
+            </select></div>
+          <button type="button" className="btn" disabled={busy || !owner} onClick={() => act("assign", { owner })}>Assign</button>
+        </div>
       )}
     </section>
   );
@@ -240,9 +230,25 @@ export default function TasksPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const size = 25;
   const access = useApi<Access>("/tasks/access");
-  const { data, error, loading, reload } = useApi<{ items: Task[]; total: number; today: string; data_as_of: string | null }>(
-    `/tasks${qs({ location: loc, state, mine: mine ? "true" : "", overdue: overdue ? "true" : "", escalated: escalated ? "true" : "", page, page_size: size })}`);
-  const filtered = !!(loc || mine || overdue || escalated || state !== "unfinished");
+  const nowhere = access.data?.locations.length === 0;
+  // a location the reader does not belong to is never asked for: the filter falls back to their own locations
+  const place = access.data?.locations.includes(loc) ? loc : "";
+  const { data, error, loading, reload } = useApi<{ items: Task[]; total: number; locations: string[]; today: string; data_as_of: string | null }>(
+    access.data && !nowhere ? `/tasks${qs({ location: place, state, mine: mine ? "true" : "", overdue: overdue ? "true" : "", escalated: escalated ? "true" : "", page, page_size: size })}` : null);
+  // membership can be withdrawn while the page is open: a refusal, or a different scope in an answer, drops what was read and asks again
+  const { cache } = useSession();
+  const scope = data?.locations.join();
+  const mine_ = access.data?.locations.join();
+  const reloadAccess = access.reload;
+  useEffect(() => {
+    if (mine_ !== undefined && (error || (scope !== undefined && scope !== mine_))) reloadAccess();
+  }, [error, scope, mine_, reloadAccess]);
+  const known = useRef(mine_);
+  useEffect(() => {
+    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setActive(null); setCreating(false); setPage(1); reload(); }
+    known.current = mine_;
+  }, [mine_, cache, reload]);
+  const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
   const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
   const leaveForm = () => { setCreating(false); if (params.get("recommendation")) setParams({}, { replace: true }); };
@@ -251,7 +257,7 @@ export default function TasksPage() {
     <div className="page">
       <PageHeader title="Operational tasks">Who is following up on what. A task never orders, receives or adjusts stock, and it contains no patient information.</PageHeader>
       <div className="toolbar">
-        <LocationSelect value={loc} onChange={set(setLoc)} />
+        <LocationSelect value={place} onChange={set(setLoc)} only={access.data?.locations ?? []} />
         <div className="field"><label htmlFor="t-state">Show</label>
           <select id="t-state" value={state} onChange={(e) => set(setState)(e.target.value)}>
             <option value="unfinished">Unfinished</option>{Object.entries(STATES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="all">All</option>
@@ -261,14 +267,14 @@ export default function TasksPage() {
         <label className="check"><input type="checkbox" checked={escalated} onChange={(e) => set(setEscalated)(e.target.checked)} /> Escalation waiting</label>
         {access.data && access.data.locations.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setMsg(null); setCreating(true); }}>New task</button>}
       </div>
-      {access.data && access.data.locations.length === 0 && <p className="muted">You can read tasks. Creating or changing them needs task access at a location, which an operator grants.</p>}
+      {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An operator grants membership.</p>}
       {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
       {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onCancel={leaveForm} onDone={(m, id) => { leaveForm(); setMsg(m); setActive(id); reload(); }} />}
       {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onClose={() => setActive(null)} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
-      {data && (
+      {data && !error && !nowhere && scope === mine_ && (
         <>
           <p className="muted small">Overdue is judged against today, {data.today} (UTC). Inventory figures elsewhere are as of the data date, {data.data_as_of ?? "unknown"}.</p>
           <DataTable<Task> caption="Tasks" captionHidden rows={data.items} rowKey={(t) => String(t.id)}

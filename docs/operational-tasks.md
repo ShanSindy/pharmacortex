@@ -14,16 +14,23 @@ Types: restocking, supply shortage, inventory discrepancy, equipment or operatio
 `open` to `in_progress` (claim) or `cancelled`. `in_progress` to `open` (release), `done` or `cancelled`. An assigned open task can also be released. `done` and `cancelled` return to `open` only by reopening, with a reason.
 A task in progress always has an owner (enforced by the database). An escalation is a separate flag with a reason, acknowledged by a different person; acknowledging is not completing.
 
-## Who may do what
-| Action | Allowed |
-|---|---|
-| Read | every signed-in user, at every location (as for all other records here) |
-| Create, claim, comment, escalate, acknowledge | a task grant for the location, or administrator |
-| Assign, release, complete, cancel, reopen, change priority or due date | the owner, the creator or an administrator, **and** a grant for the location |
+## Who may see and do what
+A location's tasks belong to its team. Membership is a per-location grant, separate from the viewer, analyst and admin roles (which govern the rest of the application).
 
-Grants are separate from the viewer, analyst and admin roles, default to none, and are given by the operator:
-`PY -m pharmacortex.cli grant-tasks <user> LOC-A` and `revoke-tasks`. Revoking stops further changes, including to the person's own tasks. An owner must be active and
-have access to the location.
+| Who | May |
+|---|---|
+| No grant for the location | nothing: its tasks are not listed, counted or opened |
+| Member (grant) | read all of the location's tasks, notes and history; create, claim, comment, escalate, acknowledge; and manage tasks they own or created |
+| Supervisor (grant with `--supervisor`) | also assign, release, complete, cancel, reopen and change any task of that location |
+| Administrator | the same as a supervisor, at every location |
+
+The operator gives and removes membership: `PY -m pharmacortex.cli grant-tasks <user> LOC-A [--supervisor]` and `revoke-tasks <user> LOC-A`. Granting again without the flag
+removes supervision. Revoking ends reading and writing at once, including of the person's own tasks. An owner must be an active member.
+
+A list or count covers only the caller's locations. Asking for another location is refused (403); opening or acting on a task of another location is answered exactly like
+a task that does not exist (404). Both are audited. The audit log itself remains readable by administrators only, and carries no titles or notes. There is no export.
+The two answers are the same; their timing and the audit entry differ, and task numbers are sequential, so they are not secret.
+This is an engineering control on synthetic data, not a reviewed hospital access policy or a compliance claim.
 
 ## Consistency
 * Each change locks the row and compares the `version` the caller read; a mismatch is a 409. A comment does not change the version.
@@ -50,7 +57,8 @@ under the same free-text rules. At most 200 are copied; the rest are counted. It
 Writing and acknowledging need task access at the location; acknowledging is done once, by someone other than the author, and records only that it was read.
 A reseed deletes handoffs with the tasks. Audit entries (`handoff.create`, `handoff.acknowledge`) carry no note or title.
 
-The **huddle** page shows waiting escalations, overdue and urgent tasks and the handoffs, for one location or all. It reads recorded work only and computes nothing;
-stock figures stay on the overview, so an empty huddle is not a statement that all is well.
+Handoffs, the huddle and the overview's counts follow the same membership as tasks: only the caller's locations are listed or counted, and a handoff of another location is
+answered like a missing one. The **huddle** page shows waiting escalations, overdue and urgent tasks and handoffs. It reads recorded work only and computes nothing; stock
+figures stay on the overview, so an empty huddle is not a statement that all is well.
 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.

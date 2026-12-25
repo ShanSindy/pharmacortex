@@ -50,13 +50,37 @@ def test_empty_location_can_be_handed_over(client, world):
     assert h["items"] == [] and h["note"] is None
 
 
-def test_writing_needs_access_to_the_location(client, world):
+def test_reading_and_writing_need_membership_of_the_location(client, world):
     assert hand(client, world, who="ana").status_code == 403
     assert hand(client, world, location_id="LOC-Z").status_code == 422
-    h = ok(hand(client, world))
-    assert ack(client, world, h, who="ana").status_code == 403
+    ok(make(client, world, title="Private to LOC-A"))
+    h = ok(hand(client, world, note="LOC-A note"))
     assert client.get("/handoffs").status_code == 401
-    assert client.get(f"/handoffs/{h['id']}", headers=world["ana"]).status_code == 200      # reading is open, as for tasks
+    hidden = client.get(f"/handoffs/{h['id']}", headers=world["ana"])
+    missing = client.get("/handoffs/999999", headers=world["ana"])
+    assert hidden.status_code == missing.status_code == 404 and hidden.json() == missing.json()
+    r = ack(client, world, h, who="ana")
+    assert r.status_code == 404 and "LOC-A" not in r.text
+    listed = ok(client.get("/handoffs", headers=world["ana"]))
+    assert (listed["items"], listed["total"], listed["locations"]) == ([], 0, ["LOC-B"])
+    for query in ("?location=LOC-A", "?location=LOC-A&pending=true"):
+        r = client.get(f"/handoffs{query}", headers=world["ana"])
+        assert r.status_code == 403 and "LOC-A note" not in r.text
+    assert ok(client.get(f"/handoffs/{h['id']}", headers=world["adam"]))["note"] == "LOC-A note"
+
+
+def test_reading_stops_with_the_membership_and_refusals_are_audited(client, world):
+    from pharmacortex.api import db
+    from pharmacortex.api import models as m
+    h = ok(hand(client, world, request_id="kept-request-id"))
+    with db.session() as s:
+        s.execute(text("delete from task_grants where user_id = (select id from users where username = 'vera')"))
+        s.commit()
+    assert client.get(f"/handoffs/{h['id']}", headers=world["vera"]).status_code == 404
+    assert ok(client.get("/handoffs", headers=world["vera"]))["total"] == 0
+    with db.session() as s:
+        last = s.scalars(select(m.AuditLog).where(m.AuditLog.username == "vera", m.AuditLog.entity == "handoff", m.AuditLog.action == "forbidden").order_by(m.AuditLog.id.desc()).limit(1)).one()
+    assert last.entity_id == str(h["id"])
 
 
 def test_acknowledgement_is_by_someone_else_and_only_once(client, world):
@@ -86,6 +110,7 @@ def test_listing_filters_pages_and_validates(client, world):
     ok(hand(client, world, who="ana", location_id="LOC-B"))
     ok(ack(client, world, a))
     get = lambda q: ok(client.get(f"/handoffs{q}", headers=world["vera"]))
+    assert [h["id"] for h in get("")["items"]] == [b["id"], a["id"]]                  # LOC-B's is not counted
     assert [h["id"] for h in get("?location=LOC-A")["items"]] == [b["id"], a["id"]]
     assert [h["id"] for h in get("?location=LOC-A&pending=true")["items"]] == [b["id"]]
     page = get("?location=LOC-A&page=2&page_size=1")

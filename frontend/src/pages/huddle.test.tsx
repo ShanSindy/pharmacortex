@@ -15,8 +15,8 @@ function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Ha
     if (done) return done;
     const path = url.replace(/^\/api/, "").split("?")[0];
     if (path === "/tasks/access") return { status: 200, body: { username: "test", admin: false, locations } };
-    if (path === "/tasks") return { status: 200, body: { items: [], total: 0, today: "2026-01-02", data_as_of: "2025-12-31" } };
-    if (path === "/handoffs" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: handoffs, total: handoffs.length, page: 1, page_size: 5 } };
+    if (path === "/tasks") return { status: 200, body: { items: [], total: 0, locations, today: "2026-01-02", data_as_of: "2025-12-31" } };
+    if (path === "/handoffs" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: handoffs, total: handoffs.length, page: 1, page_size: 5, locations } };
     if (path === "/locations") return { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }] } };
     return undefined;
   };
@@ -24,18 +24,38 @@ function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Ha
 const posted = (calls: { url: string; init?: RequestInit }[]) => calls.filter((c) => c.init?.method === "POST" && c.url.startsWith("/api/handoffs"));
 
 describe("huddle page", () => {
-  it("shows the handoff as it was recorded and offers no writes without task access", async () => {
-    await signInAs("viewer", "/huddle", server([]));
+  it("shows the handoff as it was recorded", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"]));
     expect(await screen.findByText("Fridge check open")).toBeInTheDocument();
     expect(screen.getByText(/as they stood when it was written/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Acknowledge/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Record handoff" })).not.toBeInTheDocument();
+  });
+
+  it("shows nothing, and asks for nothing, when the reader belongs to no location", async () => {
+    const { calls } = await signInAs("viewer", "/huddle", server([]));
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    expect(screen.queryByText(/among recorded tasks|No handoff is recorded|Fridge check/)).not.toBeInTheDocument();
+    expect(calls.filter((c) => /\/api\/(tasks|handoffs)\?/.test(c.url))).toHaveLength(0);
   });
 
   it("does not report an all-clear when nothing is recorded", async () => {
-    await signInAs("viewer", "/huddle", server([], []));
+    await signInAs("viewer", "/huddle", server(["LOC-A"], []));
     expect(await screen.findByText(/No handoff is recorded/)).toBeInTheDocument();
     expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
+  });
+
+  it("drops the handoffs it showed once membership is withdrawn", async () => {
+    let revoked = false;
+    const gone = { status: 403, body: { error: { code: 403, message: "no task access for this location" } } };
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => {
+      if (!revoked) return undefined;
+      if (url === "/api/tasks/access") return { status: 200, body: { username: "test", admin: false, locations: [], supervises: [] } };
+      return /\/api\/(tasks|handoffs)/.test(url) ? gone : undefined;
+    }));
+    await screen.findByText("Fridge check open");
+    revoked = true;
+    await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    expect(screen.queryByText("Fridge check open")).not.toBeInTheDocument();
   });
 
   it("acknowledges another person's handoff and reports a refusal", async () => {
@@ -58,7 +78,7 @@ describe("huddle page", () => {
   });
 
   it("shows no count or all-clear for a location whose tasks could not be read", async () => {
-    const { user } = await signInAs("viewer", "/huddle", server([], [], (url) =>
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A"], [], (url) =>
       url.startsWith("/api/tasks?") && url.includes("location=LOC-A") ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined));
     expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
     await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
@@ -84,21 +104,32 @@ describe("huddle page", () => {
 
 describe("overview recorded work", () => {
   const overview = { status: 200, body: { as_of: "2025-12-31", medications: 36, locations: 3, series: 108, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [] } };
-  const totals = (url: string) => ({ status: 200, body: { items: [], total: url.includes("escalated") ? 2 : url.includes("overdue") ? 1 : 3, today: "2026-02-01" } });
+  const totals = (url: string) => ({ status: 200, body: { items: [], locations: ["LOC-A"], total: url.includes("escalated") ? 2 : url.includes("overdue") ? 1 : 3, today: "2026-02-01" } });
+  const access = (locations: string[]) => ({ status: 200, body: { username: "test", admin: false, locations, supervises: [] } });
+  const overviewServer = (locations: string[], lists: (url: string) => ReturnType<Handler>): Handler => (url) =>
+    url.endsWith("/overview") ? overview : url === "/api/tasks/access" ? access(locations) : /\/api\/(tasks|handoffs)\?/.test(url) ? lists(url) : undefined;
 
-  it("counts recorded escalations, overdue tasks and unread handoffs and links to the huddle", async () => {
-    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? overview : /\/api\/(tasks|handoffs)\?/.test(url) ? totals(url) : undefined);
+  it("counts recorded work in the reader's locations and links to the huddle", async () => {
+    await signInAs("viewer", "/", overviewServer(["LOC-A"], totals));
     const card = await screen.findByRole("region", { name: "Recorded work" });
     await waitFor(() => expect(card).toHaveTextContent("Escalations waiting: 2"));
     expect(card).toHaveTextContent("Overdue tasks: 1");
     expect(card).toHaveTextContent("Handoffs not yet acknowledged: 3");
+    expect(card).toHaveTextContent("your locations only (LOC-A)");
     expect(card.querySelector('a[href="/huddle"]')).not.toBeNull();
   });
 
   it("says a count is unavailable rather than showing zero", async () => {
-    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? overview : /\/api\/(tasks|handoffs)\?/.test(url) ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined);
+    await signInAs("viewer", "/", overviewServer(["LOC-A"], () => ({ status: 500, body: { error: { code: 500, message: "boom" } } })));
     const card = await screen.findByRole("region", { name: "Recorded work" });
     await waitFor(() => expect(card).toHaveTextContent("Escalations waiting: unavailable"));
     expect(card).not.toHaveTextContent(": 0");
+  });
+
+  it("gives no counts to someone outside every team", async () => {
+    await signInAs("viewer", "/", overviewServer([], totals));
+    const card = await screen.findByRole("region", { name: "Recorded work" });
+    await waitFor(() => expect(card).toHaveTextContent("not a member of any location's task team"));
+    expect(card).not.toHaveTextContent("Escalations waiting");
   });
 });

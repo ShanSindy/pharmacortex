@@ -1,9 +1,11 @@
 import { Link } from "react-router";
 import { useApi } from "../useApi";
+import { useMembership, useScoped } from "../useMembership";
 import type { ExpiryRisk, Overview, RecordAttention, ReviewQueue, StockoutRisk } from "../types";
 import { PageHeader, Stat } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { BarCell } from "../components/BarCell";
+import { ForecastReliability } from "../components/ForecastReliability";
 import { sortKey } from "../components/GuidedQuery";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 
@@ -66,20 +68,26 @@ function Records({ r }: { r: RecordAttention }) {
 
 /** What people have recorded, as of now; kept apart from the model figures above it, which are as of the data date. */
 function RecordedWork() {
-  const escalated = useApi<{ total: number }>("/tasks?escalated=true&page_size=1");
-  const overdue = useApi<{ total: number }>("/tasks?overdue=true&page_size=1");
-  const unread = useApi<{ total: number }>("/handoffs?pending=true&page_size=1");
-  const said = (r: typeof escalated) => (r.error ? "unavailable" : r.data ? r.data.total : "loading");
+  const who = useMembership();
+  const escalated = useScoped<{ total: number; locations: string[] }>("/tasks?escalated=true&page_size=1", who);
+  const overdue = useScoped<{ total: number; locations: string[] }>("/tasks?overdue=true&page_size=1", who);
+  const unread = useScoped<{ total: number; locations: string[] }>("/handoffs?pending=true&page_size=1", who);
+  const said = (r: typeof escalated) => (r.error || who.error ? "unavailable" : r.data ? r.data.total : "loading");
+  const nowhere = who.data?.locations.length === 0;
   return (
     <section className="card" aria-labelledby="work">
       <h2 id="work">Recorded work</h2>
-      <ul className="plain">
-        <li>Escalations waiting: <span className="num">{said(escalated)}</span></li>
-        <li>Overdue tasks: <span className="num">{said(overdue)}</span></li>
-        <li>Handoffs not yet acknowledged: <span className="num">{said(unread)}</span></li>
-      </ul>
-      <p className="muted small">As recorded now, not as of the data date. Work nobody has recorded is not counted.</p>
-      <p><Link to="/huddle">Open the daily huddle</Link></p>
+      {nowhere ? <p>You are not a member of any location's task team, so no recorded work is shown to you.</p> : (
+        <>
+          <ul className="plain">
+            <li>Escalations waiting: <span className="num">{said(escalated)}</span></li>
+            <li>Overdue tasks: <span className="num">{said(overdue)}</span></li>
+            <li>Handoffs not yet acknowledged: <span className="num">{said(unread)}</span></li>
+          </ul>
+          <p className="muted small">{who.data ? `Counted in your locations only (${who.data.locations.join(", ")}), ` : "Counted "}as recorded now, not as of the data date. Work nobody has recorded is not counted.</p>
+          <p><Link to="/huddle">Open the daily huddle</Link></p>
+        </>
+      )}
     </section>
   );
 }
@@ -107,17 +115,18 @@ export function OverviewPage() {
             </p>
           )}
           <section className="stats" aria-label="Key figures">
-            <Stat label="Stockout alerts" value={data.stockout_assessed === 0 ? "—" : data.stockout_alerts} hint={data.stockout_assessed === 0 ? "nothing could be assessed" : `7-day probability ≥ ${(data.stockout_alert_threshold * 100).toFixed(0)}%${soGaps ? `, among ${data.stockout_assessed} assessed` : ""}`} />
-            <Stat label="Expiry alerts" value={data.expiry_assessed === 0 ? "—" : data.expiry_alerts} hint={data.expiry_assessed === 0 ? "nothing could be assessed" : `≥ 5 units likely to expire unsold in 30 days${exGaps ? `, among ${data.expiry_assessed} assessed` : ""}`} />
-            <Stat label="Units at expiry risk" value={data.expiry_assessed === 0 ? "—" : data.expiring_units_30d} unit="units" hint={`next 30 days${exGaps ? ", assessed items only" : ""}${data.expiry_partial ? "; some figures are incomplete" : ""}`} />
-            <Stat label="Series with anomalies" value={data.anomaly_assessed === 0 ? "—" : data.anomaly_series} hint={data.anomaly_assessed === 0 ? "nothing could be checked" : anGaps ? `last 14 days, among ${data.anomaly_assessed} checked` : "last 14 days"} />
-            {data.review_queue && <Stat label="Pending review" value={data.review_queue.truncated ? `${data.review_queue.pending}+` : data.review_queue.pending} hint="advisory recommendations" />}
+            <Stat label="Stockout alerts" to="/risks?alerts=1" value={data.stockout_assessed === 0 ? "—" : data.stockout_alerts} hint={data.stockout_assessed === 0 ? "nothing could be assessed" : `7-day probability ≥ ${(data.stockout_alert_threshold * 100).toFixed(0)}%${soGaps ? `, among ${data.stockout_assessed} assessed` : ""}`} />
+            <Stat label="Expiry alerts" to="/risks#expiry" value={data.expiry_assessed === 0 ? "—" : data.expiry_alerts} hint={data.expiry_assessed === 0 ? "nothing could be assessed" : `≥ 5 units likely to expire unsold in 30 days${exGaps ? `, among ${data.expiry_assessed} assessed` : ""}`} />
+            <Stat label="Units at expiry risk" to="/risks#expiry" value={data.expiry_assessed === 0 ? "—" : data.expiring_units_30d} unit="units" hint={`next 30 days${exGaps ? ", assessed items only" : ""}${data.expiry_partial ? "; some figures are incomplete" : ""}`} />
+            <Stat label="Series with anomalies" to="/anomalies" value={data.anomaly_assessed === 0 ? "—" : data.anomaly_series} hint={data.anomaly_assessed === 0 ? "nothing could be checked" : anGaps ? `last 14 days, among ${data.anomaly_assessed} checked` : "last 14 days"} />
+            {data.review_queue && <Stat label="Pending review" to="/recommendations" value={data.review_queue.truncated ? `${data.review_queue.pending}+` : data.review_queue.pending} hint="advisory recommendations" />}
             {data.outstanding_orders && <Stat label="Open purchase orders" value={data.outstanding_orders.open_orders} hint={`${data.outstanding_orders.open_units} units; ${data.outstanding_orders.overdue_orders} past expected date`} />}
             <Stat label="Medications · locations" value={`${data.medications} · ${data.locations}`} />
           </section>
           {data.review_queue && <ReviewQueueCard q={data.review_queue} />}
           {data.records && <Records r={data.records} />}
           <RecordedWork />
+          <ForecastReliability />
           <div className="grid-2">
             <section className="card" aria-labelledby="top-so">
               <h2 id="top-so">Highest stockout risk</h2>

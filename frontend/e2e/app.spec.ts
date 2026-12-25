@@ -302,7 +302,7 @@ test.describe("real server", () => {
     expect(found).toEqual([]);
   });
 
-  test("an operational task is created, claimed and completed; a user without task access can only read it", async ({ page }) => {
+  test("an operational task is created, claimed and completed; someone outside the location's team cannot see it", async ({ page }) => {
     const title = `Check refill shelf ${Date.now()}`;
     await signIn(page, "admin");
     await page.getByRole("link", { name: "Tasks" }).click();
@@ -319,15 +319,14 @@ test.describe("real server", () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Tasks" }).click();
-    await page.getByLabel("Show").selectOption("done");
-    await page.getByRole("button", { name: new RegExp(title) }).click();
-    await expect(page.getByText(/Changing it needs task access/)).toBeVisible();
+    await expect(page.getByText(/not a member of any location's task team/)).toBeVisible();
+    await expect(page.getByText(title)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   });
 });
 
 test.describe("huddle", () => {
-  test("a handoff is recorded, not acknowledgeable by its author, and readable without task access", async ({ page }) => {
+  test("a handoff is recorded, not acknowledgeable by its author, and hidden from someone outside the team", async ({ page }) => {
     const note = `Handoff check ${Date.now()}`;
     await signIn(page, "admin");
     await page.getByRole("link", { name: "Daily huddle" }).click();
@@ -342,7 +341,7 @@ test.describe("huddle", () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await signIn(page, "viewer");
     await page.getByRole("link", { name: "Daily huddle" }).click();
-    await expect(page.getByText(note)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Record handoff" })).toHaveCount(0);
+    await expect(page.getByText(/not a member of any location's task team/)).toBeVisible();
+    await expect(page.getByText(note)).toHaveCount(0);
   });
 });

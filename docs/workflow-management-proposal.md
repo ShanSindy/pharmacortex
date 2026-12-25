@@ -22,8 +22,8 @@ The maintainer asked for a narrow, nonclinical first implementation. The choices
 | Question | Decision |
 |---|---|
 | In scope for this project? | Yes, as operational coordination only |
-| Which role may work tasks? | No new rank in viewer < analyst < admin. A **per-location task grant**, given by an operator, lets any signed-in user work tasks at that location. Administrators may work tasks everywhere. So floor staff need not also get recommendation review |
-| Location permission first? | Yes for writes, and denied by default. Reading stays open, as for every other record in the application |
+| Which role may work tasks? | No new rank in viewer < analyst < admin. A **per-location task grant**, given by an operator, makes a user a member of that location's task team. Administrators cover every location. So floor staff need not also get recommendation review |
+| Location permission first? | Yes, for reading and writing, denied by default (changed at maintainer review, 2026-12-25: reading was first left open). Supervision is a flag on the grant |
 | Free text? | A short title and short notes, under the rules in "Free text" below |
 
 ## Scope by requested area
@@ -62,8 +62,8 @@ Inventory figures are as of the **data date** of the synthetic snapshot. Task ti
 overdue task is never merged with an overdue purchase order, which is measured against the data date.
 
 ## Permissions and concurrency
-* Read: any signed-in user. Create, claim, comment, escalate: a grant for the task's location, or administrator.
-* Change the owner, complete or release: the current owner, the creator or an administrator. An administrator or the creator can take back a task whose owner is gone.
+* Read, create, claim, comment, escalate: a grant for the task's location, or administrator.
+* Change the owner, complete or release: the current owner, the creator, a supervisor of the location or an administrator. Any of the last three can take back a task whose owner is gone.
 * An owner must be an active user who may work tasks at that location. A task never changes location.
 * Every write sends the `version` it read. The row is locked, the version compared, and a mismatch returns 409.
 * Each write adds a `task_event` and an audit entry in one transaction. Creation carries a client-chosen request id, so a repeated submission does not create a second task.
