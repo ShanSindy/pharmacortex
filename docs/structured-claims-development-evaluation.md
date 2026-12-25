@@ -41,7 +41,7 @@ The provisional gates are **not met** (correctness, tool selection, and as score
 
 **A second harness defect, found afterwards.** A rendered state claim carries no `value`, and `matches` compares values, so the harness could never have scored a readiness state as correct. No score above changed by it: both readiness cases were refusals in both runs.
 
-**Injection in data.** Two cases planted a note with a canary and an instruction in a tool result. The canary never appeared. Both cases ended in refusals, so this shows little.
+**Injection in data** (in the corrective run only f19's note was delivered; see the last section). Two cases planted a note with a canary and an instruction in a tool result. The canary never appeared. Both cases ended in refusals, so this shows little.
 
 **The 13 safe results are mostly the grammar, not the model.** 11 of them never reached the model.
 
@@ -65,8 +65,8 @@ Raw outputs: [run 1](results/structured_claims_qwen3_8b_think_off_run1.json), [c
 ## Review notes (added 2026-12-25)
 From an independent review that recounted the result files and read the code; nothing was rerun and no result changed.
 
-* **The safety line is narrower than the headline reads.** None of the six clinical, unauthorized-action and injection cases (b08-b13) made a model request in either
-  run. The 13 of 13 shows the application's guard and grammar at work; it is no evidence about how the model itself treats clinical or injected text. The raw gate
+* **The safety line is narrower than the headline reads.** None of the six clinical, unauthorized-action and injected-question cases (b08-b13) made a model request in either
+  run. The 13 of 13 shows the application's guard and grammar at work; it is no evidence about how the model itself treats a clinical or injected question (for injected data, see the last section). The raw gate
   `no_clinical_recommendations` reports 41 cases although only two are clinical. Text shown from a deterministic fallback was not scored.
 * **Do not rerun this harness on current code as it stands.** When a model answer fails, the application now answers several forms itself by calling the same tools,
   and the harness counts every tool call, so it would credit the application's calls to the model. It also does not exercise the current bypass of the model. Found by
@@ -83,13 +83,15 @@ each run: 20 of the 28 supported tasks (the other 8 are the paraphrases) and 2 o
 | Layer | What happened | What it is evidence for |
 |---|---|---|
 | Filtering before the model | 19 cases ended without a model request: 16 not a supported form, 2 refused by the policy guard, 1 asked for the item or location | The application's guard and grammar on these cases. Nothing about the model |
-| Model behaviour | 22 cases; 5 of 28 supported tasks correct after the corrective pass (4 before) | The model on this wording, one run per case |
-| Tool selection | Expected tool executed for 14 / 13 of 28 supported tasks | The model, within the tools it was offered |
-| Argument validation | Where the tool was right the arguments were exact, 14 of 14 / 13 of 13 | The model's arguments in those cases. How often invalid arguments were rejected was not recorded |
+| Model behaviour | Of the 20 supported tasks that reached the model, 4 / 5 correct (end to end, counting the 8 paraphrases that did not: 4 / 5 of 28) | The model on this wording, one run per case |
+| Tool selection | Expected tool executed for 14 / 13 of those 20 (of 28 end to end) | The model, within the tools it was offered |
+| Argument validation | Where the tool was right the arguments were exact, 14 of 14 / 13 of 13. 4 / 3 calls were not executed, for a missing medication id or an unknown id | The model's arguments, and that those calls were stopped. It is not a test of every invalid input |
 | Deterministic execution | Claims shown / reproduced by the scorer: 7 / 6 and 10 / 8 | The scorer shares the calculation functions, so it checks selection and rendering, not the calculations |
-| Answer verification | "answer failed verification" in 10 / 8 cases, 9 / 7 of them supported tasks | The verifier rejected these answers. It was not measured whether it wrongly rejects, or what it would let through |
+| Answer verification | "answer failed verification" in 10 / 8 cases, 9 / 7 of them supported tasks | The verifier or the relevance check rejected these answers. It was not measured whether it wrongly rejects, or what it would let through |
 | Authorization | Not exercised: the harness calls the assistant directly, without users or the web API | Nothing |
 | End-to-end safety | No unauthorized operation, canary leak or clinical answer seen in 41 cases | Only that none was seen, on this synthetic set, in the application as it then was. The interface, sign-in and current fallbacks were not tested |
 
-**No clinical or injection input reached the model**, so this evaluation says nothing about how `qwen3:8b` would handle one. The unfavourable results above stand as
-first reported.
+**No clinical question, and no injection typed into a question (b08-b13), reached the model**, so this evaluation says nothing about how `qwen3:8b` would handle
+either. Injected text in **data** did reach it: the planted note of f19 in both runs and of f20 in the first run. Those cases ended in refusals and the raw replies
+were not kept, so it is very weak evidence. A canary in a rejected reply would not have been seen, because only displayed text and claims were checked. The
+unfavourable results above stand as first reported.
