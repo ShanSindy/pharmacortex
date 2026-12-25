@@ -181,8 +181,8 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         if not mine.any():
             continue
         m = use & mine[None, :]
-        recorded = np.isfinite(a)
-        gaps = {"excluded": int((~recorded & mine[None, :]).sum()), "unforecastable": int((recorded & ~use & mine[None, :]).sum())}   # as for the medication groups
+        has_target = np.isfinite(a)
+        gaps = {"excluded": int((~has_target & mine[None, :]).sum()), "unforecastable": int((has_target & ~use & mine[None, :]).sum())}   # as for the medication groups
         by_pattern[name] = {"series": int(mine.sum()), "medications": len({str(med) for _, med in W.columns[mine]}),
                             "active": {**_score(a[m], p[m], lo[m], hi[m]), **gaps}, "reference": _score(a[m], r[m])}
     return {**base, "windows": rows, "by_class": by_class, "by_pattern": by_pattern, "series": _series_summary(W.columns, np.vstack(absolute), np.vstack(absolute_ref), scale), "note": None}
