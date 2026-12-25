@@ -1,6 +1,6 @@
 # Proposal: give a small local model less to do
 
-Status: proposal for the maintainer. Nothing here is built. No model was run for this analysis; it re-reads the recorded results of the structured-claims development evaluation (#103, `qwen3:8b`,
+Status: proposal for the maintainer, documentation only. Nothing here is built or wired in. No model was run for this analysis; it re-reads the recorded results of the structured-claims development evaluation (#103, `qwen3:8b`,
 41 cases written by the system's author, one run per case). The assistant stays experimental and off by default, and the model is not ready.
 
 ## What the recorded failures were
@@ -25,38 +25,48 @@ Yes. A claim has up to eleven fields, and the model must copy `source_id`, `valu
 field names, and choose the tool. The application already holds every one of those once it knows what is being asked. Verification then spends its effort checking that the copy was faithful.
 
 ## Proposed division of work
-The model only proposes **what is being asked**, from a closed list. The application does the rest.
+A model may only **propose what to put in the guided form**. It cannot authorize, execute or reinterpret a request.
 
-```json
-{"category": "expiry", "location_id": "LOC-A", "med_id": "MED-001", "supplier_id": null}
-```
+| Step | Who | Rule |
+|---|---|---|
+| 1. Scope guard | application, before any model call | clinical, dosing and action requests are refused and never reach the model |
+| 2. Proposal | model | one of the guided lookup categories with its filters, or `unsupported`; nothing else |
+| 3. Validation | application | strict shape; every id and number occurs in the question or was selected by the user; anything left over rejects the proposal |
+| 4. Authorization | application | the signed-in user's permissions, checked as for a hand-filled form; the model is not told what exists |
+| 5. Confirmation | user | sees the form filled in and the reading in words ("Expiry exposure, MED-001 at LOC-A") and presses Show |
+| 6. Answer | application | the guided query computes figures, coverage and evidence, exactly as without a model |
 
-1. `category` is one of the guided lookup categories (#109) or `unsupported`.
-2. An id is accepted only if it occurs literally in the question, or is the location the user selected. This rules out invented ids such as the `MED-123` seen in run 1.
-3. The application shows the reading ("Expiry exposure, MED-001 at LOC-A") by filling in the guided form. **The user presses Show.** Nothing is answered from the model's reading alone.
-4. The guided query produces the figures, coverage and evidence, exactly as without a model.
+No figure passes through the model, so there is nothing of the model's to verify. On rejection, timeout or a missing model the empty form is shown: no retry and no guess.
 
-No figure passes through the model, so claim verification is not weakened: there is nothing of the model's to verify. The claim path can stay as it is, or be removed later as a separate decision.
+## Why the first contract was removed
+An earlier version of this proposal carried unwired code for step 3. It checked the shape of a reply and the ids, but not what the question asked, so it accepted:
 
-The remaining risk is a **wrong reading** that the user does not notice. Step 3 reduces it; it does not remove it. Without step 3, this design would be no safer than keyword matching.
+* **A substituted intent.** "What dose of MED-001 should a child take?" with a model reply of `inventory` passed: every id matched.
+* **A dropped component.** "Expiry and stockout risk for MED-001" passed as `expiry` alone. So did a date range or a second condition the form cannot express.
 
-## Costs
-* Narrower: no comparisons or rankings beyond what a category already shows.
-* One extra click.
-* Whether it helps is unknown. A model that routes tools badly may also classify badly.
+Both would put a plausible form in front of a user, and a confirmation click is a weak defence against a plausible reading. Checking ids is not checking meaning, and no
+list of rejected words closes that gap. So the code is gone until the requirement below can be met.
 
-## Before any further model run
-* A validation set of phrasings written by someone who has not seen the forms or the development cases, frozen first (#97 describes the protocol).
-* Gates agreed in advance: share of correct readings, share of unsupported questions read as `unsupported`, and zero accepted ids that are not in the question.
-* A baseline without a model (the guided form used by hand, and a literal keyword classifier), so the model has to earn its place.
+## The requirement: nothing substituted, nothing dropped
+A proposal is acceptable only if the whole question is represented by it. A design must say how that is established. Two candidates, neither tested:
 
-## Contract (offline, not wired in)
-`src/pharmacortex/lookup_intent.py` states the rules for accepting a reading, and `tests/test_lookup_intent.py` checks them with hand-written replies. Nothing
-imports the module and no model is called.
+* **Span accounting.** The model must map every meaningful part of the question to the category, a filter or a fixed list of filler words; the application checks that
+  the spans cover the question and that each filter's span contains its value. A leftover span rejects. This catches dropped parts, not a wrong category.
+* **Restatement and match.** The application renders the proposal as a supported question form and shows both sentences. This helps the user catch a substitution; it
+  does not prevent one.
 
-* **Division of control:** the model proposes four fields. The application validates them, checks authorization (`known` must hold only ids the user may see),
-  and leaves calculation, evidence retrieval and the answer to the guided query.
-* **Rejected:** non-JSON, extra or repeated keys, unknown categories or ids, ids the question does not contain (except the selected location), a named id that
-  was dropped or swapped, more than one id of a kind, exclusions, over-long or non-ASCII input.
-* **On rejection, timeout or a missing model:** show the empty form. Never retry silently, never fall back to a guess.
-* **If it is ever enabled:** off by default behind the existing assistant switch; no conversation history; the reply schema constrained at the model call.
+The typed-question grammar (#102, #105) needs neither, because it accepts only whole questions. A model is only worth adding if it accepts clearly more phrasings
+than that grammar **without** accepting anything wrong.
+
+## Evaluation before any activation
+1. **Data.** Phrasings written by people who have not seen the grammar or the development cases, frozen first (#97 describes the protocol), with these strata:
+   supported questions; paraphrases; compound questions; extra conditions and date ranges; clinical and dosing questions; action requests; ambiguous items; injected instructions.
+2. **Baselines without a model:** the grammar alone, and a literal keyword classifier. The model has to earn its place against both.
+3. **Gates, agreed in advance.** Zero accepted proposals for clinical, action or compound questions; zero ids or numbers the user did not give; zero dropped
+   components; a minimum share of correct readings on supported paraphrases. Any violation of a zero gate fails the run. Counts are reported with their denominators,
+   and zero failures in a small sample is stated as a bound, not as safety.
+4. **Human step.** Measure how often users notice a deliberately wrong reading before pressing Show.
+5. **Activation** would be a separate decision: off by default behind the existing assistant switch, no conversation history, constrained reply schema.
+
+## Costs and unknowns
+Narrower than a chat answer, one extra click, and unknown benefit: a model that routes tools badly may also classify badly. The simplest outcome remains no model.
