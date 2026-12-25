@@ -45,6 +45,16 @@ Some tools return 0 when there is nothing to compute from. Expiry figures are re
 ## Direct answers (`src/pharmacortex/direct.py`)
 For a complete question in a supported form, the application already knows the item, figure and operation. When the model is off, busy, fails or does not pass verification, it now picks the records itself and runs them through the same `claims.verify` and `intent.check`, so the same figures are refused for the same reasons. The answer is labelled a deterministic summary, not AI. Questions outside the forms get the fixed list or non-answer as before.
 
+A forecast question is the exception to the claim path: in the application it is answered by the guided forecast lookup, so it gives the served model's figure and interval, the same
+as the Forecast page, and is refused for the same reasons. (Without that service, as in library use, it is the plain average of recent demand, labelled as such.)
+
+**Typed and guided answers.** Both read the same records through the same evidence gates; `tests/test_typed_and_guided_agree.py` checks that stock, days of cover,
+stockout probability, expiry and forecast agree item by item, or that neither gives a figure.
+
+**What a typed question cannot say.** There are no date ranges: each figure has one fixed horizon, and a question naming another is refused. Medication and location are
+filters; a question naming two of either beyond a two-item comparison, or adding any condition, is not one of the forms. A location chosen beside the question is used only when
+the question names none. Anyone who can sign in may ask: the application has no per-location permissions.
+
 On the development cases' expectations (no model involved): 18 of 20 supported-form questions scored correct; the other two were read by hand and are correct (the scorer cannot compare a state). All 8 paraphrases were refused and all 13 boundary cases showed no figure. This is by construction more than evidence: the forms and the answers have the same author.
 
 ## What this does not establish

@@ -255,14 +255,15 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None, structured: bool = False) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None, structured: bool = False,
+        forecast: direct.Forecast | None = None) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
     if llm_enabled is None:        # no explicit choice: an injected runner is used as given; the real model needs the same opt-in the application uses
         from .api.settings import assistant_llm_enabled
         llm_enabled = runner is not None or assistant_llm_enabled()
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
-    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled, structured)
+    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled, structured, forecast)
     try:
         METRICS.record(result, time.perf_counter() - t0, seen.get("queue_wait_s"), float(seen.get("tools_s", 0.0)))
     except Exception:    # noqa: BLE001  observability must never change an answer
@@ -272,7 +273,7 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
 
 def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
          seen: dict[str, float], readiness: Any = None, llm_enabled: bool = True,
-         structured: bool = False) -> dict[str, Any]:
+         structured: bool = False, forecast: direct.Forecast | None = None) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
     question = question.strip()[:500]
@@ -287,7 +288,7 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
 
     def fallback() -> dict[str, Any]:  # what the user gets when the model is not used: the asked figures where the question is understood, else a fixed list or non-answer
         if asked is not None and not asked.missing:
-            return direct.answer(asked, ToolBox(snap, notes=notes or {}, readiness=readiness), question)
+            return direct.answer(asked, ToolBox(snap, notes=notes or {}, readiness=readiness), question, forecast)
         return deterministic_summary(snap, question, location)
 
     if asked is not None and asked.missing:

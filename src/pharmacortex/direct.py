@@ -5,9 +5,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
-from . import claims, intent
+from . import claims, insights, intent
 from .tools import ToolBox, ToolError
 
 _ONE_RECORD: dict[str, tuple[str, tuple[str, ...]]] = {"on_hand": ("get_stockout_risk", ("on_hand",)), "pending_orders": ("get_stockout_risk", ("pending_orders",)),
@@ -64,7 +65,30 @@ def _select(asked: intent.Intent, call: Any) -> list[dict]:
     return found
 
 
-def answer(asked: intent.Intent, toolbox: ToolBox, question: str) -> dict[str, Any]:
+Forecast = Callable[[str, str], dict[str, Any]]
+
+
+def _served_forecast(asked: intent.Intent, toolbox: ToolBox, forecast: Forecast) -> dict[str, Any]:
+    """A forecast question is answered by the guided forecast lookup, so it cannot give another figure than that lookup and the Forecast page do."""
+    lines, sources, values = [], [], []
+    for med in asked.meds:
+        result = insights.query(toolbox.snap, "forecast", location_id=asked.location, med_id=med, forecast=forecast)
+        if not (rows := result["tables"][0]["rows"]):
+            return {"status": "cannot_answer", "answer": f"No figure is given: {med} at {asked.location}: {result['completeness']['unknown'][0]['reason']}.",
+                    "claims": [], "sources": [], "tool_calls": []}
+        row = rows[0]
+        values.append(row["forecast"])
+        lines.append(f"{med} at {asked.location}: forecast {row['forecast']} units per day (80% interval {row['low']} to {row['high']}), method {row['method']}.")
+        sources += result["evidence"]
+    if asked.operation == "compare":
+        first, other = asked.meds
+        relation = "higher than" if values[0] > values[1] else "lower than" if values[0] < values[1] else "equal to"
+        lines.append(f"The forecast for {first} is {relation} the forecast for {other}.")
+    lines.append(f"Served forecast on data as of {toolbox.snap.as_of.date()}; an estimate, not an observation.")
+    return {"status": "answered", "answer": "\n".join(lines), "claims": [], "sources": sources, "tool_calls": []}
+
+
+def answer(asked: intent.Intent, toolbox: ToolBox, question: str, forecast: Forecast | None = None) -> dict[str, Any]:
     """{answer, claims, sources, tool_calls} for a complete supported question; `status: cannot_answer` with the reason where the data cannot support it."""
     made: list[str] = []
 
@@ -81,6 +105,8 @@ def answer(asked: intent.Intent, toolbox: ToolBox, question: str) -> dict[str, A
     if not known:
         return refuse("the named item, location or supplier is not in the current data")
     try:                                     # whatever goes wrong, the user gets a refusal, never a failed request or a guess
+        if asked.kind == "forecast" and forecast is not None:
+            return _served_forecast(asked, toolbox, forecast)
         selected = _select(asked, call)
         if not selected:
             return refuse("the records do not hold that figure")
