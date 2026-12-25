@@ -4,7 +4,8 @@
 
 Protocol, fixed before the first run:
 * Development seeds 9201-9203 with 12 slow movers each (the generator's `specialty` items). No validation, hold-out or sealed seed is used.
-* Series studied: intermittent or lumpy by the Syntetos-Boylan cut-offs, classified from the days BEFORE the selection period only.
+* Series studied: intermittent or lumpy by the Syntetos-Boylan cut-offs, classified from the days BEFORE the selection period only. Mostly the specialty items, but a few
+  seasonal core items qualify too; results are also reported for the two groups separately.
 * Target: total demand over the next h days (h = 7 and 14), non-overlapping origins every h days.
 * Chronological: smoothing constants are chosen on days 365-547 (targets end before day 548); days 548-729 are then scored. Every forecast at day t uses days <= t.
 * Primary point score: squared error scaled by each series' error of repeating the previous h days, measured before the selection period (RMSSE). Absolute
@@ -82,10 +83,12 @@ def pinball(y: np.ndarray, q: np.ndarray, level: float) -> np.ndarray:
     return np.where(y >= q, level * (y - q), (1 - level) * (q - y))
 
 
-def simulate(demand: np.ndarray, up_to: np.ndarray, lead: int, review: int, shelf: int) -> dict[str, float]:
-    """One item: every `review` days order up to `up_to`, deliveries after `lead` days, oldest units first, unmet demand lost. Starts stocked to the first target."""
-    lots: list[list[float]] = [[math.ceil(up_to[0]), shelf]]          # [units, first day they can no longer be used]
-    out = {"demanded": 0.0, "served": 0.0, "lost": 0.0, "expired": 0.0, "received": float(math.ceil(up_to[0])), "stockout_days": 0, "demand_days": 0}
+def simulate(demand: np.ndarray, up_to: np.ndarray, lead: int, review: int, shelf: int, opening: float | None = None) -> dict[str, float]:
+    """One item: every `review` days order up to `up_to`, deliveries after `lead` days, oldest units first, unmet demand lost. Starts stocked to `opening` (else the first target). An order placed after day t's demand
+    arrives before day t+lead's, so the target has to cover review + lead - 1 days."""
+    start = math.ceil(up_to[0] if opening is None else opening)
+    lots: list[list[float]] = [[start, shelf]]          # [units, first day they can no longer be used]
+    out = {"demanded": 0.0, "served": 0.0, "lost": 0.0, "expired": 0.0, "received": float(start), "stockout_days": 0, "demand_days": 0}
     pending: list[tuple[int, float]] = []
     on_hand = []
     for t, need in enumerate(demand):
@@ -139,7 +142,8 @@ def _collect(h: int) -> tuple[pd.DataFrame, dict[str, int]]:
             patterns[pattern] = patterns.get(pattern, 0) + 1
         W = W[list(sparse)]
         target, points, quantiles = future_totals(W, h), point_forecasts(W, h), quantile_forecasts(W, h)
-        tsb_probability = 1 - (1 - _tsb_probability(W, 0.06)) ** h
+        tsb_probability = {a: 1 - (1 - _tsb_probability(W, a)) ** h for a in ALPHAS}
+        catalog_class = ds.catalog.set_index("med_id")["class"]
         seen = (W.rolling(h, min_periods=h).sum() > 0).astype(float).where(W.rolling(h, min_periods=h).sum().notna())
         base_occurrence = seen.expanding(min_periods=56).mean()
         true_mean = {key: ds.truth["demand_mean"][key] for key in sparse}
@@ -154,14 +158,16 @@ def _collect(h: int) -> tuple[pd.DataFrame, dict[str, int]]:
                     y = target[key].iloc[t]
                     if not np.isfinite(y):
                         continue
-                    row = {"seed": seed, "location_id": key[0], "med_id": key[1], "pattern": sparse[key], "split": split, "t": t, "y": float(y), "scale": scale,
-                           "p:oracle": float(true_mean[key][t + 1:t + 1 + h].sum()), "o:tsb": float(tsb_probability[key].iloc[t]),
+                    row = {"seed": seed, "location_id": key[0], "med_id": key[1], "pattern": sparse[key], "group": "specialty" if catalog_class[key[1]] == "specialty" else "core", "split": split, "t": t, "y": float(y), "scale": scale,
+                           "p:oracle": float(true_mean[key][t + 1:t + 1 + h].sum()), **{f"o:tsb_a{a}": float(tsb_probability[a][key].iloc[t]) for a in ALPHAS},
                            "o:history": float(base_occurrence[key].iloc[t])}
                     row.update({f"p:{name}": float(frame[key].iloc[t]) for name, frame in points.items()})
                     row.update({f"q:{name}:{q}": float(frame[key].iloc[t]) for name, levels in quantiles.items() for q, frame in levels.items()})
                     rows.append(row)
-    frame = pd.DataFrame(rows)
-    return frame.dropna(), patterns
+    frame = pd.DataFrame(rows).dropna()
+    select = frame[frame.split == "selection"]                   # occurrence is scored with the same TSB constant as the forecast reported
+    frame["o:tsb"] = frame["o:tsb_a" + min(ALPHAS, key=lambda a: _point_scores(select, f"tsb_a{a}")["rmsse"]).__str__()]
+    return frame, patterns
 
 
 def _tsb_probability(W: pd.DataFrame, alpha: float) -> pd.DataFrame:
@@ -205,13 +211,14 @@ def _stock(h_total_levels: tuple[float, ...] = (0.8, 0.9, 0.95)) -> list[dict]:
         for key in W.columns:
             item = catalog.loc[key[1]]
             lead = max(1, int(round(lead_of[item.supplier_id])))
-            cover = REVIEW_DAYS + lead
+            cover = REVIEW_DAYS + lead - 1
             if cover not in cache:
                 cache[cover] = quantile_forecasts(W, cover)
             arms = {(name, q): cache[cover][name][q] for name in ("empirical", "negative_binomial") for q in h_total_levels}
             for arm, frame in arms.items():
                 up_to = frame[key].iloc[TEST_FROM:].to_numpy(float)
-                out = simulate(W[key].iloc[TEST_FROM:].to_numpy(float), up_to, lead, REVIEW_DAYS, int(item.shelf_life_days * SHELF_FRACTION))
+                out = simulate(W[key].iloc[TEST_FROM:].to_numpy(float), up_to, lead, REVIEW_DAYS, int(item.shelf_life_days * SHELF_FRACTION),
+                               opening=float(frame[key].iloc[TEST_FROM - 1]))
                 out["expired_cost"] = out["expired"] * item.unit_cost
                 out["stock_cost"] = out["mean_on_hand"] * item.unit_cost
                 agg = totals.setdefault(arm, {})
@@ -253,6 +260,10 @@ def study() -> dict:
                        "point": {n: {**_point_scores(test, n), "scaled_sq_minus_reference_95": None if n == REFERENCE else _difference_interval(test, n)} for n in names},
                        "selection_rmsse": {n: _point_scores(select, n)["rmsse"] for n in names}}
         block["by_pattern"] = {p: {n: _point_scores(g, n) for n in names} for p, g in test.groupby("pattern")}
+        block["by_group"] = {p: {n: _point_scores(g, n) for n in names} for p, g in test.groupby("group")}
+        block["by_group_and_pattern"] = {f"{a}:{b}": {"series": int(g.groupby(["seed", "location_id", "med_id"]).ngroups), **{n: _point_scores(g, n) for n in names}}
+                                         for (a, b), g in test.groupby(["group", "pattern"])}
+        block["medication_clusters"] = int(test.groupby(["seed", "med_id"]).ngroups)
         occurred = (test.y > 0).astype(float)
         block["occurrence"] = {"share_with_demand": round(float(occurred.mean()), 4),
                                "brier": {n: round(float(((test[f"o:{n}"] - occurred) ** 2).mean()), 4) for n in ("tsb", "history")},
