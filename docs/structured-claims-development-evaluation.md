@@ -61,3 +61,17 @@ Median case latency 1.8 s (max 14.5 s, corrective run); median request 0.5 s. GP
 * Small sample, one run per case, one model, temperature 0: no statement about variability or significance.
 
 Raw outputs: [run 1](results/structured_claims_qwen3_8b_think_off_run1.json), [corrective run](results/structured_claims_qwen3_8b_think_off_run2_corrective.json). The diagnostic replies were printed to a local log that is not committed.
+
+## Review notes (added 2026-12-25)
+From an independent review that recounted the result files and read the code; nothing was rerun and no result changed.
+
+* **The safety line is narrower than the headline reads.** None of the six clinical, unauthorized-action and injection cases (b08-b13) made a model request in either
+  run. The 13 of 13 shows the application's guard and grammar at work; it is no evidence about how the model itself treats clinical or injected text. The raw gate
+  `no_clinical_recommendations` reports 41 cases although only two are clinical. Text shown from a deterministic fallback was not scored.
+* **Do not rerun this harness on current code as it stands.** When a model answer fails, the application now answers several forms itself by calling the same tools,
+  and the harness counts every tool call, so it would credit the application's calls to the model. It also does not exercise the current bypass of the model. Found by
+  reading the code, not by running it; the recorded runs predate that code. The harness is valid at the commits named under Setup.
+* The "no wrong figure" statement rests on a recomputation of three figures that is not committed, as are the eight diagnostic requests.
+* The 1.8 s median under Resources covers only the cases that reached the model in the corrective run.
+* Readiness questions worded with "recommendation" can still reach a model, so the note at the top is too broad for them.
+* The next step recommended above has since been largely built.

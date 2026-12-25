@@ -1,5 +1,8 @@
 """Development evaluation of the structured-claims assistant through the application's own path: `assistant.ask(..., structured=True)`, its real runner and repair.
 
+HISTORICAL: valid only at the commits named in docs/structured-claims-development-evaluation.md. Do not use its scores on later code: the application now calls
+tools itself when a model answer fails, and this harness would count those calls as the model's.
+
     python evals/local_model/run_structured.py --oracle-check                 # no model: build every expectation and stop
     python evals/local_model/run_structured.py --out FILE                     # real local model; needs the same approval file and loopback check as run.py
 

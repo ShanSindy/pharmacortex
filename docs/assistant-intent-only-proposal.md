@@ -1,7 +1,7 @@
 # Proposal: give a small local model less to do
 
 Status: proposal for the maintainer, documentation only. Nothing here is built or wired in. No model was run for this analysis; it re-reads the recorded results of the structured-claims development evaluation (#103, `qwen3:8b`,
-41 cases written by the system's author, one run per case; the records are on #103's branch, not on main). The assistant stays experimental and off by default, and the model is not ready.
+41 cases written by the system's author, one run per case; the records are those added by #103). The assistant stays experimental and off by default, and the model is not ready.
 
 ## What answers questions today, without a model
 This matters for the whole proposal. In the application, typed questions on stock, open orders, stockout ranking, current data readiness, forecast and expiry are
