@@ -280,10 +280,21 @@ def outstanding_orders() -> dict[str, Any]:
 WASTE_DAYS, SUPPLIER_DAYS = 30, 90     # the periods the overview reports; the guided lookups offer others
 
 
+_records: tuple[Any, dict[str, Any]] = (None, {})     # per loaded snapshot: these figures change only when the records are reloaded
+
+
 def record_attention() -> dict[str, Any]:
+    """`_record_attention` computed once per loaded snapshot (it takes over a second, and the overview is read often)."""
+    global _records
+    snap, held = STATE.snap, _records
+    if held[0] is not snap:
+        held = _records = (snap, _record_attention(snap))
+    return held[1]
+
+
+def _record_attention(snap: Snapshot) -> dict[str, Any]:
     """How current and complete the records are, what was wasted and how suppliers delivered, for the overview. Counts and recorded figures only: no threshold, score or
     ranking. Every figure comes from the guided lookups or their evidence gates, so the overview cannot disagree with them."""
-    snap = STATE.snap
     meds = sorted(snap._catalog.index)
     rows = []
     for loc in sorted(snap.ds.locations.location_id):  # type: ignore[attr-defined]

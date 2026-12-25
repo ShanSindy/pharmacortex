@@ -479,3 +479,11 @@ def test_the_overview_record_figures_are_those_of_the_guided_lookups(client, tok
         assert row["waste_units"] == sum(r["units"] for r in waste) and row["waste_cost"] == round(sum(r["cost"] for r in waste), 2)
         assert 0 <= row["stock_without_lot_record"] <= records["medications"]
     assert records["suppliers"] == client.get("/assistant/query?category=supplier&days=90", headers=h).json()["tables"][0]["rows"]
+
+
+def test_the_overview_record_figures_are_computed_once_per_loaded_snapshot(client, tokens, monkeypatch):
+    from pharmacortex.api import services
+    h = tokens["vera"]
+    first = client.get("/overview", headers=h).json()["records"]
+    monkeypatch.setattr(services, "_record_attention", lambda snap: pytest.fail("computed again for the same snapshot"))
+    assert client.get("/overview", headers=h).json()["records"] == first

@@ -197,14 +197,21 @@ LOT_MAX_AGE_DAYS = 7          # the age past which the readiness assessment alre
 Gap = tuple[str, str]      # (state, reason): why there is no figure. States: missing_data, insufficient_history, stale_data, incomplete_data, not_applicable, not_assessed
 
 
+def _stock_when_counted(snap: Snapshot) -> dict[tuple[str, str], int]:
+    """Recorded stock on the day of the lot snapshot, read once per snapshot (scanning the whole inventory history for every item was most of the cost of the gates)."""
+    held = snap.__dict__.get("_stock_when_counted")
+    if held is None:
+        then = snap._inv_hist[snap._inv_hist.date == snap._lot_date]
+        held = snap.__dict__["_stock_when_counted"] = {(str(loc), str(med)): int(units) for loc, med, units in zip(then.location_id, then.med_id, then.on_hand, strict=True)}
+    return held
+
+
 def lots_short_of_stock(snap: Snapshot, loc: str, med: str) -> bool:
     """Whether some stock has no lot record, today or on the day the lots were counted (stock used since does not show those records were complete)."""
     if snap.missing(loc, med, ("inventory",)):
         return False
     held = sum(lot["qty"] for lot in snap.lots(loc, med))
-    inv = snap._inv_hist
-    then = inv[(inv.date == snap._lot_date) & (inv.location_id == loc) & (inv.med_id == med)].on_hand
-    return held < snap.on_hand(loc, med) or (not then.empty and held < int(then.iloc[0]))
+    return held < snap.on_hand(loc, med) or held < _stock_when_counted(snap).get((loc, med), 0)
 
 
 def _lot_gap(snap: Snapshot, loc: str, med: str) -> Gap | None:
