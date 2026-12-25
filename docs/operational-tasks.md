@@ -43,3 +43,6 @@ history** because identifiers such as `MED-001` or a purchase order number can t
 stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GET /tasks/assignees?location=`.
 
 Overdue is judged by the server's UTC date. Inventory figures are as of the data date of the synthetic snapshot. The two are labelled separately.
+
+## Guided lookup
+The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only. Typed questions about tasks are not supported.
