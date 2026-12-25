@@ -4,7 +4,7 @@ Incident: two sessions on one Windows machine used the same generic temporary sc
 executed in the wrong repository. Only `git fetch` ran there (the branch did not exist, so the merge and push failed), but nothing in the process would have stopped a worse outcome.
 
 ## Rules
-1. **Verify identity before every mutation** (push, merge, branch delete, PR merge): `python tools/repo_guard.py [--branch NAME]` checks the repository root, that `origin` is
+1. **Verify identity before every mutation** (push, merge, branch delete, PR merge): `python tools/repo_guard.py [--repo PATH] [--branch NAME] [--expect SHA] [--clean]` checks the repository root, that `origin` (fetch and push) is
    `ShanSindy/pharmacortex`, the commit identity, and optionally the active branch, independent of the shell's current directory. Exit 3 means abort.
 2. **Name the repository explicitly**: `git -C <abs path> ...` and `gh -R ShanSindy/pharmacortex ...`; do not rely on the current directory.
 3. **Never use generic shared paths** (`$TEMP/sync.sh`, `/tmp/test.py`, `$TEMP/out.json`). Use a session-specific folder (for example the Claude session scratchpad, or
@@ -21,3 +21,24 @@ executed in the wrong repository. Only `git fetch` ran there (the branch did not
 - GitHub CLI default repository comes from the current directory's remote: always pass `-R`.
 
 `tools/repo_guard.py` only reads; it does not enforce anything by itself. It is a safeguard for people and agents who run it, not a security boundary.
+
+## Integrating pull requests
+
+Use `python tools/merge_pr.py update|merge PR --branch NAME --expect SHA`, never a hand-written `cd` and `git` loop. A script once `cd`-ed into a plain leftover
+folder inside the repository, git silently acted on the main checkout, and a merged branch was pushed again.
+
+The tool works only on GitHub, on `github.com/ShanSindy/pharmacortex` by name. It uses no checkout, worktree, temporary file or `git push`, so those cannot be the
+wrong one. It refuses a PR that is not open at exactly the stated branch and head. `update` adds GitHub's own merge of `main` to the PR branch and fails on a
+conflict. `merge` also needs the head to contain `main` and all five checks to have succeeded on it, and confirms the PR is merged afterwards.
+It does not check reviews or authorization: those remain the maintainer's process.
+
+**By hand (conflicts only).** Work in a linked worktree under `.local/wt/`, run
+`python tools/repo_guard.py --repo <absolute path> --branch NAME --expect SHA --clean` first, check the PR is still open, and push one named branch with `--no-follow-tags` and without force.
+
+## Branch protection does not require the Windows check (open, owner action)
+
+`main` requires four of the five checks. "Backend on Windows (project-local dev database)" runs on every PR but GitHub would allow a merge while it fails.
+`merge_pr.py` requires it; a merge from the web page or `gh pr merge` does not.
+
+Proposed correction, to be made by the owner: Settings, Branches, the rule for `main`, "Require status checks to pass before merging", add
+"Backend on Windows (project-local dev database)" with source GitHub Actions. Keep "require branches to be up to date". No setting has been changed from this repository's tooling.

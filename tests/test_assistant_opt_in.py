@@ -51,7 +51,7 @@ def test_the_api_calls_the_model_only_after_opt_in(client, tokens, monkeypatch, 
     monkeypatch.delenv("PHARMACORTEX_ASSISTANT_LLM", raising=False)
     if value:
         monkeypatch.setenv("PHARMACORTEX_ASSISTANT_LLM", value)
-    r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": "Which items risk a stockout?"})
+    r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": "What is the stockout risk for MED-001 at LOC-A?"})     # a form the model is asked about
     assert r.status_code == 200 and len(seen) == called and r.json()["ai_generated"] is False
 
 
