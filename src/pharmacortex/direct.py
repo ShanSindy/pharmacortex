@@ -11,6 +11,7 @@ from typing import Any
 from . import claims, insights, intent
 from .tools import ToolBox, ToolError
 
+LISTED = 50          # the most order lines a typed answer writes out; it says when there are more
 _ONE_RECORD: dict[str, tuple[str, tuple[str, ...]]] = {"on_hand": ("get_stockout_risk", ("on_hand",)), "pending_orders": ("get_stockout_risk", ("pending_orders",)),
                "forecast": ("get_stockout_risk", ("forecast_daily",)), "days_of_cover": ("get_stockout_risk", ("days_of_cover",)),
                "stockout_probability": ("get_stockout_probability", ("stockout_probability", "on_hand")), "expiry": ("get_expiry_risk", ("expiring_units_30d", "lots_within_30d")),
@@ -66,7 +67,8 @@ def _select(asked: intent.Intent, call: Any) -> list[dict]:
 
 
 Forecast = Callable[[str, str], dict[str, Any]]
-_CATEGORY = {"on_hand": "inventory", "pending_orders": "purchase_orders", "forecast": "forecast", "ranking": "stockout", "readiness": "readiness"}
+_CATEGORY = {"on_hand": "inventory", "pending_orders": "purchase_orders", "forecast": "forecast", "ranking": "stockout", "readiness": "readiness",
+             "location_waste": "waste", "location_gaps": "completeness", "location_orders": "purchase_orders"}
 
 
 def from_guided(asked: intent.Intent, question: str, forecast: Forecast | None) -> bool:
@@ -77,6 +79,11 @@ def from_guided(asked: intent.Intent, question: str, forecast: Forecast | None) 
     if asked.kind == "readiness":
         return "recommendation" not in question.lower()
     return asked.kind in _CATEGORY
+
+
+def guided_only(asked: intent.Intent) -> bool:
+    """Forms no evidence claim can express: the model is not asked about them in any configuration."""
+    return asked.kind.startswith("location_") and asked.kind != "location_anomalies" or asked.operation == "compare_locations"
 
 
 def never_model(asked: intent.Intent, question: str, forecast: Forecast | None) -> bool:
@@ -107,17 +114,46 @@ def _ranking(asked: intent.Intent, snap: Any) -> dict[str, Any]:
     return _answered(lines, result["evidence"][:len(shown)])
 
 
+def _listing(asked: intent.Intent, snap: Any) -> dict[str, Any]:
+    """A whole guided lookup for one location, written out with its limitations: nothing the lookup discloses is dropped."""
+    result = insights.query(snap, _CATEGORY[asked.kind], location_id=asked.location, days=asked.days or 90)         # categories without a period ignore it
+    rows, sources = result["tables"][0]["rows"], result["evidence"]
+    lines = list(result["summary"])
+    if asked.kind == "location_waste":
+        lines += [f"  {r['med_id']}: {r['units']} units in {r['events']} events, cost {r['cost']}, latest {r['last']}" for r in rows]
+        lines += [f"  {p['from']} to {p['to']}: {p['units']} units in {p['events']} events" for p in result["tables"][1]["rows"]]
+    elif asked.kind == "location_gaps":
+        lines += [f"  {r['med_id']}: {r['gaps']}" for r in rows if r["gaps"] != "none found"]
+    else:
+        lines += [f"  {r['po_id']}: {r['med_id']}, {r['qty']} units, expected {r['expected']}" + (f", {r['days_past']} days past" if r["days_past"] else "") for r in rows[:LISTED]]
+        if len(rows) > LISTED:
+            lines.append(f"The first {LISTED} of {len(rows)} orders, by expected date, are listed; the guided lookup lists all of them.")
+            sources = sources[:LISTED]
+    lines += [*result["limitations"], f"Data as of {snap.as_of.date()}."]
+    return _answered(lines, sources)
+
+
 def _guided(asked: intent.Intent, toolbox: ToolBox, forecast: Forecast | None) -> dict[str, Any]:
     snap, loc, category = toolbox.snap, asked.location, _CATEGORY[asked.kind]
     if asked.kind == "ranking":
         return _ranking(asked, snap)
+    if asked.kind.startswith("location_"):
+        return _listing(asked, snap)
     lines: list[str] = []
     sources: list[str] = []
     values: list[float] = []
-    for med in asked.meds:
+    caveats: list[str] = []
+    unknown_sites = False                                       # a site with no order records at all: nothing is compared with it
+    across = asked.operation == "compare_locations"
+    for loc, med in [(site, asked.meds[0]) for site in asked.locations] if across else [(loc, med) for med in asked.meds]:
         result = insights.query(snap, category, location_id=loc, med_id=med, forecast=forecast)
         rows = result["tables"][0]["rows"]
-        if asked.kind == "pending_orders":                      # no rows is a fact here: no order without a receipt is recorded
+        if asked.kind == "pending_orders":                      # no rows is a fact here: no order without a receipt is recorded, if orders are recorded at all
+            caveats += result["limitations"]
+            if not insights.order_records(snap, loc or ""):
+                unknown_sites = True
+                lines.append(f"{med} at {loc}: {result['summary'][0].removeprefix(f'{med} only: ')}")
+                continue
             values.append(len(rows))
             lines.append(f"{med} at {loc}: {len(rows)} purchase orders with no receipt recorded, {sum(r['qty'] for r in rows)} units.")
             lines += [f"  {r['po_id']}: {r['qty']} units, expected {r['expected']}" + (f", {r['days_past']} days past" if r["days_past"] else "") for r in rows]
@@ -135,12 +171,13 @@ def _guided(asked: intent.Intent, toolbox: ToolBox, forecast: Forecast | None) -
         else:
             lines.append(f"{med} at {loc}: current data is {row['state']}. Checks: {row['checks']}.")
         sources += result["evidence"]
-    if asked.operation == "compare" and values:
-        first, other = asked.meds
+    if asked.operation in ("compare", "compare_locations") and values and not unknown_sites:
+        first, other = asked.locations if across else asked.meds
         relation = "higher than" if values[0] > values[1] else "lower than" if values[0] < values[1] else "the same as"
         what = {"on_hand": "stock on hand", "pending_orders": "number of open orders", "forecast": "forecast"}[asked.kind]
-        lines.append(f"The {what} for {first} is {relation} that for {other}.")
+        lines.append(f"The {what} at {asked.locations[0]} is {relation} that at {asked.locations[1]}." if across else f"The {what} for {first} is {relation} that for {other}.")
     note = {"forecast": " The served forecast is an estimate, not an observation.", "readiness": " This is the current data, not the evidence stored with a recommendation."}
+    lines += dict.fromkeys(caveats)
     lines.append(f"Data as of {snap.as_of.date()}." + note.get(asked.kind, ""))
     return _answered(lines, sources)
 
@@ -157,7 +194,8 @@ def answer(asked: intent.Intent, toolbox: ToolBox, question: str, forecast: Fore
         return {"status": "cannot_answer", "answer": f"No figure is given: {reason}.", "claims": [], "sources": [], "tool_calls": made}
 
     snap = toolbox.snap
-    known = (set(asked.meds) <= set(snap._catalog.index) and (not asked.location or asked.location in set(snap.ds.locations.location_id))  # type: ignore[attr-defined]
+    named = set(asked.locations) | ({asked.location} if asked.location else set())
+    known = (set(asked.meds) <= set(snap._catalog.index) and named <= set(snap.ds.locations.location_id)  # type: ignore[attr-defined]
              and set(asked.suppliers) <= set(snap.ds.suppliers.supplier_id))  # type: ignore[attr-defined]
     if not known:
         return refuse("the named item, location or supplier is not in the current data")

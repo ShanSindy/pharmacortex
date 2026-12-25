@@ -9,13 +9,13 @@ interface Score {
 interface SeriesError { location_id: string; med_id: string; n: number; scaled_mae: number; reference_scaled_mae: number }
 interface SeriesSummary { scored: number; scale_undefined: number; no_scored_forecast: number; scaled_mae_quartiles: number[] | null; above_reference: number; largest_scaled_error: SeriesError[]; meaning: string }
 interface Window { first_target_day: string; last_target_day: string; data: { completeness: number | null; missing_series_days: number; input_completeness?: number | null }; active: Score; reference: Score; by_class?: Record<string, Score> }
-interface Report {
+export interface Report {
   as_of: string; model: { model_version_id: number | null; fingerprint: string }; reference_method: string; window_days: number; windows: Window[];
   demand_level: { series_compared: number; ratio_quartiles: number[] | null; meaning: string }; limitations: string[]; note: string | null;
   by_class: Record<string, { active: Score; reference: Score }>; by_pattern?: Record<string, { series: number; medications: number; active: Score; reference: Score }>; series: SeriesSummary | null;
 }
 
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(1)}%`);
+export const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(1)}%`);
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toFixed(2));
 
 /** Report only: past windows of the active configuration's forecasts. No thresholds, colours or verdicts, so nothing here reads as an alert. */
