@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
@@ -65,6 +65,8 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / SHOWN)) : 1;
   const waiting = useScoped<{ total: number; locations: string[] }>(`/handoffs${qs({ location, pending: "true", page_size: 1 })}`, who);
   const status = useRef<HTMLParagraphElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (err) alert.current?.focus(); }, [err]);      // once per new error, so typing is not interrupted
   const mayWrite = !!location && !!access && access.locations.includes(location);
 
   async function run(work: () => Promise<string>) {
@@ -95,7 +97,7 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
     <section className="card" aria-label="Shift handoffs">
       <h2>Shift handoffs</h2>
       <p className="muted small">A handoff lists a location's unfinished tasks as they stood when it was written. It is not updated afterwards. Acknowledging it records only that it was read.</p>
-      {err && <div className="banner banner-error" role="alert" tabIndex={-1} ref={(el) => el?.focus()}>{err}</div>}
+      {err && <div className="banner banner-error" role="alert" tabIndex={-1} ref={alert}>{err}</div>}
       <p role="status" ref={status} tabIndex={-1}>{msg}</p>
       {waiting.error && <p className="muted">The count of unacknowledged handoffs is unavailable; some may be on older pages.</p>}
       {waiting.data && waiting.data.total > 0 && <p><strong>{waiting.data.total} not yet acknowledged</strong>, including any on older pages.</p>}

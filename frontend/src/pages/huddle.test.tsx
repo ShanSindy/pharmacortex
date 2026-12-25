@@ -115,6 +115,17 @@ describe("huddle page", () => {
     expect(screen.queryByText(/among recorded tasks/)).not.toBeInTheDocument();
   });
 
+  it("lets the note be corrected after an error: the alert takes focus once, not on every keystroke", async () => {
+    const { user } = await signInAs("viewer", "/huddle?location=LOC-A", server(["LOC-A"], []));
+    const note = await screen.findByLabelText("Note (optional)");
+    await user.type(note, "ab");
+    await user.click(screen.getByRole("button", { name: "Record handoff" }));
+    expect(screen.getByRole("alert")).toHaveFocus();
+    await user.type(note, "cdef");
+    expect(note).toHaveValue("abcdef");
+    expect(note).toHaveFocus();
+  });
+
   it("says the unread handoff count is unavailable rather than dropping it", async () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) =>
       url.includes("pending=true") ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined));
