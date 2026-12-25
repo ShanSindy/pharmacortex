@@ -330,6 +330,7 @@ test.describe("huddle", () => {
     const note = `Handoff check ${Date.now()}`;
     await signIn(page, "admin");
     await page.getByRole("link", { name: "Daily huddle" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Daily huddle" })).toBeVisible();      // the page before has its own "location" labels
     await page.getByLabel("Location").selectOption({ index: 1 });
     await page.getByLabel("Note (optional)").fill(note);
     await page.getByRole("button", { name: "Record handoff" }).click();
