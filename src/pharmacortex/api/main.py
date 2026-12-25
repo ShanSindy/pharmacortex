@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import assistant, insights, lifecycle
 from ..assistant_metrics import METRICS
 from ..reco_readiness import read_snapshot
-from . import audit, db, evaluation, repo, security, services, settings, throttle
+from . import audit, db, evaluation, repo, security, services, settings, tasks, throttle
 from . import models as m
 
 LOCKOUT_AFTER = 5
@@ -424,6 +424,8 @@ def create_app() -> FastAPI:
         active = session.scalar(select(m.ModelVersion).where(m.ModelVersion.name == mv.name, m.ModelVersion.status == "active"))
         checks["no_regression_vs_active"] = True if active is None else mt.get("test_WAPE", 9) <= (active.metrics or {}).get("test_WAPE", 9) * 1.02
         return {"passed": all(checks.values()), "checks": checks}
+
+    tasks.register_routes(app, viewer)
 
     # ---- assistant -----------------------------------------------------------------------------
     class Ask(BaseModel):

@@ -298,4 +298,27 @@ test.describe("real server", () => {
     found.push(...(await small("medications")));
     expect(found).toEqual([]);
   });
+
+  test("an operational task is created, claimed and completed; a user without task access can only read it", async ({ page }) => {
+    const title = `Check refill shelf ${Date.now()}`;
+    await signIn(page, "admin");
+    await page.getByRole("link", { name: "Tasks" }).click();
+    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByLabel("Title").fill(title);
+    await page.getByRole("button", { name: "Save task" }).click();
+    await expect(page.getByText(/no stock figure changed/)).toBeVisible();
+    await page.getByRole("button", { name: "Claim" }).click();
+    await page.getByRole("button", { name: "Complete" }).click();
+    await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/tasks-detail.png`, fullPage: true });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await signIn(page, "viewer");
+    await page.getByRole("link", { name: "Tasks" }).click();
+    await page.getByLabel("Show").selectOption("done");
+    await page.getByRole("button", { name: new RegExp(title) }).click();
+    await expect(page.getByText(/Changing it needs task access/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
+  });
 });

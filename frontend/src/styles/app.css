@@ -63,7 +63,7 @@ code, .mono { font-family: var(--mono); font-size: 0.85em; }
 .under { color: var(--critical); } .under-item { color: var(--text); }
 .kv { margin: 0; } .kv div { display: flex; gap: var(--s2); justify-content: space-between; } .kv dt { color: var(--text-muted); } .kv dd { margin: 0; }
 .kv-row { display: flex; flex-wrap: wrap; gap: var(--s5); margin-bottom: var(--s3); } .kv-row div { display: grid; justify-content: start; }
-.kv-row dt { font-size: 0.8125rem; } .big { font-size: 1.5rem; font-weight: 700; text-align: left; }
+.kv-row dt { font-size: 0.8125rem; } .kv-row dd { margin: 0; } .big { font-size: 1.5rem; font-weight: 700; text-align: left; }
 
 /* controls */
 .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); }

@@ -8,7 +8,7 @@ import os
 
 from sqlalchemy import select
 
-from .api import db, repo, security
+from .api import audit, db, repo, security
 from .api import models as m
 from .synth import generate
 
@@ -31,6 +31,27 @@ def create_user(args: argparse.Namespace) -> None:
     print("created", args.username, args.role)
 
 
+def task_grant(args: argparse.Namespace) -> None:
+    """Give or remove a user's permission to write operational tasks at one location (operator only)."""
+    with db.session() as s:
+        user = s.scalar(select(m.User).where(m.User.username == args.username))
+        if user is None:
+            raise SystemExit("unknown user")
+        if args.cmd == "grant-tasks" and s.get(m.Location, args.location) is None:
+            raise SystemExit("unknown location (seed the data first)")
+        grant = s.get(m.TaskGrant, (user.id, args.location))
+        if args.cmd == "grant-tasks" and grant is None:
+            s.add(m.TaskGrant(user_id=user.id, location_id=args.location))
+        elif args.cmd == "revoke-tasks" and grant is not None:
+            s.delete(grant)
+        else:
+            print("nothing to change")
+            return
+        audit.add(s, None, f"task.{'grant' if args.cmd == 'grant-tasks' else 'revoke'}", entity="user", entity_id=args.username, location=args.location)
+        s.commit()
+    print(args.cmd, args.username, args.location)
+
+
 def train_model(args: argparse.Namespace) -> None:
     from . import lifecycle
     seeds = [int(x) for x in args.seeds.split(",")]
@@ -47,6 +68,8 @@ def main() -> None:
     a = sub.add_parser("seed"); a.add_argument("--seed", type=int, default=2026); a.add_argument("--meds", type=int, default=30)
     a.add_argument("--days", type=int, default=730); a.add_argument("--slow-movers", type=int, default=6); a.set_defaults(fn=seed)
     b = sub.add_parser("create-user"); b.add_argument("username"); b.add_argument("role", choices=["viewer", "analyst", "admin"]); b.set_defaults(fn=create_user)
+    for cmd, text_ in (("grant-tasks", "let a user write tasks at a location"), ("revoke-tasks", "remove that permission")):
+        g = sub.add_parser(cmd, help=text_); g.add_argument("username"); g.add_argument("location"); g.set_defaults(fn=task_grant)
     c = sub.add_parser("train-model"); c.add_argument("--seeds", default="2026,11,12,13,14"); c.add_argument("--out"); c.set_defaults(fn=train_model)
     args = ap.parse_args()
     args.fn(args)
