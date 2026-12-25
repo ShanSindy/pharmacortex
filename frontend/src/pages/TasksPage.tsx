@@ -232,8 +232,8 @@ export default function TasksPage() {
   const [loc, setLoc] = useState(params.get("location") ?? "");
   const [state, setState] = useState("unfinished");
   const [mine, setMine] = useState(false);
-  const [overdue, setOverdue] = useState(false);
-  const [escalated, setEscalated] = useState(false);
+  const [overdue, setOverdue] = useState(params.get("overdue") === "1");
+  const [escalated, setEscalated] = useState(params.get("escalated") === "1");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(!!params.get("recommendation"));
   const [active, setActive] = useState<number | null>(null);

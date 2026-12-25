@@ -30,6 +30,7 @@ export const PAGES: { label: string; path: string; heading: RegExp; role?: Role 
   { label: "Replenishment", path: "/recommendations", heading: /Replenishment recommendations/ },
   { label: "Anomalies", path: "/anomalies", heading: /Demand anomalies/ },
   { label: "Tasks", path: "/tasks", heading: /Operational tasks/ },
+  { label: "Daily huddle", path: "/huddle", heading: /Daily huddle/ },
   { label: "Assistant", path: "/assistant", heading: /Operations assistant/ },
   { label: "Models & evaluation", path: "/models", heading: /Models and evaluation/ },
   { label: "Audit log", path: "/audit", heading: /Audit log/, role: "admin" },

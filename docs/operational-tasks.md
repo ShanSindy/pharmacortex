@@ -43,3 +43,14 @@ history** because identifiers such as `MED-001` or a purchase order number can t
 stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GET /tasks/assignees?location=`.
 
 Overdue is judged by the server's UTC date. Inventory figures are as of the data date of the synthetic snapshot. The two are labelled separately.
+
+## Shift handoff and daily huddle
+A **handoff** copies a location's unfinished tasks (title, type, state, priority, owner, due date, whether an escalation waits) as they stood, with an optional note
+under the same free-text rules. At most 200 are copied; the rest are counted. It is never edited: the runtime role may update only the two acknowledgement columns.
+Writing and acknowledging need task access at the location; acknowledging is done once, by someone other than the author, and records only that it was read.
+A reseed deletes handoffs with the tasks. Audit entries (`handoff.create`, `handoff.acknowledge`) carry no note or title.
+
+The **huddle** page shows waiting escalations, overdue and urgent tasks and the handoffs, for one location or all. It reads recorded work only and computes nothing;
+stock figures stay on the overview, so an empty huddle is not a statement that all is well.
+
+Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
