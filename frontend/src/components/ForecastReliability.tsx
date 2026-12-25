@@ -1,32 +1,25 @@
 import { Link } from "react-router";
 import { useApi } from "../useApi";
-import { DataTable } from "./DataTable";
 import { pct, type Report } from "./MonitoringPanel";
 import { ErrorBanner, Loading } from "./States";
 
-type Pattern = NonNullable<Report["by_pattern"]>[string] & { pattern: string };
-
-/** The monitoring report's latest window, on its own request so that it never delays the rest of the overview. No verdict: the figures and what they leave out. */
+/** The monitoring report's latest window, on its own request so that it never delays the rest of the overview. It is a recomputation, not a track record, and says so. */
 export function ForecastReliability() {
   const { data, error, loading, reload } = useApi<Report>("/monitoring/forecast");
   const latest = data?.windows[data.windows.length - 1];
+  const left = latest && `${latest.active.excluded ?? 0} left out for incomplete records; ${latest.active.unforecastable ?? 0} not scored because the model or the average had no forecast`;
   return (
     <section className="card" aria-labelledby="fr">
-      <h2 id="fr">Forecast reliability</h2>
+      <h2 id="fr">Recent forecast results (recomputed)</h2>
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
       {data && !latest && <p className="muted">{data.note}</p>}
-      {data && latest && (
+      {data && latest && latest.active.n === 0 && <p>No forecast for {latest.first_target_day} to {latest.last_target_day} could be scored: {left}.</p>}
+      {data && latest && latest.active.n > 0 && (
         <>
-          <p>Forecasts for {latest.first_target_day} to {latest.last_target_day}, against the demand recorded afterwards: error <strong className="num">{pct(latest.active.wape)}</strong>, a plain 28-day average on the same series {pct(latest.reference.wape)}. The 80% interval held {pct(latest.active.interval_coverage)} of the time; bias {pct(latest.active.bias)} (above zero is over-forecasting).</p>
-          <p className="muted small">{latest.active.n} forecasts scored; {latest.active.excluded ?? 0} left out for incomplete records; {latest.active.unforecastable ?? 0} with no forecast to score. Error is the weighted absolute percentage error. Nothing here is judged good or bad.</p>
-          {data.by_pattern && Object.keys(data.by_pattern).length > 0 && (
-            <DataTable<Pattern> caption="Forecast error by demand pattern, all windows together" rows={Object.entries(data.by_pattern).map(([pattern, v]) => ({ pattern, ...v }))} rowKey={(x) => x.pattern} columns={[
-              { key: "pattern", header: "Demand pattern" }, { key: "series", header: "Series", numeric: true },
-              { key: "wape", header: "Error", numeric: true, sortValue: (x) => x.active.wape ?? -1, render: (x) => pct(x.active.wape) },
-              { key: "ref", header: "28-day average error", numeric: true, sortValue: (x) => x.reference.wape ?? -1, render: (x) => pct(x.reference.wape) },
-            ]} />
-          )}
+          <p>What the active configuration would have forecast for {latest.first_target_day} to {latest.last_target_day}, recomputed from today's data and compared with recorded demand: error <strong className="num">{latest.active.wape === null ? "undefined (no demand)" : pct(latest.active.wape)}</strong>, a plain 28-day average on the same series {latest.reference.wape === null ? "undefined" : pct(latest.reference.wape)}. The range labelled 80% contained the demand {pct(latest.active.interval_coverage)} of the time; bias {pct(latest.active.bias)} (above zero is over-forecasting).</p>
+          <p className="muted small">{latest.active.n} forecasts scored; {left}. Error is the weighted absolute percentage error.</p>
+          <p className="muted small">Not an out-of-sample result, few forecast dates, synthetic data: no guarantee of future accuracy. A share well above 80% means the range is wider than its label, not that the forecast is more reliable.</p>
         </>
       )}
       <p><Link to="/models">Full forecast monitoring</Link></p>

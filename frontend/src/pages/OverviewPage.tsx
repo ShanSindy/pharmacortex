@@ -88,12 +88,12 @@ export function OverviewPage() {
             </p>
           )}
           <section className="stats" aria-label="Key figures">
-            <Stat label="Stockout alerts" to="/risks" value={data.stockout_assessed === 0 ? "—" : data.stockout_alerts} hint={data.stockout_assessed === 0 ? "nothing could be assessed" : `7-day probability ≥ ${(data.stockout_alert_threshold * 100).toFixed(0)}%${soGaps ? `, among ${data.stockout_assessed} assessed` : ""}`} />
-            <Stat label="Expiry alerts" to="/risks" value={data.expiry_assessed === 0 ? "—" : data.expiry_alerts} hint={data.expiry_assessed === 0 ? "nothing could be assessed" : `≥ 5 units likely to expire unsold in 30 days${exGaps ? `, among ${data.expiry_assessed} assessed` : ""}`} />
-            <Stat label="Units at expiry risk" to="/risks" value={data.expiry_assessed === 0 ? "—" : data.expiring_units_30d} unit="units" hint={`next 30 days${exGaps ? ", assessed items only" : ""}${data.expiry_partial ? "; some figures are incomplete" : ""}`} />
+            <Stat label="Stockout alerts" to="/risks?alerts=1" value={data.stockout_assessed === 0 ? "—" : data.stockout_alerts} hint={data.stockout_assessed === 0 ? "nothing could be assessed" : `7-day probability ≥ ${(data.stockout_alert_threshold * 100).toFixed(0)}%${soGaps ? `, among ${data.stockout_assessed} assessed` : ""}`} />
+            <Stat label="Expiry alerts" to="/risks#expiry" value={data.expiry_assessed === 0 ? "—" : data.expiry_alerts} hint={data.expiry_assessed === 0 ? "nothing could be assessed" : `≥ 5 units likely to expire unsold in 30 days${exGaps ? `, among ${data.expiry_assessed} assessed` : ""}`} />
+            <Stat label="Units at expiry risk" to="/risks#expiry" value={data.expiry_assessed === 0 ? "—" : data.expiring_units_30d} unit="units" hint={`next 30 days${exGaps ? ", assessed items only" : ""}${data.expiry_partial ? "; some figures are incomplete" : ""}`} />
             <Stat label="Series with anomalies" to="/anomalies" value={data.anomaly_assessed === 0 ? "—" : data.anomaly_series} hint={data.anomaly_assessed === 0 ? "nothing could be checked" : anGaps ? `last 14 days, among ${data.anomaly_assessed} checked` : "last 14 days"} />
             {data.review_queue && <Stat label="Pending review" to="/recommendations" value={data.review_queue.truncated ? `${data.review_queue.pending}+` : data.review_queue.pending} hint="advisory recommendations" />}
-            {data.outstanding_orders && <Stat label="Open purchase orders" to={lookup("purchase_orders")} value={data.outstanding_orders.open_orders} hint={`${data.outstanding_orders.open_units} units; ${data.outstanding_orders.overdue_orders} past expected date`} />}
+            {data.outstanding_orders && <Stat label="Open purchase orders" value={data.outstanding_orders.open_orders} hint={`${data.outstanding_orders.open_units} units; ${data.outstanding_orders.overdue_orders} past expected date`} />}
             <Stat label="Medications · locations" value={`${data.medications} · ${data.locations}`} />
           </section>
           {data.review_queue && <ReviewQueueCard q={data.review_queue} />}

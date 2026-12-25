@@ -435,12 +435,15 @@ describe("overview record follow-up", () => {
 describe("overview drill-down", () => {
   it("links each headline figure to its records and shows forecast reliability with what it leaves out", async () => {
     await signInAs("viewer", "/");
-    expect(await screen.findByRole("link", { name: "Stockout alerts: 5, view details" })).toHaveAttribute("href", "/risks");
+    expect(await screen.findByRole("link", { name: "Stockout alerts: 5, view details" })).toHaveAttribute("href", "/risks?alerts=1");
+    expect(screen.queryByRole("link", { name: /^Open purchase orders/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Series with anomalies: 19, view details" })).toHaveAttribute("href", "/anomalies");
-    const card = await screen.findByRole("region", { name: "Forecast reliability" });
+    const card = await screen.findByRole("region", { name: "Recent forecast results (recomputed)" });
     await waitFor(() => expect(card).toHaveTextContent("error 11.8%"));
     expect(card).toHaveTextContent("12.1%");
     expect(card).toHaveTextContent("356 forecasts scored; 4 left out for incomplete records");
+    expect(card).toHaveTextContent("recomputed from today's data");
+    expect(card).toHaveTextContent("no guarantee of future accuracy");
   });
 
   it("does not link a figure that could not be worked out, or present a missing report as a result", async () => {
@@ -449,5 +452,17 @@ describe("overview drill-down", () => {
       : url.includes("/monitoring/forecast") ? { body: { as_of: "2026-12-31", windows: [], note: "not enough history for one window" } } : undefined);
     expect(await screen.findByText("not enough history for one window")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Stockout alerts:/ })).not.toBeInTheDocument();
+  });
+
+  it("opens the risk page filtered to alerts when the overview asks for it", async () => {
+    await signInAs("viewer", "/risks?alerts=1");
+    expect(await screen.findByRole("checkbox", { name: /only alerts/i })).toBeChecked();
+  });
+
+  it("says when nothing in the latest window could be scored instead of printing dashes", async () => {
+    const score = { n: 0, wape: null, bias: null, interval_coverage: null, excluded: 90, unforecastable: 0 };
+    await signInAs("viewer", "/", (url) => url.includes("/monitoring/forecast")
+      ? { body: { as_of: "2026-12-31", note: null, windows: [{ first_target_day: "2026-12-04", last_target_day: "2026-12-31", data: {}, active: score, reference: score }] } } : undefined);
+    expect(await screen.findByText(/No forecast for 2026-12-04 to 2026-12-31 could be scored: 90 left out/)).toBeInTheDocument();
   });
 });
