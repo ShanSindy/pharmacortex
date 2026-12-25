@@ -337,12 +337,13 @@ def listing(session: Session, user: m.User, *, location: str | None, state: str,
     return {"items": views(session, rows, on), "page": page, "page_size": size, "total": total, "locations": scope, "today": str(on), "data_as_of": str(as_of) if as_of else None}
 
 
-def lookup_rows(session: Session, user: m.User, location_id: str, limit: int) -> list[dict[str, Any]]:
+def lookup_rows(session: Session, user: m.User, location_id: str, limit: int, med_id: str | None = None) -> list[dict[str, Any]]:
     """Unfinished tasks of a location for the guided lookup, with the same membership rule as the task list. Titles and notes are not returned."""
     if location_id not in granted_locations(session, user):
         refuse_read(session, user, None, location_id)
         raise HTTPException(403, "no task access for this location")
-    rows = list(session.scalars(select(m.Task).where(m.Task.location_id == location_id, m.Task.state.in_(UNFINISHED))
+    where = [m.Task.location_id == location_id, m.Task.state.in_(UNFINISHED), *([m.Task.med_id == med_id] if med_id else [])]
+    rows = list(session.scalars(select(m.Task).where(*where)      # filtered before the limit, so the limit cannot hide a medication's tasks
                                 .order_by(PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id).limit(limit)))
     who, on = names(session, {t.owner_id for t in rows if t.owner_id}), today()
     return [{"id": t.id, "location_id": t.location_id, "med_id": t.med_id, "kind": t.kind, "priority": t.priority, "state": t.state, "owner": who.get(t.owner_id or 0),

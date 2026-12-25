@@ -57,3 +57,23 @@ def test_a_typed_question_about_tasks_is_not_answered_with_task_content(client, 
     for who in ("vera", "ana"):
         out = ok(client.post("/assistant/ask", headers=world[who], json={"question": "Which operational tasks are unresolved at LOC-A?"}))
         assert "wording" not in str(out) and not any("task" in str(t) for t in out.get("tool_calls", []))
+
+
+def test_the_row_limit_cannot_turn_a_medication_with_tasks_into_zero(client, world, monkeypatch):
+    from pharmacortex import insights
+    ok(make(client, world, title="First", priority="urgent"))
+    wanted = ok(make(client, world, title="Lower", med_id="MED-002"))
+    monkeypatch.setattr(insights, "ROW_LIMIT", 1)
+    out = ok(look(client, world, med_id="MED-002"))
+    assert [r["id"] for r in out["tables"][0]["rows"]] == [wanted["id"]]
+    assert out["summary"][0].startswith("MED-002 only: At least 1 unfinished tasks are recorded")      # as many as the limit were read, so there may be more
+
+
+def test_tasks_that_were_not_read_are_refused_rather_than_counted_as_none(client, world):
+    import pytest
+
+    from pharmacortex import insights
+    from pharmacortex.api import services
+    ok(look(client, world))
+    with pytest.raises(insights.QueryError):
+        insights.query(services.STATE.snap, "tasks", location_id="LOC-A", tasks=None)
