@@ -222,3 +222,56 @@ def test_the_pattern_groups_cover_every_scored_forecast_once(W, ds):
     assert sum(g["active"]["n"] for g in r["by_pattern"].values()) == sum(w["active"]["n"] for w in r["windows"])
     assert sum(g["series"] for g in r["by_pattern"].values()) == W.shape[1]
     assert set(r["by_pattern"]) <= {"smooth", "erratic", "intermittent", "lumpy", "not classified"}
+
+
+def test_the_report_classifies_from_days_before_the_oldest_window_only(W, ds):
+    later = W.astype(float).copy()
+    cut = len(later) - 28 * 10                                                    # ten windows: far more scored days than earlier ones
+    later.iloc[cut:] = 0.0
+    later.iloc[cut::10] = 500.0                                                   # would turn every series lumpy if it were read
+    a, b = report(W, ds, windows=10), report(later, ds, windows=10)
+    assert {k: v["series"] for k, v in a["by_pattern"].items()} == {k: v["series"] for k, v in b["by_pattern"].items()}
+
+
+def test_unrecorded_days_are_not_counted_as_days_between_demands():
+    daily_but_half_recorded = np.where(np.arange(200) % 2 == 0, 10.0, np.nan)
+    frame = pd.DataFrame(daily_but_half_recorded, index=pd.date_range("2026-01-01", periods=200))
+    assert list(monitoring._demand_patterns(frame, before=200)) == ["smooth"]
+
+
+def test_each_pattern_group_matches_an_independent_computation_and_counts_what_it_left_out(W, ds):
+    holes = W.astype(float).copy()
+    holes.iloc[-60:-10, 0] = np.nan                                                # targets recorded but not forecastable
+    holes.iloc[-5:, 1] = np.nan                                                    # targets not recorded
+    r = report(holes, ds, windows=1)
+    patterns = monitoring._demand_patterns(holes, len(holes) - 28)
+    cls, end = classes(ds), len(holes) - 1
+    for name, group in r["by_pattern"].items():
+        y, p, ref, inside, excluded, unforecastable = [], [], [], [], 0, 0
+        for key in (k for k, pattern in zip(holes.columns, patterns, strict=True) if pattern == name):
+            route = services.DEFAULT_ROUTER["routes"].get(cls[key[1]], services.DEFAULT_ROUTER["fallback"])
+            F, M = forecast_with(route["method"], holes[[key]], 7), forecast_with("ma28", holes[[key]], 7)
+            for t in (end - 7 * k for k in range(1, 5)):
+                future = holes[key].iloc[t + 1:t + 8]
+                f, m = float(F.iloc[t, 0]), float(M.iloc[t, 0])
+                if future.isna().any():
+                    excluded += 1
+                elif not (np.isfinite(f) and np.isfinite(m)):
+                    unforecastable += 1
+                else:
+                    f, sd = max(f, 0.0), np.sqrt(max(f, 0.5))
+                    y.append(float(future.mean()))
+                    p.append(f)
+                    ref.append(max(m, 0.0))
+                    inside.append(max(f + route["z_lo"] * sd, 0.0) <= y[-1] <= f + route["z_hi"] * sd)
+        y, p, ref = np.array(y), np.array(p), np.array(ref)
+        got = group["active"]
+        assert (got["n"], got["excluded"], got["unforecastable"]) == (len(y), excluded, unforecastable)
+        assert got["wape"] == pytest.approx(np.abs(p - y).sum() / y.sum(), abs=1e-4)
+        assert got["bias"] == pytest.approx((p - y).sum() / y.sum(), abs=1e-4)
+        assert got["interval_coverage"] == pytest.approx(np.mean(inside), abs=1e-3)
+        assert group["reference"]["wape"] == pytest.approx(np.abs(ref - y).sum() / y.sum(), abs=1e-4)
+        assert group["medications"] == len({k[1] for k, pattern in zip(holes.columns, patterns, strict=True) if pattern == name})
+    total = r["windows"][-1]["active"]
+    for key in ("excluded", "unforecastable"):
+        assert sum(g["active"][key] for g in r["by_pattern"].values()) == total[key] > 0

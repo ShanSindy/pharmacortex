@@ -33,6 +33,7 @@ LIMITATIONS = [
     "Today's active configuration is applied to every window, including windows from before it was promoted.",
     "Unrecorded days in the history change the forecasts themselves (for example missing weekends raise or lower the level); see the completeness before each window.",
     "Demand pattern is fixed from the days before the oldest window (cut-offs: 1.32 days between demands, squared size variation 0.49). Percentage error is unstable where demand is sparse.",
+    "A pattern label reflects season and one-off spikes as well as day-to-day variation, and a pattern can be mostly one medication group: a difference between patterns is not shown to be caused by the pattern.",
     "Synthetic data: nothing here is evidence of real-world accuracy.",
 ]
 
@@ -180,7 +181,10 @@ def forecast_report(W: pd.DataFrame, classes: dict[str, str], cfg: dict[str, Any
         if not mine.any():
             continue
         m = use & mine[None, :]
-        by_pattern[name] = {"series": int(mine.sum()), "active": _score(a[m], p[m], lo[m], hi[m]), "reference": _score(a[m], r[m])}
+        recorded = np.isfinite(a)
+        gaps = {"excluded": int((~recorded & mine[None, :]).sum()), "unforecastable": int((recorded & ~use & mine[None, :]).sum())}   # as for the medication groups
+        by_pattern[name] = {"series": int(mine.sum()), "medications": len({str(med) for _, med in W.columns[mine]}),
+                            "active": {**_score(a[m], p[m], lo[m], hi[m]), **gaps}, "reference": _score(a[m], r[m])}
     return {**base, "windows": rows, "by_class": by_class, "by_pattern": by_pattern, "series": _series_summary(W.columns, np.vstack(absolute), np.vstack(absolute_ref), scale), "note": None}
 
 

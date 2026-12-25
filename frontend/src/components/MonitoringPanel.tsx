@@ -3,7 +3,7 @@ import { DataTable } from "./DataTable";
 import { ErrorBanner, Loading } from "./States";
 
 interface Score {
-  n: number; wape: number | null; bias: number | null; interval_coverage?: number | null; interval_width?: number | null; interval_score?: number | null;
+  n: number; wape: number | null; bias: number | null; interval_coverage?: number | null; interval_width?: number | null; interval_score?: number | null; mae?: number | null;
   median_scaled_error?: number | null; scaled_undefined?: number; excluded?: number; unforecastable?: number;
 }
 interface SeriesError { location_id: string; med_id: string; n: number; scaled_mae: number; reference_scaled_mae: number }
@@ -12,7 +12,7 @@ interface Window { first_target_day: string; last_target_day: string; data: { co
 interface Report {
   as_of: string; model: { model_version_id: number | null; fingerprint: string }; reference_method: string; window_days: number; windows: Window[];
   demand_level: { series_compared: number; ratio_quartiles: number[] | null; meaning: string }; limitations: string[]; note: string | null;
-  by_class: Record<string, { active: Score; reference: Score }>; by_pattern?: Record<string, { series: number; active: Score; reference: Score }>; series: SeriesSummary | null;
+  by_class: Record<string, { active: Score; reference: Score }>; by_pattern?: Record<string, { series: number; medications: number; active: Score; reference: Score }>; series: SeriesSummary | null;
 }
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(1)}%`);
@@ -80,15 +80,19 @@ export function MonitoringPanel() {
         <>
           <h3>By demand pattern, all windows together</h3>
           <p className="muted small">Smooth: demand most days, similar sizes. Erratic: most days, very different sizes. Intermittent: many days with none. Lumpy: many days with none and very different sizes.</p>
-          <DataTable<{ pattern: string; series: number; active: Score; reference: Score }> caption="Forecast error and interval results by demand pattern" captionHidden
+          <DataTable<{ pattern: string; series: number; medications: number; active: Score; reference: Score }> caption="Forecast error and interval results by demand pattern" captionHidden
             rows={Object.entries(data.by_pattern!).map(([pattern, v]) => ({ pattern, ...v }))} rowKey={(r) => r.pattern} columns={[
               { key: "pattern", header: "Pattern" },
               { key: "series", header: "Series", numeric: true },
+              { key: "medications", header: "Medications", numeric: true },
               { key: "n", header: "Forecasts scored", numeric: true, sortValue: (r) => r.active.n, render: (r) => String(r.active.n) },
               { key: "wape", header: "Active model error", numeric: true, sortValue: (r) => r.active.wape ?? -1, render: (r) => pct(r.active.wape) },
               { key: "ref", header: "28-day average error", numeric: true, sortValue: (r) => r.reference.wape ?? -1, render: (r) => pct(r.reference.wape) },
               { key: "bias", header: "Bias", numeric: true, sortValue: (r) => r.active.bias ?? 0, render: (r) => pct(r.active.bias) },
               { key: "cov", header: "80% interval held", numeric: true, sortValue: (r) => r.active.interval_coverage ?? -1, render: (r) => pct(r.active.interval_coverage) },
+              { key: "mae", header: "Average miss (units per day)", numeric: true, sortValue: (r) => r.active.mae ?? -1, render: (r) => num(r.active.mae) },
+              { key: "excluded", header: "Excluded (incomplete)", numeric: true, sortValue: (r) => r.active.excluded ?? 0, render: (r) => String(r.active.excluded ?? 0) },
+              { key: "unforecastable", header: "Not scored", numeric: true, sortValue: (r) => r.active.unforecastable ?? 0, render: (r) => String(r.active.unforecastable ?? 0) },
             ]} />
         </>
       )}
