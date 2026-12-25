@@ -36,7 +36,8 @@ def _bulk(session: Session, model: Any, rows: list[dict]) -> None:
 
 
 def clear_data(session: Session) -> None:
-    for t in ("recommendations", "waste_events", "stockout_events", "purchase_orders", "lots", "inventory_balance", "demand_daily", "medications", "suppliers", "locations"):
+    session.execute(text("lock table tasks, handoffs in exclusive mode"))   # waits for changes in progress, and none can start, until the reseed commits
+    for t in ("handoffs", "tasks", "recommendations", "waste_events", "stockout_events", "purchase_orders", "lots", "inventory_balance", "demand_daily", "medications", "suppliers", "locations"):
         session.execute(text(f"delete from {t}"))
 
 

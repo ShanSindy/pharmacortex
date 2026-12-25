@@ -1,0 +1,304 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
+import { ApiError } from "../api";
+import { useSession } from "../session";
+import { useApi } from "../useApi";
+import { LocationSelect, PageHeader, qs } from "../components/Page";
+import { DataTable } from "../components/DataTable";
+import { Badge, ErrorBanner, Loading } from "../components/States";
+
+export const KINDS: Record<string, string> = {
+  restock: "Restocking", supply_shortage: "Supply shortage", inventory_discrepancy: "Inventory discrepancy", equipment: "Equipment or operations",
+  supplier_followup: "Supplier follow-up", expiry_review: "Expiry review", other: "Other",
+};
+const STATES: Record<string, string> = { open: "Open", in_progress: "In progress", done: "Done", cancelled: "Cancelled" };
+const PRIORITIES: Record<string, string> = { urgent: "Urgent", high: "High", normal: "Normal" };
+const DID: Record<string, string> = {
+  create: "created the task", claim: "claimed it", assign: "assigned it", release: "released it", complete: "completed it", cancel: "cancelled it",
+  reopen: "reopened it", comment: "commented", escalate: "escalated it", acknowledge: "acknowledged the escalation", update: "changed its priority or due date",
+};
+
+export interface Task {
+  id: number; version: number; location_id: string; med_id: string | null; kind: string; priority: string; title: string; state: string;
+  owner: string | null; created_by: string; due_date: string | null; overdue: boolean; recommendation_id: number | null; po_id: string | null; source_data_date: string | null;
+  escalation: { reason: string; by: string; at: string; acknowledged_by: string | null; acknowledged_at: string | null } | null;
+}
+interface Detail extends Task {
+  data_as_of: string | null;
+  source: { kind: string; id: string | number; status?: string; as_of?: string; advised_qty?: number; order_date?: string; expected_date?: string; receipt_date?: string | null } | null;
+  history: { at: string; by: string; action: string; from_state: string | null; to_state: string; owner: string | null; note: string | null; changes: string | null }[];
+}
+interface Access { username: string; admin: boolean; locations: string[]; supervises: string[] }
+
+const when = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
+const unfinished = (t: Task) => t.state === "open" || t.state === "in_progress";
+/** One id per filled-in form, so a double submission or a retry after a lost answer does not create a second task. */
+const requestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+export function escalationText(t: Task) {
+  if (!t.escalation) return "—";
+  if (t.escalation.acknowledged_by) return `Acknowledged by ${t.escalation.acknowledged_by}`;
+  return unfinished(t) ? "Waiting for acknowledgement" : "Closed without acknowledgement";
+}
+
+function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; initial: URLSearchParams; onDone: (msg: string, id: number) => void; onCancel: () => void }) {
+  const { client } = useSession();
+  // read once: navigating while the form is open must not change or drop the link it was opened with
+  const [from] = useState(() => {
+    const rec = initial.get("recommendation") ?? "";
+    return { linked: /^[1-9][0-9]{0,8}$/.test(rec) ? rec : null, location: initial.get("location") ?? "", med: initial.get("med") ?? "" };
+  });
+  const linked = from.linked;
+  const asked = from.location;
+  const [rid] = useState(requestId);
+  const [location, setLocation] = useState(access.locations.includes(asked) ? asked : access.locations[0]);
+  const [kind, setKind] = useState(linked ? "restock" : "other");
+  const [priority, setPriority] = useState("normal");
+  const [title, setTitle] = useState(linked ? `Restock ${from.med}`.trim() : "");
+  const [med, setMed] = useState(from.med);
+  const [due, setDue] = useState("");
+  const [po, setPo] = useState("");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const blocked = !!linked && asked !== "" && !access.locations.includes(asked);
+
+  const [saved, setSaved] = useState<number | null>(null);
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    if (title.trim().length < 3) { setErr("Give the task a title of at least 3 characters."); return; }
+    if (note.trim() && note.trim().length < 3) { setErr("A note needs at least 3 characters."); return; }
+    setBusy(true); setErr(null);
+    try {
+      const body: Record<string, unknown> = { request_id: rid, location_id: location, kind, priority, title: title.trim() };
+      if (med.trim()) body.med_id = med.trim().toUpperCase();
+      if (due) body.due_date = due;
+      if (po.trim() && !linked) body.po_id = po.trim().toUpperCase();
+      if (linked) body.recommendation_id = Number(linked);
+      if (note.trim()) body.note = note.trim();
+      const t = await client.post<Task & { duplicate?: boolean }>("/tasks", body);
+      onDone(`Task ${t.id} ${t.duplicate ? "was already recorded" : "recorded"}. Nothing was ordered and no stock figure changed.`, t.id);
+    } catch (x) {
+      const earlier = x instanceof ApiError ? (x.detail as { task_id?: number } | undefined)?.task_id : undefined;
+      if (earlier) setSaved(earlier);
+      setErr(x instanceof ApiError ? x.message : "The task could not be saved.");
+    } finally { setBusy(false); }
+  }
+
+  if (blocked) return (
+    <div className="banner banner-error" role="alert">
+      <span>You do not have task access at {asked}, so a task for this recommendation cannot be raised by you.</span>
+      <button type="button" className="btn btn-small" onClick={onCancel}>Close</button>
+    </div>
+  );
+  return (
+    <form className="card" onSubmit={send} aria-label="New task">
+      <h2>New task</h2>
+      <p className="muted small">Synthetic operational information only. Never enter patient names, identifiers or medication orders.</p>
+      {linked && <p>Linked to recommendation {linked}. The task records who is following it up; it does not accept the recommendation or order anything.</p>}
+      {err && <div className="banner banner-error" role="alert">{err}</div>}
+      {saved && <button type="button" className="btn" onClick={() => onDone(`Task ${saved} is the one recorded earlier; your later edits were not saved to it.`, saved)}>Open task {saved}</button>}
+      <div className="toolbar">
+        <div className="field"><label htmlFor="nt-loc">Task location</label>
+          <select id="nt-loc" value={location} onChange={(e) => setLocation(e.target.value)} disabled={!!linked}>{access.locations.map((l) => <option key={l}>{l}</option>)}</select></div>
+        <div className="field"><label htmlFor="nt-kind">Type</label>
+          <select id="nt-kind" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        <div className="field"><label htmlFor="nt-pri">Priority</label>
+          <select id="nt-pri" value={priority} onChange={(e) => setPriority(e.target.value)}>{Object.entries(PRIORITIES).reverse().map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        <div className="field"><label htmlFor="nt-due">Due date (optional)</label><input id="nt-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+        <div className="field"><label htmlFor="nt-med">Medication id (optional)</label><input id="nt-med" value={med} onChange={(e) => setMed(e.target.value)} maxLength={16} disabled={!!linked} placeholder="MED-001" /></div>
+        {!linked && <div className="field"><label htmlFor="nt-po">Order number (optional)</label><input id="nt-po" value={po} onChange={(e) => setPo(e.target.value)} maxLength={16} placeholder="PO-000001" /></div>}
+      </div>
+      <label htmlFor="nt-title">Title</label>
+      <input id="nt-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
+      <label htmlFor="nt-note">Note (optional)</label>
+      <textarea id="nt-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
+      <div className="actions">
+        <button type="submit" className="btn btn-primary" disabled={busy}>Save task</button>
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function SourceRecord({ t }: { t: Detail }) {
+  const s = t.source;
+  if (!s) return null;
+  return (
+    <p>
+      {s.kind === "recommendation"
+        ? <>Recommendation {s.id} (data as of {s.as_of}): {s.advised_qty} units advised, decision <strong>{s.status}</strong>.</>
+        : <>Order {s.id}: ordered {s.order_date}, expected {s.expected_date}, {s.receipt_date ? `receipt recorded ${s.receipt_date}` : "no receipt recorded"}.</>}
+      {" "}<span className="muted small">Raised on data of {t.source_data_date ?? "an unknown date"}; current data date {t.data_as_of ?? "unknown"}. Completing this task changes neither.</span>
+    </p>
+  );
+}
+
+function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Access; onChanged: () => void; onClose: () => void }) {
+  const { client } = useSession();
+  const { data: t, error, reload } = useApi<Detail>(`/tasks/${id}`);
+  const involved = !!t && (access.admin || access.supervises.includes(t.location_id) || t.owner === access.username || t.created_by === access.username);
+  const assignees = useApi<{ items: string[] }>(involved && t && unfinished(t) ? `/tasks/assignees${qs({ location: t.location_id })}` : null);
+  const [note, setNote] = useState("");
+  const [owner, setOwner] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = t?.id === id;
+  // the panel opens above the table, and the pressed button often disappears after an action: keep the focus on the panel
+  useEffect(() => { if (shown) heading.current?.focus(); }, [shown, t?.history.length]);
+
+  async function act(action: string, extra: Record<string, string> = {}) {
+    if (!t) return;
+    const text = note.trim();
+    if (["cancel", "reopen", "comment", "escalate"].includes(action) && text.length < 3) { setErr("Write a note of at least 3 characters first."); return; }
+    setBusy(true); setErr(null); setDone("");
+    try {
+      await client.post(`/tasks/${t.id}/actions`, { action, version: t.version, ...(text.length >= 3 ? { note: text } : {}), ...extra });
+      setNote(""); setOwner(""); setDone("Change saved.");
+    } catch (x) {
+      setErr(x instanceof ApiError ? x.message : "The change could not be saved.");
+    } finally { setBusy(false); reload(); onChanged(); }
+  }
+
+  if (error) return <ErrorBanner message={error} onRetry={reload} />;
+  if (!t || t.id !== id) return <Loading label="Loading task" />;
+  const button = (action: string, label: string, primary = false) =>
+    <button type="button" className={`btn${primary ? " btn-primary" : ""}`} disabled={busy} onClick={() => act(action)}>{label}</button>;
+  const open = unfinished(t);
+  return (
+    <section className="card" aria-label={`Task ${t.id}`}>
+      <h2 ref={heading} tabIndex={-1}>Task {t.id}: {t.title}</h2>
+      <p role="status" className="muted small">{done}</p>
+      <dl className="kv-row">
+        <div><dt>State</dt><dd>{STATES[t.state]}</dd></div>
+        <div><dt>Location</dt><dd>{t.location_id}</dd></div>
+        <div><dt>Type</dt><dd>{KINDS[t.kind]}</dd></div>
+        <div><dt>Priority</dt><dd>{PRIORITIES[t.priority]}</dd></div>
+        <div><dt>Owner</dt><dd>{t.owner ?? "none"}</dd></div>
+        <div><dt>Due</dt><dd>{t.due_date ?? "no date"}{t.overdue && " (overdue)"}</dd></div>
+        {t.med_id && <div><dt>Medication</dt><dd>{t.med_id}</dd></div>}
+      </dl>
+      {t.escalation && <p><Badge tone={t.escalation.acknowledged_by ? "info" : "warning"}>Escalated</Badge> by {t.escalation.by} on {when(t.escalation.at)}: {t.escalation.reason}. {escalationText(t)}.</p>}
+      <SourceRecord t={t} />
+      <h3>History</h3>
+      <ol>
+        {t.history.map((e, i) => (
+          <li key={i}>{when(e.at)}: {e.by} {DID[e.action] ?? e.action}{e.from_state && e.from_state !== e.to_state ? ` (${STATES[e.from_state]} to ${STATES[e.to_state]})` : ""}
+            {e.action === "assign" && ` to ${e.owner}`}{e.changes && ` (${e.changes})`}{e.note && `: ${e.note}`}</li>
+        ))}
+      </ol>
+      {err && <div className="banner banner-error" role="alert">{err}</div>}
+      <label htmlFor="task-note">Note (required to comment, escalate, cancel or reopen)</label>
+      <textarea id="task-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
+      <div className="actions">
+        {t.state === "open" && (!t.owner || t.owner === access.username) && button("claim", "Claim", true)}
+        {t.state === "in_progress" && involved && button("complete", "Complete", true)}
+        {open && t.owner && involved && button("release", "Release")}
+        {button("comment", "Comment")}
+        {open && (!t.escalation || t.escalation.acknowledged_by) && button("escalate", "Escalate")}
+        {open && t.escalation && !t.escalation.acknowledged_by && t.escalation.by !== access.username && button("acknowledge", "Acknowledge escalation")}
+        {open && involved && button("cancel", "Cancel task")}
+        {!open && involved && button("reopen", "Reopen")}
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Close panel</button>
+      </div>
+      {open && involved && assignees.data && (
+        <div className="toolbar">
+          <div className="field"><label htmlFor="task-owner">Assign to</label>
+            <select id="task-owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
+              <option value="">Choose a person</option>{assignees.data.items.map((u) => <option key={u}>{u}</option>)}
+            </select></div>
+          <button type="button" className="btn" disabled={busy || !owner} onClick={() => act("assign", { owner })}>Assign</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function TasksPage() {
+  const [params, setParams] = useSearchParams();
+  const [loc, setLoc] = useState(params.get("location") ?? "");
+  const [state, setState] = useState("unfinished");
+  const [mine, setMine] = useState(false);
+  const [overdue, setOverdue] = useState(params.get("overdue") === "1");
+  const [escalated, setEscalated] = useState(params.get("escalated") === "1");
+  const [page, setPage] = useState(1);
+  const [creating, setCreating] = useState(!!params.get("recommendation"));
+  const [active, setActive] = useState<number | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const size = 25;
+  const access = useApi<Access>("/tasks/access");
+  const nowhere = access.data?.locations.length === 0;
+  // a location the reader does not belong to is never asked for: the filter falls back to their own locations
+  const place = access.data?.locations.includes(loc) ? loc : "";
+  const { data, error, loading, reload } = useApi<{ items: Task[]; total: number; locations: string[]; today: string; data_as_of: string | null }>(
+    access.data && !nowhere ? `/tasks${qs({ location: place, state, mine: mine ? "true" : "", overdue: overdue ? "true" : "", escalated: escalated ? "true" : "", page, page_size: size })}` : null);
+  // membership can be withdrawn while the page is open: a refusal, or a different scope in an answer, drops what was read and asks again
+  const { cache } = useSession();
+  const scope = data?.locations.join();
+  const mine_ = access.data?.locations.join();
+  const reloadAccess = access.reload;
+  useEffect(() => {
+    if (mine_ !== undefined && (error || (scope !== undefined && scope !== mine_))) reloadAccess();
+  }, [error, scope, mine_, reloadAccess]);
+  const known = useRef(mine_);
+  useEffect(() => {
+    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setActive(null); setCreating(false); setPage(1); reload(); }
+    known.current = mine_;
+  }, [mine_, cache, reload]);
+  const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
+  const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
+  const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
+  const leaveForm = () => { setCreating(false); if (params.get("recommendation")) setParams({}, { replace: true }); };
+
+  return (
+    <div className="page">
+      <PageHeader title="Operational tasks">Who is following up on what. A task never orders, receives or adjusts stock, and it contains no patient information.</PageHeader>
+      <div className="toolbar">
+        <LocationSelect value={place} onChange={set(setLoc)} only={access.data?.locations ?? []} />
+        <div className="field"><label htmlFor="t-state">Show</label>
+          <select id="t-state" value={state} onChange={(e) => set(setState)(e.target.value)}>
+            <option value="unfinished">Unfinished</option>{Object.entries(STATES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="all">All</option>
+          </select></div>
+        <label className="check"><input type="checkbox" checked={mine} onChange={(e) => set(setMine)(e.target.checked)} /> Only mine</label>
+        <label className="check"><input type="checkbox" checked={overdue} onChange={(e) => set(setOverdue)(e.target.checked)} /> Overdue</label>
+        <label className="check"><input type="checkbox" checked={escalated} onChange={(e) => set(setEscalated)(e.target.checked)} /> Escalation waiting</label>
+        {access.data && access.data.locations.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setMsg(null); setCreating(true); }}>New task</button>}
+      </div>
+      {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An operator grants membership.</p>}
+      {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
+      {msg && <div className="banner banner-ok" role="status">{msg}</div>}
+      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onCancel={leaveForm} onDone={(m, id) => { leaveForm(); setMsg(m); setActive(id); reload(); }} />}
+      {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onClose={() => setActive(null)} />}
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      {loading && !data && <Loading />}
+      {data && !error && !nowhere && scope === mine_ && (
+        <>
+          <p className="muted small">Overdue is judged against today, {data.today} (UTC). Inventory figures elsewhere are as of the data date, {data.data_as_of ?? "unknown"}.</p>
+          <DataTable<Task> caption="Tasks" captionHidden rows={data.items} rowKey={(t) => String(t.id)}
+            empty={filtered ? "No recorded tasks match these filters." : "No unfinished tasks are recorded. This does not mean there is nothing to do."}
+            columns={[
+              { key: "priority", header: "Priority", sortValue: (t) => ({ urgent: 0, high: 1, normal: 2 })[t.priority] ?? 3,
+                render: (t) => <Badge tone={t.priority === "urgent" ? "critical" : t.priority === "high" ? "warning" : "neutral"}>{PRIORITIES[t.priority]}</Badge> },
+              { key: "title", header: "Task", render: (t) => <button type="button" className="btn btn-small" onClick={() => setActive(t.id)} aria-label={`Open task ${t.id}: ${t.title}`}>{t.title}</button> },
+              { key: "location_id", header: "Location" },
+              { key: "kind", header: "Type", render: (t) => KINDS[t.kind] },
+              { key: "state", header: "State", render: (t) => STATES[t.state] },
+              { key: "owner", header: "Owner", render: (t) => t.owner ?? "none" },
+              { key: "due_date", header: "Due", sortValue: (t) => t.due_date ?? "9999", render: (t) => t.overdue ? <Badge tone="critical">Overdue {t.due_date}</Badge> : t.due_date ?? "no date" },
+              { key: "escalation", header: "Escalation", sortValue: (t) => escalationText(t), render: (t) => escalationText(t) },
+            ]} />
+          {pages > 1 && (
+            <nav className="toolbar" aria-label="Task pages">
+              <button type="button" className="btn btn-small" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous page</button>
+              <span>Page {page} of {pages} ({data.total} tasks)</span>
+              <button type="button" className="btn btn-small" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next page</button>
+            </nav>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

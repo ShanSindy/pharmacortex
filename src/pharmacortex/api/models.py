@@ -24,6 +24,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ROLES = ("viewer", "analyst", "admin")
+TASK_KINDS = ("restock", "supply_shortage", "inventory_discrepancy", "equipment", "supplier_followup", "expiry_review", "other")
+TASK_PRIORITIES = ("normal", "high", "urgent")
+TASK_STATES = ("open", "in_progress", "done", "cancelled")
 
 
 class Base(DeclarativeBase):
@@ -183,3 +186,85 @@ class AuthThrottle(Base):
     window_start: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
     blocked_until: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     __table_args__ = (CheckConstraint("failures >= 0", name="ck_auth_throttle_failures"),)
+
+
+class TaskGrant(Base):
+    """Who belongs to a location's team for tasks, and who supervises it. Operator configuration, kept across a reseed, so the location has no foreign key."""
+    __tablename__ = "task_grants"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    location_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    supervisor: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+
+
+class Task(Base):
+    """A nonclinical operational task. It records coordination only: no state of a task changes inventory, orders or recommendations."""
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.location_id"))
+    med_id: Mapped[str | None] = mapped_column(ForeignKey("medications.med_id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    priority: Mapped[str] = mapped_column(String(8), default="normal")
+    title: Mapped[str] = mapped_column(String(120))
+    state: Mapped[str] = mapped_column(String(16), default="open")
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    due_date: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+    recommendation_id: Mapped[int | None] = mapped_column(ForeignKey("recommendations.id"), nullable=True)
+    po_id: Mapped[str | None] = mapped_column(ForeignKey("purchase_orders.po_id"), nullable=True)
+    source_data_date: Mapped[dt.date | None] = mapped_column(Date, nullable=True)     # data date when the task was raised; no figure is copied
+    escalated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    escalated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    escalation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    acknowledged_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    request_id: Mapped[str] = mapped_column(String(64))     # chosen by the client, so a repeated submission does not create a second task
+    request_hash: Mapped[str] = mapped_column(String(64))   # of the whole submission: a repeat must match it exactly
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    __table_args__ = (UniqueConstraint("created_by", "request_id", name="uq_task_request"),
+                      CheckConstraint("state in ('open','in_progress','done','cancelled')", name="ck_task_state"),
+                      CheckConstraint("priority in ('normal','high','urgent')", name="ck_task_priority"),
+                      CheckConstraint("kind in ('restock','supply_shortage','inventory_discrepancy','equipment','supplier_followup','expiry_review','other')", name="ck_task_kind"),
+                      CheckConstraint("length(trim(title)) >= 3", name="ck_task_title"),
+                      CheckConstraint("state <> 'in_progress' or owner_id is not null", name="ck_task_owner"),
+                      CheckConstraint("recommendation_id is null or po_id is null", name="ck_task_one_source"),
+                      CheckConstraint("(escalated_at is null) = (escalated_by is null) and (escalated_at is null) = (escalation_reason is null)", name="ck_task_escalation"),
+                      CheckConstraint("(acknowledged_at is null) = (acknowledged_by is null) and (acknowledged_at is null or escalated_at is not null)", name="ck_task_ack"),
+                      Index("ix_tasks_location_state", "location_id", "state"), Index("ix_tasks_med_id", "med_id"),
+                      Index("ix_tasks_recommendation_id", "recommendation_id"), Index("ix_tasks_po_id", "po_id"))
+
+
+class TaskEvent(Base):
+    """History of a task. The runtime role may add and read events but not change or delete them; they go only with their task (reseed)."""
+    __tablename__ = "task_events"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(16))
+    from_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    to_state: Mapped[str] = mapped_column(String(16))
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    changes: Mapped[str | None] = mapped_column(String(200), nullable=True)      # written by the application: what an update changed
+
+
+class Handoff(Base):
+    """What was unfinished at a location when a shift ended. The runtime role may set only the acknowledgement; a reseed deletes handoffs."""
+    __tablename__ = "handoffs"
+    __table_args__ = (UniqueConstraint("created_by", "request_id", name="uq_handoff_request"),
+                      CheckConstraint("(acknowledged_at is null) = (acknowledged_by is null)", name="ck_handoff_ack"),
+                      CheckConstraint("acknowledged_by is null or acknowledged_by <> created_by", name="ck_handoff_other_person"),
+                      Index("ix_handoffs_location", "location_id", "id"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.location_id"))
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    omitted: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    acknowledged_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    acknowledged_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    request_id: Mapped[str] = mapped_column(String(64))
+    request_hash: Mapped[str] = mapped_column(String(64))

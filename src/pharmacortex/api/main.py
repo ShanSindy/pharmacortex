@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import assistant, insights, lifecycle
 from ..assistant_metrics import METRICS
 from ..reco_readiness import read_snapshot
-from . import audit, db, evaluation, repo, security, services, settings, throttle
+from . import audit, db, evaluation, handoffs, repo, security, services, settings, tasks, throttle
 from . import models as m
 
 LOCKOUT_AFTER = 5
@@ -425,6 +425,9 @@ def create_app() -> FastAPI:
         checks["no_regression_vs_active"] = True if active is None else mt.get("test_WAPE", 9) <= (active.metrics or {}).get("test_WAPE", 9) * 1.02
         return {"passed": all(checks.values()), "checks": checks}
 
+    tasks.register_routes(app, viewer)
+    handoffs.register_routes(app, viewer)
+
     # ---- assistant -----------------------------------------------------------------------------
     class Ask(BaseModel):
         question: Annotated[str, Field(min_length=3, max_length=500)]
@@ -442,9 +445,12 @@ def create_app() -> FastAPI:
         """Guided read-only query: the category and filters choose the records; the application writes the answer. No model."""
         ensure_loaded(session)
         rows = services.recommendation_rows(session, location_id) if category in ("recommendations", "review_history") else None
+        open_tasks = None
+        if category == "tasks" and location_id and session.get(m.Location, location_id) is not None:      # an unknown one is refused by the query itself
+            open_tasks = tasks.lookup_rows(session, session.scalars(select(m.User).where(m.User.username == p.username)).one(), location_id, insights.ROW_LIMIT, med_id)
         try:
             return insights.query(services.STATE.snap, category, location_id=location_id, med_id=med_id, supplier_id=supplier_id, days=days, cover_days=cover_days, threshold=services.P_THRESHOLD,
-                                  forecast=lambda loc, med: services.forecast(session, loc, med), recommendations=rows)
+                                  forecast=lambda loc, med: services.forecast(session, loc, med), recommendations=rows, tasks=open_tasks)
         except insights.QueryError as e:
             raise HTTPException(422, str(e)) from None
 

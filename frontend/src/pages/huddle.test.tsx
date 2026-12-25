@@ -1,0 +1,166 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { signInAs, type Handler } from "../test/harness";
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const handoff = {
+  id: 4, location_id: "LOC-A", note: "Fridge check open", omitted: 0, created_by: "someone", created_at: "2026-01-01T18:00:00+00:00", acknowledged_by: null, acknowledged_at: null,
+  items: [{ task_id: 7, title: "Refill shelf", kind: "restock", state: "open", priority: "urgent", owner: null, due_date: "2026-01-01", escalation_waiting: false }],
+};
+
+function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Handler): Handler {
+  return (url, init) => {
+    const done = extra?.(url, init);
+    if (done) return done;
+    const path = url.replace(/^\/api/, "").split("?")[0];
+    if (path === "/tasks/access") return { status: 200, body: { username: "test", admin: false, locations } };
+    if (path === "/tasks") return { status: 200, body: { items: [], total: 0, locations, today: "2026-01-02", data_as_of: "2025-12-31" } };
+    if (path === "/handoffs" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: handoffs, total: handoffs.length, page: 1, page_size: 5, locations } };
+    if (path === "/locations") return { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }] } };
+    return undefined;
+  };
+}
+const posted = (calls: { url: string; init?: RequestInit }[]) => calls.filter((c) => c.init?.method === "POST" && c.url.startsWith("/api/handoffs"));
+
+describe("huddle page", () => {
+  it("shows the handoff as it was recorded", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"]));
+    expect(await screen.findByText("Fridge check open")).toBeInTheDocument();
+    expect(screen.getByText(/as they stood when it was written/)).toBeInTheDocument();
+  });
+
+  it("shows nothing, and asks for nothing, when the reader belongs to no location", async () => {
+    const { calls } = await signInAs("viewer", "/huddle", server([]));
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    expect(screen.queryByText(/among recorded tasks|No handoff is recorded|Fridge check/)).not.toBeInTheDocument();
+    expect(calls.filter((c) => /\/api\/(tasks|handoffs)\?/.test(c.url))).toHaveLength(0);
+  });
+
+  it("does not report an all-clear when nothing is recorded", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"], []));
+    expect(await screen.findByText(/No handoff is recorded/)).toBeInTheDocument();
+    expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
+  });
+
+  it("drops the handoffs it showed once membership is withdrawn", async () => {
+    let revoked = false;
+    const gone = { status: 403, body: { error: { code: 403, message: "no task access for this location" } } };
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => {
+      if (!revoked) return undefined;
+      if (url === "/api/tasks/access") return { status: 200, body: { username: "test", admin: false, locations: [], supervises: [] } };
+      return /\/api\/(tasks|handoffs)/.test(url) ? gone : undefined;
+    }));
+    await screen.findByText("Fridge check open");
+    revoked = true;
+    await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    expect(screen.queryByText("Fridge check open")).not.toBeInTheDocument();
+  });
+
+  it("acknowledges another person's handoff and reports a refusal", async () => {
+    const { user, calls } = await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) =>
+      url === "/api/handoffs/4/acknowledge" ? { status: 409, body: { error: { code: 409, message: "the handoff has already been acknowledged" } } } : undefined));
+    await user.click(await screen.findByRole("button", { name: "Acknowledge handoff 4" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already been acknowledged");
+    expect(posted(calls)).toHaveLength(1);
+  });
+
+  it("records a handoff for the chosen location with one request id", async () => {
+    const { user, calls } = await signInAs("viewer", "/huddle?location=LOC-A", server(["LOC-A"], [], (url, init) =>
+      url === "/api/handoffs" && init?.method === "POST" ? { status: 200, body: handoff } : undefined));
+    await user.type(await screen.findByLabelText("Note (optional)"), "All quiet");
+    await user.click(screen.getByRole("button", { name: "Record handoff" }));
+    await waitFor(() => expect(posted(calls)).toHaveLength(1));
+    const body = JSON.parse(String(posted(calls)[0].init?.body));
+    expect(body).toMatchObject({ location_id: "LOC-A", note: "All quiet" });
+    expect(body.request_id.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("shows no count or all-clear for a location whose tasks could not be read", async () => {
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A"], [], (url) =>
+      url.startsWith("/api/tasks?") && url.includes("location=LOC-A") ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined));
+    expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
+    await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
+    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(3));
+    expect(screen.queryByText(/among recorded tasks/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["an earlier record", { status: 200, body: { ...handoff, duplicate: true } }, /already recorded/],
+    ["a conflicting earlier record", { status: 409, body: { error: { code: 409, message: { message: "handoff 4 was already recorded", handoff_id: 4 } } } }, /already recorded/],
+  ])("does not report %s as a new handoff, and the next attempt is a new request", async (_name, reply, said) => {
+    const { user, calls } = await signInAs("viewer", "/huddle?location=LOC-A", server(["LOC-A"], [], (url, init) =>
+      url === "/api/handoffs" && init?.method === "POST" ? reply : undefined));
+    await user.click(await screen.findByRole("button", { name: "Record handoff" }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByText("Handoff recorded.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Record handoff" }));
+    await waitFor(() => expect(posted(calls)).toHaveLength(2));
+    const ids = posted(calls).map((c) => JSON.parse(String(c.init?.body)).request_id);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it("does not show an earlier all-clear while it is being read again", async () => {
+    let hang = false;
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A"], [], (url) =>
+      hang && url.startsWith("/api/tasks?") ? new Promise(() => {}) : undefined));
+    expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
+    await user.click(screen.getByRole("link", { name: "Tasks" }));
+    await screen.findByRole("heading", { name: "Operational tasks" });
+    hang = true;
+    await user.click(screen.getByRole("link", { name: "Daily huddle" }));
+    await screen.findByRole("heading", { name: "Daily huddle" });
+    await screen.findByText(/No handoff is recorded/);
+    expect(screen.queryByText(/among recorded tasks/)).not.toBeInTheDocument();
+  });
+
+  it("lets the note be corrected after an error: the alert takes focus once, not on every keystroke", async () => {
+    const { user } = await signInAs("viewer", "/huddle?location=LOC-A", server(["LOC-A"], []));
+    const note = await screen.findByLabelText("Note (optional)");
+    await user.type(note, "ab");
+    await user.click(screen.getByRole("button", { name: "Record handoff" }));
+    expect(screen.getByRole("alert")).toHaveFocus();
+    await user.type(note, "cdef");
+    expect(note).toHaveValue("abcdef");
+    expect(note).toHaveFocus();
+  });
+
+  it("says the unread handoff count is unavailable rather than dropping it", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) =>
+      url.includes("pending=true") ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined));
+    expect(await screen.findByText(/unacknowledged handoffs is unavailable/)).toBeInTheDocument();
+  });
+});
+
+describe("overview recorded work", () => {
+  const overview = { status: 200, body: { as_of: "2025-12-31", medications: 36, locations: 3, series: 108, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [] } };
+  const totals = (url: string) => ({ status: 200, body: { items: [], locations: ["LOC-A"], total: url.includes("escalated") ? 2 : url.includes("overdue") ? 1 : 3, today: "2026-02-01" } });
+  const access = (locations: string[]) => ({ status: 200, body: { username: "test", admin: false, locations, supervises: [] } });
+  const overviewServer = (locations: string[], lists: (url: string) => ReturnType<Handler>): Handler => (url) =>
+    url.endsWith("/overview") ? overview : url === "/api/tasks/access" ? access(locations) : /\/api\/(tasks|handoffs)\?/.test(url) ? lists(url) : undefined;
+
+  it("counts recorded work in the reader's locations and links to the huddle", async () => {
+    await signInAs("viewer", "/", overviewServer(["LOC-A"], totals));
+    const card = await screen.findByRole("region", { name: "Recorded work" });
+    await waitFor(() => expect(card).toHaveTextContent("Escalations waiting: 2"));
+    expect(card).toHaveTextContent("Overdue tasks: 1");
+    expect(card).toHaveTextContent("Handoffs not yet acknowledged: 3");
+    expect(card).toHaveTextContent("your locations only (LOC-A)");
+    expect(card.querySelector('a[href="/huddle"]')).not.toBeNull();
+  });
+
+  it("says a count is unavailable rather than showing zero", async () => {
+    await signInAs("viewer", "/", overviewServer(["LOC-A"], () => ({ status: 500, body: { error: { code: 500, message: "boom" } } })));
+    const card = await screen.findByRole("region", { name: "Recorded work" });
+    await waitFor(() => expect(card).toHaveTextContent("Escalations waiting: unavailable"));
+    expect(card).not.toHaveTextContent(": 0");
+  });
+
+  it("gives no counts to someone outside every team", async () => {
+    await signInAs("viewer", "/", overviewServer([], totals));
+    const card = await screen.findByRole("region", { name: "Recorded work" });
+    await waitFor(() => expect(card).toHaveTextContent("not a member of any location's task team"));
+    expect(card).not.toHaveTextContent("Escalations waiting");
+  });
+});
