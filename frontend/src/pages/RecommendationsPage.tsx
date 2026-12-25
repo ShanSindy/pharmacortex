@@ -119,7 +119,7 @@ export default function RecommendationsPage() {
             { key: "created_at", header: "Created", render: (r) => when(r.created_at) },
             { key: "reviewed_at", header: "Reviewed", render: (r) => when(r.reviewed_at) },
             { key: "review_note", header: "Review note", render: (r) => r.review_note ?? "—" },
-            { key: "task", header: "Follow-up", render: (r: Recommendation) => <Link to={`/tasks${qs({ location: r.location_id, recommendation: r.id, med: r.med_id })}`} aria-label={`Raise a task for ${r.med_id} at ${r.location_id}`}>Raise task</Link> },
+            { key: "task", header: "Follow-up", render: (r: Recommendation) => <Link to={`/tasks${qs({ location: r.location_id, recommendation: r.id, med: r.med_id })}`} aria-label={`Raise task for ${r.med_id} at ${r.location_id}`}>Raise task</Link> },
             ...(analyst ? [{ key: "act", header: "Action", render: (r: Recommendation) => r.status === "pending"
               ? <button type="button" className="btn btn-small" aria-label={`Review ${r.med_id} at ${r.location_id}`} onClick={() => { setMsg(null); setActive(r); }}>Review</button> : "—" }] : []),
           ]} />
