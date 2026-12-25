@@ -81,3 +81,24 @@ describe("huddle page", () => {
     expect(ids[0]).not.toBe(ids[1]);
   });
 });
+
+describe("overview recorded work", () => {
+  const overview = { status: 200, body: { as_of: "2025-12-31", medications: 36, locations: 3, series: 108, stockout_alerts: 0, expiry_alerts: 0, anomaly_series: 0, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.", top_stockout: [], top_expiry: [] } };
+  const totals = (url: string) => ({ status: 200, body: { items: [], total: url.includes("escalated") ? 2 : url.includes("overdue") ? 1 : 3, today: "2026-02-01" } });
+
+  it("counts recorded escalations, overdue tasks and unread handoffs and links to the huddle", async () => {
+    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? overview : /\/api\/(tasks|handoffs)\?/.test(url) ? totals(url) : undefined);
+    const card = await screen.findByRole("region", { name: "Recorded work" });
+    await waitFor(() => expect(card).toHaveTextContent("Escalations waiting: 2"));
+    expect(card).toHaveTextContent("Overdue tasks: 1");
+    expect(card).toHaveTextContent("Handoffs not yet acknowledged: 3");
+    expect(card.querySelector('a[href="/huddle"]')).not.toBeNull();
+  });
+
+  it("says a count is unavailable rather than showing zero", async () => {
+    await signInAs("viewer", "/", (url) => url.endsWith("/overview") ? overview : /\/api\/(tasks|handoffs)\?/.test(url) ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined);
+    const card = await screen.findByRole("region", { name: "Recorded work" });
+    await waitFor(() => expect(card).toHaveTextContent("Escalations waiting: unavailable"));
+    expect(card).not.toHaveTextContent(": 0");
+  });
+});
