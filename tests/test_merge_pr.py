@@ -46,8 +46,8 @@ class GitHub:
             self.pr["headRefOid"] = self.updated
             return "{}"
         if "/compare/" in path:
-            return json.dumps({"behind_by": self.behind})
-        if path.endswith("check-runs?per_page=100"):
+            return json.dumps({"behind_by": self.behind, "ahead_by": 0 if path.endswith(MAIN) else 3})
+        if path.endswith("check-runs?per_page=100&filter=all"):
             return json.dumps(self.checks)
         return json.dumps({"parents": [{"sha": s} for s in self.parents]})
 
@@ -100,7 +100,8 @@ def test_main_and_abbreviated_shas_are_refused(hub, branch, expect):
     assert gh.writes == []
 
 
-@pytest.mark.parametrize("over, word", [({"updated": SHA}, "still"), ({"parents": ("d" * 40, MAIN)}, "not a merge"), ({"parents": (SHA,)}, "not a merge")])
+@pytest.mark.parametrize("over, word", [({"updated": SHA}, "still"), ({"parents": ("d" * 40, MAIN)}, "not a merge"), ({"parents": (SHA,)}, "not a merge"),
+                                        ({"parents": (SHA, "d" * 40)}, "not a merge"), ({"updated": SHA}, "may have happened")])
 def test_an_update_that_did_not_turn_out_as_asked_is_reported(hub, over, word):
     hub(**over)
     with pytest.raises(merge_pr.Refused, match=word):

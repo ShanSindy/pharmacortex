@@ -33,7 +33,7 @@ conflict. `merge` also needs the head to contain `main` and all five checks to h
 It does not check reviews or authorization: those remain the maintainer's process.
 
 **By hand (conflicts only).** Work in a linked worktree under `.local/wt/`, run
-`python tools/repo_guard.py --repo <absolute path> --branch NAME --expect SHA --clean` first, check the PR is still open, and push one named branch without force.
+`python tools/repo_guard.py --repo <absolute path> --branch NAME --expect SHA --clean` first, check the PR is still open, and push one named branch with `--no-follow-tags` and without force.
 
 ## Branch protection does not require the Windows check (open, owner action)
 

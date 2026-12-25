@@ -93,23 +93,34 @@ def _behind_main(sha: str) -> int:
     return int(_api(f"compare/main...{sha}")["behind_by"])
 
 
-def update(number: int, branch: str, expect: str) -> str:
-    _refuse(pr_problems(_pr(number), branch, expect))
-    if _behind_main(expect) == 0:
-        return f"#{number} already contains main; nothing changed, head stays {expect}"
-    _api(f"pulls/{number}/update-branch", "-X", "PUT", "-f", f"expected_head_sha={expect}")
-    # GitHub has accepted the request from here on, so a failure below means "look at the PR", not "nothing happened"
-    head = expect
+def _after_write(what: str, step):
+    """Run `step`; if it fails, say that the change was already requested, so the failure is not read as "nothing happened"."""
+    try:
+        return step()
+    except Refused as e:
+        raise Refused(f"{what} was requested and may have happened; check the PR before doing anything else\n  {e}") from None
+
+
+def _updated_head(number: int, expect: str) -> str:
     for _ in range(POLL_ATTEMPTS):
         head = _pr(number)["headRefOid"]
         if head != expect:
             break
         time.sleep(POLL_SECONDS)
     else:
-        raise Refused(f"the update was requested but the head is still {expect}; check the PR before doing anything else")
+        raise Refused(f"the head is still {expect}")
     parents = [p["sha"] for p in _api(f"commits/{head}")["parents"]]
-    if len(parents) != 2 or parents[0] != expect:
-        raise Refused(f"the update was requested but the new head {head} is not a merge onto {expect}; someone else may have pushed, review the branch")
+    if len(parents) != 2 or parents[0] != expect or _api(f"compare/main...{parents[1]}")["ahead_by"] != 0:
+        raise Refused(f"the new head {head} is not a merge of main onto {expect}; someone else may have pushed, review the branch")
+    return head
+
+
+def update(number: int, branch: str, expect: str) -> str:
+    _refuse(pr_problems(_pr(number), branch, expect))
+    if _behind_main(expect) == 0:
+        return f"#{number} already contains main; nothing changed, head stays {expect}"
+    _api(f"pulls/{number}/update-branch", "-X", "PUT", "-f", f"expected_head_sha={expect}")
+    head = _after_write("the update", lambda: _updated_head(number, expect))
     return f"#{number} updated with main; new head {head} (wait for its checks)"
 
 
@@ -117,9 +128,9 @@ def merge(number: int, branch: str, expect: str) -> str:
     _refuse(pr_problems(_pr(number), branch, expect))
     behind = _behind_main(expect)
     _refuse([f"the head is {behind} commit(s) behind main; update it and let the checks run"] if behind else [])
-    _refuse(check_problems(_api(f"commits/{expect}/check-runs?per_page=100")))
+    _refuse(check_problems(_api(f"commits/{expect}/check-runs?per_page=100&filter=all")))
     _gh("pr", "merge", str(number), "-R", f"{HOST}/{REPO}", "--merge", "--match-head-commit", expect)
-    after = _pr(number)
+    after = _after_write("the merge", lambda: _pr(number))
     if after.get("state") != "MERGED":
         raise Refused(f"gh reported success but the PR is {after.get('state')}; check it before doing anything else")
     return f"#{number} merged at head {expect} as {after['mergeCommit']['oid']}"
