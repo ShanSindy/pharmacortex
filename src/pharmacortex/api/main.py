@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import assistant, insights, lifecycle
 from ..assistant_metrics import METRICS
 from ..reco_readiness import read_snapshot
-from . import audit, db, evaluation, handoffs, repo, security, services, settings, tasks, throttle
+from . import access, audit, db, evaluation, handoffs, repo, security, services, settings, tasks, throttle
 from . import models as m
 
 LOCKOUT_AFTER = 5
@@ -426,6 +426,7 @@ def create_app() -> FastAPI:
         return {"passed": all(checks.values()), "checks": checks}
 
     tasks.register_routes(app, viewer)
+    access.register_routes(app, admin)
     handoffs.register_routes(app, viewer)
 
     # ---- assistant -----------------------------------------------------------------------------

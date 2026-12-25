@@ -24,13 +24,22 @@ A location's tasks belong to its team. Membership is a per-location grant, separ
 | Supervisor (grant with `--supervisor`) | also assign, release, complete, cancel, reopen and change any task of that location |
 | Administrator | the same as a supervisor, at every location |
 
-The operator gives and removes membership: `PY -m pharmacortex.cli grant-tasks <user> LOC-A [--supervisor]` and `revoke-tasks <user> LOC-A`. Granting again without the flag
-removes supervision. Revoking ends reading and writing at once, including of the person's own tasks. An owner must be an active member.
+Membership is given and removed by an administrator on the **Team access** page, or by the operator with
+`PY -m pharmacortex.cli grant-tasks <user> LOC-A [--supervisor]` and `revoke-tasks <user> LOC-A` (granting again without the flag removes supervision). Revoking ends reading and writing at once, including of the person's own tasks. An owner must be an active member.
 
 A list or count covers only the caller's locations. Asking for another location is refused (403); opening or acting on a task of another location is answered exactly like
 a task that does not exist (404). Both are audited. The audit log itself remains readable by administrators only, and carries no titles or notes. There is no export.
 The two answers are the same; their timing and the audit entry differ, and task numbers are sequential, so they are not secret.
 This is an engineering control on synthetic data, not a reviewed hospital access policy or a compliance claim.
+
+## Administering membership
+Administrators see every account with its application role, whether it is active, and its access at each location; change one person's access at one location at a time; and read
+the recent changes. A supervisor cannot grant anything. Nothing here changes an application role, creates or disables an account, or shows task content.
+* A change states what the screen showed (`expected`). If someone else changed it meanwhile it is refused (409) and the page shows the current state.
+* The user and grant rows are locked, so two changes to one person cannot both apply and a revocation waits for a task change already being committed.
+* The audit entry names the administrator, the person, the location, and the access before and after, in the same transaction. Operator-command entries name no actor and no previous access.
+* Removing access reports how many unfinished tasks there still name the person as owner. It does not reassign them.
+* The person's open pages learn of the change at their next request.
 
 ## Consistency
 * Each change locks the row and compares the `version` the caller read; a mismatch is a 409. A comment does not change the version.
@@ -47,7 +56,7 @@ history** because identifiers such as `MED-001` or a purchase order number can t
 
 ## API
 `GET /tasks` (filters `location`, `state`, `kind`, `priority`, `mine`, `overdue`, `escalated`; `page`, `page_size`), `GET /tasks/{id}` (with history and the linked record as it
-stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GET /tasks/assignees?location=`.
+stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GET /tasks/assignees?location=`. Administrators only: `GET /admin/task-access`, `GET /admin/task-access/history`, `POST /admin/task-access`.
 
 Overdue is judged by the server's UTC date. Inventory figures are as of the data date of the synthetic snapshot. The two are labelled separately.
 
