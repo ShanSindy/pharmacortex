@@ -59,6 +59,6 @@ A reseed deletes handoffs with the tasks. Audit entries (`handoff.create`, `hand
 
 Handoffs, the huddle and the overview's counts follow the same membership as tasks: only the caller's locations are listed or counted, and a handoff of another location is
 answered like a missing one. The **huddle** page shows waiting escalations, overdue and urgent tasks and handoffs. It reads recorded work only and computes nothing; stock
-figures stay on the overview, so an empty huddle is not a statement that all is well.
+figures stay on the overview, so an empty huddle is not a statement that all is well. An open page learns of a revoked membership at its next request; it does not poll.
 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.

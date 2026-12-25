@@ -19,13 +19,18 @@ export function useMembership() {
 
 export type Membership = ReturnType<typeof useMembership>;
 
-/** An answer is shown only if it succeeded for exactly the reader's locations; otherwise the membership is asked for again. */
+/** An answer is shown only if it is fresh, succeeded and is for exactly the reader's locations: a cached or earlier zero is never presented as current. */
 export function useScoped<T extends { locations: string[] }>(path: string, who: Membership) {
-  const { data, error, reload } = useApi<T>(path);
+  const { data, error, loading, reload } = useApi<T>(path);
   const { mine, reload: askAgain } = who;
   const scope = data?.locations.join();
   useEffect(() => {
     if (mine !== undefined && (error || (scope !== undefined && scope !== mine))) askAgain();
   }, [error, scope, mine, askAgain]);
-  return { data: !error && scope === mine ? data : null, error, reload };
+  const known = useRef(mine);
+  useEffect(() => {
+    if (known.current !== undefined && known.current !== mine) reload();      // an answer read under the old membership is read again
+    known.current = mine;
+  }, [mine, reload]);
+  return { data: !error && !loading && scope === mine ? data : null, error, reload };
 }

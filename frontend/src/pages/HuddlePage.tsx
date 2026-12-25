@@ -69,8 +69,8 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
 
   async function run(work: () => Promise<string>) {
     setBusy(true); setErr(null); setMsg("");
-    try { setMsg(await work()); } catch (x) { setErr(x instanceof ApiError ? x.message : "The change could not be saved."); }
-    finally { setBusy(false); reload(); waiting.reload(); status.current?.focus(); }
+    try { setMsg(await work()); status.current?.focus(); } catch (x) { setErr(x instanceof ApiError ? x.message : "The change could not be saved."); }
+    finally { setBusy(false); reload(); waiting.reload(); }
   }
   function record(e: FormEvent) {
     e.preventDefault();
@@ -95,8 +95,9 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
     <section className="card" aria-label="Shift handoffs">
       <h2>Shift handoffs</h2>
       <p className="muted small">A handoff lists a location's unfinished tasks as they stood when it was written. It is not updated afterwards. Acknowledging it records only that it was read.</p>
-      {err && <div className="banner banner-error" role="alert">{err}</div>}
+      {err && <div className="banner banner-error" role="alert" tabIndex={-1} ref={(el) => el?.focus()}>{err}</div>}
       <p role="status" ref={status} tabIndex={-1}>{msg}</p>
+      {waiting.error && <p className="muted">The count of unacknowledged handoffs is unavailable; some may be on older pages.</p>}
       {waiting.data && waiting.data.total > 0 && <p><strong>{waiting.data.total} not yet acknowledged</strong>, including any on older pages.</p>}
       {mayWrite ? (
         <form onSubmit={record} aria-label={`New handoff for ${location}`}>
@@ -110,7 +111,7 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
       {!data && !error && <Loading />}
       {data && data.total === 0 && <p className="muted">No handoff is recorded{location ? ` for ${location}` : ""}.</p>}
       {data && data.total > 0 && <ul>{data.items.map((h) => <HandoffEntry key={h.id} h={h} access={access} busy={busy} onAcknowledge={acknowledge} />)}</ul>}
-      {pages > 1 && (
+      {(pages > 1 || page > 1) && (
         <nav className="toolbar" aria-label="Handoff pages">
           <button type="button" className="btn btn-small" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</button>
           <span>Page {page} of {pages}</span>

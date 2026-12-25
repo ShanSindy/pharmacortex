@@ -100,6 +100,26 @@ describe("huddle page", () => {
     const ids = posted(calls).map((c) => JSON.parse(String(c.init?.body)).request_id);
     expect(ids[0]).not.toBe(ids[1]);
   });
+
+  it("does not show an earlier all-clear while it is being read again", async () => {
+    let hang = false;
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A"], [], (url) =>
+      hang && url.startsWith("/api/tasks?") ? new Promise(() => {}) : undefined));
+    expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
+    await user.click(screen.getByRole("link", { name: "Tasks" }));
+    await screen.findByRole("heading", { name: "Operational tasks" });
+    hang = true;
+    await user.click(screen.getByRole("link", { name: "Daily huddle" }));
+    await screen.findByRole("heading", { name: "Daily huddle" });
+    await screen.findByText(/No handoff is recorded/);
+    expect(screen.queryByText(/among recorded tasks/)).not.toBeInTheDocument();
+  });
+
+  it("says the unread handoff count is unavailable rather than dropping it", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) =>
+      url.includes("pending=true") ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined));
+    expect(await screen.findByText(/unacknowledged handoffs is unavailable/)).toBeInTheDocument();
+  });
 });
 
 describe("overview recorded work", () => {
