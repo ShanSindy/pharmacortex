@@ -1,5 +1,6 @@
 """Adversarial cases for evidence-grounded answers (synthetic data, scripted model; no live inference)."""
 import copy
+import re
 
 import pandas as pd
 import pytest
@@ -352,6 +353,13 @@ def test_the_fallback_does_not_count_anomalies_without_a_baseline(snap):
     short = demand[~((demand.location_id == "LOC-A") & (demand.med_id == "MED-001") & (demand.date <= snap.as_of - pd.Timedelta(days=20)))]
     out = assistant.deterministic_summary(altered(snap, demand=short), "demand anomalies at LOC-A")
     assert "1 item(s) unknown" in out["answer"]
+
+
+def test_the_instructions_give_the_answer_shape_and_every_tool_they_name_exists():
+    from pharmacortex.tools import TOOL_SPECS
+    named = set(re.findall(r"\b(?:get|rank)_[a-z_]+", claims.SYSTEM))
+    assert named and named <= set(TOOL_SPECS)
+    assert '{"status": "answered", "claims": [...]}' in claims.SYSTEM and "status is answered" in claims.REPAIR_INSTRUCTIONS
 
 
 @pytest.mark.parametrize("tool,metric", [("get_stockout_probability", "stockout_probability"), ("get_stockout_risk", "days_of_cover"), ("get_replenishment_advice", "advised_qty")])

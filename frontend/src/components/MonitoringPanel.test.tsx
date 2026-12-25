@@ -9,6 +9,7 @@ const report = {
   windows: [{ first_target_day: "2026-01-04", last_target_day: "2026-01-31", data: { completeness: 1, missing_series_days: 0, input_completeness: 1 }, active: score, reference: score }],
   demand_level: { series_compared: 1, ratio_quartiles: [0.9, 1, 1.1], meaning: "m" },
   by_class: { respiratory: { active: score, reference: score } },
+  by_pattern: { lumpy: { series: 18, medications: 6, active: { ...score, mae: 0.32, excluded: 7 }, reference: score } },
   series: { scored: 1, scale_undefined: 2, no_scored_forecast: 0, scaled_mae_quartiles: [0.5, 0.75, 1], above_reference: 0, meaning: "error over last-week error",
     largest_scaled_error: [{ location_id: "LOC-A", med_id: "MED-001", n: 12, scaled_mae: 1.4, reference_scaled_mae: 1.2 }] },
 };
@@ -20,6 +21,8 @@ describe("forecast monitoring panel", () => {
     render(<MonitoringPanel />);
     const groups = screen.getByRole("group", { name: "Forecast error and interval results by medication group" });
     expect(within(groups).getByText("respiratory")).toBeInTheDocument();
+    const patterns = screen.getByRole("group", { name: "Forecast error and interval results by demand pattern" });
+    for (const text of ["lumpy", "18", "6", "0.32", "7"]) expect(within(patterns).getByText(text)).toBeInTheDocument();
     const series = screen.getByRole("group", { name: "Series with the largest scaled forecast error" });
     expect(within(series).getByText("MED-001")).toBeInTheDocument();
     expect(screen.getByText(/Scale not computable for 2 series/)).toBeInTheDocument();

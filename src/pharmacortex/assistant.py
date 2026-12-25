@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from . import claims
+from . import claims, direct, intent
 from .assistant_metrics import METRICS
 from .risk import Snapshot
 from .tools import ToolBox
@@ -32,6 +32,8 @@ ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 _GATE = threading.BoundedSemaphore(1)      # one in-flight generation: a 20B model on a 16 GB GPU does not parallelise safely
 DEADLINE_S = 90.0             # overall budget for one question (tool loop, final answer and repair together)
 LLM_DISABLED_REASON = "language model disabled"
+GUIDED_REASON = "answered directly from the records"
+UNSUPPORTED_FORM_REASON = "the question is not one of the supported forms"
 MIN_REPAIR_S = 5.0            # a repair round is skipped with less than this left
 GATE_WAIT_S = 5.0
 Runner = Callable[[str, ToolBox, dict, float], dict]
@@ -227,6 +229,22 @@ NON_ANSWER_TEXT = {"cannot_answer": "I cannot answer this from the available dat
                    "needs_clarification": "Please say which location and which medication you mean (for example LOC-A and MED-001), so the answer can be taken from the data."}
 
 
+def _answers(asked: intent.Intent) -> Callable[[dict, ToolBox, str], dict[str, Any]]:
+    """Verification plus relevance: every figure must be correct AND the claims must be what was asked."""
+    def check(answer: dict, tb: ToolBox, question: str) -> dict[str, Any]:
+        v = claims.verify(answer, tb, question)
+        if not v["ok"]:
+            return v
+        if answer.get("status") == "needs_clarification":
+            return {"ok": False, "problems": [{"reason": "the question already names the item and location"}], "answer": "", "claims": []}
+        if v["claims"] and (problems := intent.check(asked, v["claims"], tb)):
+            return {"ok": False, "problems": problems, "answer": "", "claims": []}
+        if v["claims"] and (header := intent.context(asked, tb)):
+            v = {**v, "answer": f"{header}\n{v['answer']}"}
+        return v
+    return check
+
+
 def guard(question: str) -> str | None:
     """Deterministic scope guard applied before the model: clinical questions and action requests are refused without inference,
     because the hold-out showed the model sometimes asks for clarification instead of refusing them."""
@@ -238,14 +256,15 @@ def guard(question: str) -> str | None:
 
 
 def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: str | None = None, notes: dict | None = None, deadline_s: float = DEADLINE_S,
-        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None, structured: bool = False) -> dict[str, Any]:
+        repairer: Repairer | None = None, readiness: Any = None, llm_enabled: bool | None = None, structured: bool = False,
+        forecast: direct.Forecast | None = None) -> dict[str, Any]:
     """Answer one question (see `_ask`) and record its outcome and timings in the local, text-free metrics (`assistant_metrics`)."""
     if llm_enabled is None:        # no explicit choice: an injected runner is used as given; the real model needs the same opt-in the application uses
         from .api.settings import assistant_llm_enabled
         llm_enabled = runner is not None or assistant_llm_enabled()
     t0 = time.perf_counter()
     seen: dict[str, float] = {}
-    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled, structured)
+    result = _ask(question, snap, runner, location, notes, deadline_s, repairer, seen, readiness, llm_enabled, structured, forecast)
     try:
         METRICS.record(result, time.perf_counter() - t0, seen.get("queue_wait_s"), float(seen.get("tools_s", 0.0)))
     except Exception:    # noqa: BLE001  observability must never change an answer
@@ -255,24 +274,47 @@ def ask(question: str, snap: Snapshot, runner: Runner | None = None, location: s
 
 def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | None, notes: dict | None, deadline_s: float, repairer: Repairer | None,
          seen: dict[str, float], readiness: Any = None, llm_enabled: bool = True,
-         structured: bool = False) -> dict[str, Any]:
+         structured: bool = False, forecast: direct.Forecast | None = None) -> dict[str, Any]:
     """One bounded repair round: if verification fails, the model gets the verifier's problems once and may answer again from the
     tool results it already has (no new tool calls). The second answer passes through the same verifier; nothing is relaxed."""
-    question = question.strip()[:500]
+    whole = question.strip()
+    question = whole[:500]
     tb = ToolBox(snap, notes=notes or {}, readiness=readiness)
     result: dict[str, Any] = {"question": question, "as_of": str(snap.as_of.date()), "ai_generated": False, "verified": False, "fallback_reason": None}
-    if (g := guard(question)) is not None:
+    if (g := guard(whole)) is not None:
         return {**result, "status": "cannot_answer", "guard": g, "answer": GUARD_ANSWER[g], "claims": [], "sources": [], "tool_calls": [],
                 "fallback_reason": "request outside the assistant's scope (policy guard)"}
+    asked = None
+    if structured and len(whole) <= 500:     # decided from the question before any model call; a cut question is never read in part
+        asked = intent.parse(question, location)
+
+    def fallback() -> dict[str, Any]:  # what the user gets when the model is not used: the asked figures where the question is understood, else a fixed list or non-answer
+        if asked is not None and not asked.missing:
+            return direct.answer(asked, ToolBox(snap, notes=notes or {}, readiness=readiness), question, forecast)
+        return deterministic_summary(snap, question, location)
+
+    if asked is not None and asked.missing:
+        said = NON_ANSWER_TEXT["needs_clarification"] if asked.meds else "Please say which location you mean (for example LOC-A), so the answer can be taken from the data."
+        return {**result, "status": "needs_clarification", "answer": said, "claims": [], "sources": [], "tool_calls": [],
+                "fallback_reason": "the question does not say which item or location"}
     if not llm_enabled:
-        return {**result, **deterministic_summary(snap, question, location), "fallback_reason": LLM_DISABLED_REASON}
+        if len(whole) > 500:       # a cut question is not answered from a list either
+            return {**result, "status": "cannot_answer", "answer": NO_MODEL_TEXT, "claims": [], "sources": [], "tool_calls": [], "fallback_reason": LLM_DISABLED_REASON}
+        return {**result, **fallback(), "fallback_reason": LLM_DISABLED_REASON}
+    if asked is not None and forecast is not None and direct.never_model(asked, question, forecast):      # in the application, the model never answers these
+        return {**result, **fallback(), "fallback_reason": GUIDED_REASON}
+    if structured and asked is None:
+        listed = deterministic_summary(snap, question, location) if len(whole) <= 500 else {"answer": NO_MODEL_TEXT, "claims": [], "sources": []}
+        status = {"status": "cannot_answer"} if listed["answer"] == NO_MODEL_TEXT else {}
+        return {**result, **listed, **status, "tool_calls": [], "fallback_reason": UNSUPPORTED_FORM_REASON}
     repair_budget = [deadline_s]       # seconds left for the repair call, set below from the run's measured time
     t_gate = time.perf_counter()
     got = _GATE.acquire(timeout=GATE_WAIT_S)
     seen["queue_wait_s"] = time.perf_counter() - t_gate
     if not got:
-        return {**result, **deterministic_summary(snap, question, location), "fallback_reason": "assistant busy"}
-    system, schema, check = (claims.SYSTEM, claims.SCHEMA, claims.verify) if structured else (ASSISTANT_SYSTEM, ANSWER_SCHEMA, verify)
+        return {**result, **fallback(), "fallback_reason": "assistant busy"}
+    system, schema = (claims.SYSTEM, claims.SCHEMA) if structured else (ASSISTANT_SYSTEM, ANSWER_SCHEMA)
+    check: Callable[[dict, ToolBox, str], dict[str, Any]] = _answers(asked) if asked is not None else verify
     try:
         if runner is None:
             from .llm import run_agent
@@ -283,7 +325,9 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
                                                                        instructions=claims.REPAIR_INSTRUCTIONS if structured else None)
         deadline_s = max(0.0, deadline_s - seen["queue_wait_s"])          # waiting for the generation gate is part of the same budget
         repair_budget[0] = deadline_s
-        out = runner(question, tb, schema, deadline_s)
+        # the model is told the location picked beside the question; the guard and the intent were decided on the question itself
+        told = f"{question} (location: {location})" if asked is not None and location and asked.location == location and location.upper() not in question.upper() else question
+        out = runner(told, tb, schema, deadline_s)
         seen["tools_s"] = float(out.get("tools_s", 0.0))
         ans = out.get("answer")
         if ans is None:
@@ -294,7 +338,7 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
             repair_budget[0] = deadline_s - float(out.get("latency_s", 0))      # the repair shares the one overall deadline; with too little left it is skipped
             if not v["ok"] and repairer is not None and repair_budget[0] >= MIN_REPAIR_S:
                 t0 = time.perf_counter()
-                fixed = repairer(question, tb, ans, v["problems"], schema)
+                fixed = repairer(told, tb, ans, v["problems"], schema)
                 out["latency_s"] = out.get("latency_s", 0) + time.perf_counter() - t0
                 if fixed is not None:
                     v2 = check(fixed, tb, question)
@@ -314,4 +358,8 @@ def _ask(question: str, snap: Snapshot, runner: Runner | None, location: str | N
         reason = f"assistant error: {type(e).__name__}"
     finally:
         _GATE.release()
-    return {**result, **deterministic_summary(snap, question, location), "fallback_reason": reason}
+    used = result.get("tool_calls")
+    given = fallback()
+    if used is not None:                     # the model's calls, then any made for the figures shown
+        given = {**given, "tool_calls": [*used, *given.get("tool_calls", [])]}
+    return {**result, **given, "fallback_reason": reason}
