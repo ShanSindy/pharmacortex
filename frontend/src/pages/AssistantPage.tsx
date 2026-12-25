@@ -1,11 +1,12 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api";
 import { useSession } from "../session";
+import { GuidedQuery } from "../components/GuidedQuery";
 import { LocationSelect, PageHeader } from "../components/Page";
 import { AssistantAnswer, type AssistantResult } from "../components/AssistantAnswer";
 import { ErrorBanner, Icon } from "../components/States";
 
-const EXAMPLES = ["Which medications are at highest stockout risk at LOC-C?", "What is the forecast for MED-001 at LOC-A?", "Are there demand anomalies at LOC-B in the last 14 days?", "What is the lead time for supplier SUP-2?", "What quantity is advised for MED-001 at LOC-A and why?", "Was the data ready when the recommendation for MED-002 at LOC-B was made?"];
+const EXAMPLES = ["Which medications are at highest stockout risk at LOC-C?", "What is the forecast for MED-001 at LOC-A?", "Are there demand anomalies at LOC-B in the last 14 days?", "What is the lead time for supplier SUP-2?", "What order quantity is advised for MED-001 at LOC-A?", "Was the data ready when the recommendation for MED-002 at LOC-B was made?"];
 
 export default function AssistantPage() {
   const { client } = useSession();
@@ -33,6 +34,9 @@ export default function AssistantPage() {
         Ask about stock, forecasts, risks, anomalies and suppliers. Answers come from read-only tools. A local language model is optional and off unless enabled; when it is on, every figure it gives is checked against the deterministic results.
         If the model is off or unavailable, or its answer cannot be verified, you get a deterministic summary instead.
       </PageHeader>
+      <GuidedQuery />
+      <h2>Ask a supported question</h2>
+      <p className="muted small">Only set forms are understood, like the examples below. Anything else, including a question with an extra condition, is declined rather than guessed at.</p>
       <div className="banner banner-info"><Icon name="info" /> <strong>Experimental.</strong> The language-model assistant is optional and measured only on synthetic data; it can decline or fall back to a deterministic summary. The rest of PharmaCortex does not depend on it.</div>
       <div className="banner banner-info"><Icon name="info" /> Not clinical advice. The assistant cannot change inventory, place orders or give dosing guidance.</div>
       <form className="card ask" onSubmit={ask} aria-busy={busy}>
