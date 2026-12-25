@@ -48,7 +48,7 @@ function Records({ r }: { r: RecordAttention }) {
           { key: "stock_without_lot_record", header: "Stock not covered by lot records, today or when counted", numeric: true, sortValue: (x) => x.stock_without_lot_record,
             render: (x) => counted(x.stock_without_lot_record, x.lots_checked, "completeness", x.location_id, "stock not covered by lot records") },
           { key: "waste_units", header: "Recorded expiry waste, units", numeric: true, sortValue: (x) => x.waste_units,
-            render: (x) => <Link to={lookup("waste", x.location_id, r.window_days.waste)} aria-label={`${x.location_id}: recorded expiry waste`}>{x.waste_units || "none recorded"}</Link> },
+            render: (x) => <Link to={lookup("waste", x.location_id, r.window_days.waste)} aria-label={`${x.location_id}: recorded expiry waste, ${x.waste_units || "none recorded"}`}>{x.waste_units || "none recorded"}</Link> },
           { key: "waste_cost", header: "At catalogue price", numeric: true },
         ]} />
       <DataTable<SupplierRecords> caption={`Orders that fell due in the last ${r.window_days.supplier} days, all locations`} rows={r.suppliers} rowKey={(x) => x.supplier_id} empty="No suppliers."

@@ -422,8 +422,8 @@ describe("overview record follow-up", () => {
     expect(card).toHaveTextContent("Demand records begin 2026-12-27");
     expect(within(card).getByRole("link", { name: "LOC-A: stock not covered by lot records, 2 of 34" })).toHaveAttribute("href", "/assistant?lookup=completeness&location=LOC-A");
     expect(within(card).queryByRole("link", { name: /LOC-B: stock not covered/ })).not.toBeInTheDocument();     // nothing could be checked: not "0 of 36"
-    expect(within(card).getByRole("link", { name: "LOC-B: recorded expiry waste" })).toHaveTextContent("none recorded");
-    expect(within(card).getByRole("link", { name: "LOC-A: recorded expiry waste" })).toHaveAttribute("href", "/assistant?lookup=waste&location=LOC-A&days=30");
+    expect(within(card).getByRole("link", { name: "LOC-B: recorded expiry waste, none recorded" })).toHaveTextContent("none recorded");
+    expect(within(card).getByRole("link", { name: "LOC-A: recorded expiry waste, 17" })).toHaveAttribute("href", "/assistant?lookup=waste&location=LOC-A&days=30");
     expect(within(card).getAllByRole("cell", { name: "—" }).length).toBe(3);
     await user.click(within(card).getByRole("link", { name: "LOC-A: medications with a record gap, 4 of 36" }));
     await screen.findByRole("option", { name: "Data completeness" });
