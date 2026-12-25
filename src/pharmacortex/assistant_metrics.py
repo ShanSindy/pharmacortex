@@ -11,7 +11,11 @@ import threading
 from typing import Any
 
 BUCKETS_S = (0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0)
-OUTCOMES = ("answered", "answered_after_repair", "guard_refused", "disabled", "busy", "model_failed", "deadline", "verification_failed", "error")
+OUTCOMES = ("answered", "answered_after_repair", "answered_from_records", "unsupported_form", "needs_clarification", "guard_refused", "disabled", "busy", "model_failed",
+            "deadline", "verification_failed", "error")
+# fallback reasons the application itself writes, mapped to their outcome
+_APP_REASONS = {"language model disabled": "disabled", "assistant busy": "busy", "answered directly from the records": "answered_from_records",
+                "the question is not one of the supported forms": "unsupported_form", "the question does not say which item or location": "needs_clarification"}
 REJECT_REASONS = ("not_whitelisted", "invalid_arguments", "malformed", "budget_exhausted", "deadline", "other")
 DURATIONS = ("total", "queue_wait", "model", "tools")
 _REASON_MAP = {"not whitelisted": "not_whitelisted", "invalid arguments": "invalid_arguments", "malformed tool call": "malformed",
@@ -25,10 +29,8 @@ def classify(result: dict[str, Any]) -> str:
     if result.get("ai_generated") and result.get("verified"):
         return "answered_after_repair" if result.get("repaired") else "answered"
     reason = str(result.get("fallback_reason") or "")
-    if reason == "language model disabled":
-        return "disabled"
-    if reason == "assistant busy":
-        return "busy"
+    if reason in _APP_REASONS:
+        return _APP_REASONS[reason]
     if reason.startswith("model unavailable or failed: DeadlineExceeded"):
         return "deadline"
     if reason.startswith("model unavailable or failed"):

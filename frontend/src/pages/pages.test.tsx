@@ -132,8 +132,8 @@ describe("assistant", () => {
 
   it("offers example questions for the replenishment advice and its stored readiness, which fill the question box without asking", async () => {
     const { user, calls } = await signInAs("viewer", "/assistant");
-    await user.click(await screen.findByRole("button", { name: /What quantity is advised for MED-001 at LOC-A and why\?/ }));
-    expect(screen.getByLabelText("Question")).toHaveValue("What quantity is advised for MED-001 at LOC-A and why?");
+    await user.click(await screen.findByRole("button", { name: /What order quantity is advised for MED-001 at LOC-A\?/ }));
+    expect(screen.getByLabelText("Question")).toHaveValue("What order quantity is advised for MED-001 at LOC-A?");
     await user.click(screen.getByRole("button", { name: /Was the data ready when the recommendation for MED-002 at LOC-B was made\?/ }));
     expect(screen.getByLabelText("Question")).toHaveValue("Was the data ready when the recommendation for MED-002 at LOC-B was made?");
     expect(requested(calls, "/assistant/ask")).toHaveLength(0);
