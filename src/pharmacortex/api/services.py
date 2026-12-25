@@ -277,6 +277,46 @@ def outstanding_orders() -> dict[str, Any]:
     return {"open_orders": int(len(po)), "open_units": int(valid.qty_ordered.sum()), "overdue_orders": int((po.expected_date < snap.as_of).sum()), "invalid_quantity_orders": int(len(po) - len(valid))}
 
 
+WASTE_DAYS, SUPPLIER_DAYS = 30, 90     # the periods the overview reports; the guided lookups offer others
+
+
+_records: tuple[tuple, dict[str, Any]] = ((), {})
+
+
+def record_attention(snap: Snapshot | None = None) -> dict[str, Any]:
+    """`_record_attention` computed once per loaded snapshot (it takes over a second, and the overview is read often). Computed again if a refresh publishes a new
+    snapshot or a frame it reads is replaced."""
+    global _records
+    snap, held = snap or STATE.snap, _records                 # the caller's snapshot, so one response never mixes two
+    read = (snap, snap.ds, snap.ds.waste,  # type: ignore[attr-defined]
+            snap._inv, snap._inv_hist, snap._demand, snap._lots, snap._po, snap._catalog, snap._lot_date, snap.as_of)
+    if len(held[0]) != len(read) or any(a is not b for a, b in zip(held[0], read, strict=True)):
+        held = _records = (read, _record_attention(snap))
+    return held[1]
+
+
+def _record_attention(snap: Snapshot) -> dict[str, Any]:
+    """How current and complete the records are, what was wasted and how suppliers delivered, for the overview. Counts and recorded figures only: no threshold, score or
+    ranking. Every figure comes from the guided lookups or their evidence gates, so the overview cannot disagree with them."""
+    meds = sorted(snap._catalog.index)
+    rows = []
+    notes: list[str] = []                                  # what the lookups say about these figures, such as records starting inside the window
+    for loc in sorted(snap.ds.locations.location_id):  # type: ignore[attr-defined]
+        gaps = insights.query(snap, "completeness", location_id=loc)["completeness"]["unassessed"]
+        wasted = insights.query(snap, "waste", location_id=loc, days=WASTE_DAYS)
+        waste = wasted["tables"][0]["rows"]
+        notes += wasted["limitations"]
+        stocked = [med for med in meds if not snap.missing(loc, med, ("inventory",))]        # coverage cannot be checked without a stock figure
+        rows.append({"location_id": loc, "with_record_gaps": gaps, "lots_checked": len(stocked),
+                     "stock_without_lot_record": sum(1 for med in stocked if claims.lots_short_of_stock(snap, loc, med)),
+                     "waste_units": sum(r["units"] for r in waste), "waste_cost": round(sum(r["cost"] for r in waste), 2)})
+    supplied = insights.query(snap, "supplier", days=SUPPLIER_DAYS)
+    day = lambda value: None if pd.isna(value) else str(value.date())  # noqa: E731
+    return {"medications": len(meds), "window_days": {"waste": WASTE_DAYS, "supplier": SUPPLIER_DAYS}, "locations": rows,
+            "dates": {"inventory": day(snap.as_of), "latest_demand": day(snap._demand.date.max()), "lot_snapshot": day(snap._lot_date), "latest_order": day(snap._po.order_date.max())},
+            "suppliers": supplied["tables"][0]["rows"], "notes": list(dict.fromkeys([*notes, *supplied["limitations"]]))}
+
+
 def recommendation_rows(session: Session, location: str | None) -> list[dict[str, Any]]:
     """The newest recommendations of one location as plain rows, without review notes or reviewer names (the review queue holds those)."""
     stmt = select(m.Recommendation).where(m.Recommendation.location_id == location).order_by(m.Recommendation.id.desc()).limit(insights.ROW_LIMIT)
@@ -299,7 +339,7 @@ def overview(session: Session) -> dict[str, Any]:
             "stockout_check_first": sum(1 for u in unassessed("stockout") if u.get("check_first")),
             "expiry_check_first": sum(1 for u in unassessed("expiry") if u.get("check_first")), "expiry_partial": sum(1 for e in ex if e["partial"]),
             "anomaly_assessed": ranked_count("anomaly"), "expiring_units_30d": int(sum(e["expiring_units_30d"] for e in ex)),
-            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(),
+            "top_stockout": so[:5], "top_expiry": ex[:5], "stockout_alert_threshold": P_THRESHOLD, "review_queue": review_queue(session), "outstanding_orders": outstanding_orders(), "records": record_attention(snap),
             "note": "Synthetic data. Probabilities are model estimates; all recommendations are advisory."}
 
 
