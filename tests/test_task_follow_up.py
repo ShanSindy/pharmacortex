@@ -79,3 +79,20 @@ def test_tasks_without_a_linked_record_are_not_restricted_and_can_be_listed_by_m
     found = ok(client.get("/tasks", headers=world["vera"], params={"location": "LOC-A", "med": "MED-002"}))
     assert found["total"] == 2 and {t["med_id"] for t in found["items"]} == {"MED-002"}
     assert client.get("/tasks", headers=world["ana"], params={"location": "LOC-A", "med": "MED-002"}).status_code == 403
+
+
+def test_one_submission_sent_twice_at_once_gets_its_own_task_back(client, world):
+    po = a_po()
+    barrier, replies = threading.Barrier(4), []
+
+    def run():
+        barrier.wait()
+        replies.append(make(client, world, po_id=po, request_id="same-form-sent-4-times"))
+
+    threads = [threading.Thread(target=run) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert [r.status_code for r in replies] == [200] * 4, [r.text for r in replies]
+    assert len({r.json()["id"] for r in replies}) == 1

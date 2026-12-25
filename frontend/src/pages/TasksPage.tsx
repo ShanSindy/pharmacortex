@@ -62,7 +62,7 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const blocked = !!linked && asked !== "" && !access.locations.includes(asked);
+  const blocked = (!!linked || !!from.kind) && asked !== "" && !access.locations.includes(asked);
 
   const [saved, setSaved] = useState<{ id: number; existing: boolean } | null>(null);
   const item = med.trim().toUpperCase();
@@ -92,7 +92,7 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
 
   if (blocked) return (
     <div className="banner banner-error" role="alert">
-      <span>You do not have task access at {asked}, so a task for this recommendation cannot be raised by you.</span>
+      <span>You do not have task access at {asked}, so this follow-up cannot be raised by you.</span>
       <button type="button" className="btn btn-small" onClick={onCancel}>Close</button>
     </div>
   );
@@ -103,7 +103,8 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
       {linked && <p>Linked to recommendation {linked}. The task records who is following it up; it does not accept the recommendation or order anything.</p>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       {saved && <button type="button" className="btn" onClick={() => onDone(saved.existing ? `Task ${saved.id} was already following this up; nothing new was recorded.` : `Task ${saved.id} is the one recorded earlier; your later edits were not saved to it.`, saved.id)}>Open task {saved.id}</button>}
-      {!!open.data?.total && !open.error && (
+      {/* only an answer about exactly this item and location: an earlier answer stays in state while another is asked for */}
+      {/^MED-\d{3}$/.test(item) && !open.loading && !open.error && !!open.data?.total && open.data.items.every((t) => t.location_id === location && t.med_id === item) && (
         <p role="status">Unfinished at {location} for {item}: {open.data.items.map((t) => `task ${t.id} (${KINDS[t.kind as keyof typeof KINDS] ?? t.kind})`).join(", ")}{open.data.total > open.data.items.length ? ` and ${open.data.total - open.data.items.length} more` : ""}. Add to one of these if it is the same work.</p>
       )}
       <div className="toolbar">
