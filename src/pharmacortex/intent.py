@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from .tools import ToolBox
 
 DEFAULT_RANKING = 5
+PERIOD_DAYS = range(7, 181)          # the periods the guided lookups accept
 
 
 @dataclass(frozen=True)
@@ -39,18 +40,24 @@ SPECS: dict[str, Spec] = {
     "lead_time": _spec("lead supplier", _LEAD_METRICS, "lead_time_orders_observed"),
     "ranking": _spec("riskprob", "stockout_probability", "", 7),
     "location_anomalies": _spec("flags", "anomaly_flags", "", None),
+    # answered by the guided lookups only, never from claims: no evidence record can stand in for them
+    "location_waste": _spec("", ""),
+    "location_gaps": _spec("", ""),
+    "location_orders": _spec("", ""),
 }
 
 
 @dataclass(frozen=True)
 class Intent:
     kind: str
-    operation: str                          # fact | compare | rank | flags
+    operation: str                          # fact | compare | compare_locations | rank | flags | list
     meds: tuple[str, ...] = ()
     location: str | None = None
     suppliers: tuple[str, ...] = ()
     top_n: int | None = None
     missing: tuple[str, ...] = ()           # what must be asked back before this can be answered
+    days: int | None = None                 # the period, where the question has one; never assumed
+    locations: tuple[str, ...] = ()         # the two sites of a comparison across locations; `location` is then None
 
 
 # Metric wording -> kind. Each alternative is a complete noun phrase; a question must consist of one of the forms below and nothing else.
@@ -73,6 +80,10 @@ _ITEMS = r"(?:medications|meds|items|drugs)"
 _LIKELY_OUT = r"(?:most likely to (?:stock|run) out|(?:at )?(?:the )?highest (?:stockout (?:risk|probability)|risk of (?:a )?stock(?:ing )?out))"
 
 
+_COMPARE_ACROSS = ("on_hand", "pending_orders")          # recorded figures; estimates are not put side by side across sites
+_PERIOD = r"(?: (?:in|over|for|during) the (?:last|past) (?P<period>\d{1,3}) days)?"
+
+
 def _forms() -> list[tuple[str, str, str]]:
     """(kind, operation, pattern) over a question in which ids are replaced by <m>, <l>, <s>."""
     out: list[tuple[str, str, str]] = []
@@ -80,7 +91,13 @@ def _forms() -> list[tuple[str, str, str]]:
         out += [(kind, "fact", rf"{_ASK}{noun} (?:for|of) <m>{_AT}{_HORIZON}"),
                 (kind, "fact", rf"(?:are|is) there (?:any |an )?{noun} (?:for|of) <m>{_AT}{_HORIZON}"),
                 (kind, "compare", rf"compare (?:the )?{noun} (?:of|for|between) <m> (?:and|with|to|vs) <m>{_AT}{_HORIZON}")]
+    for kind in _COMPARE_ACROSS:
+        out.append((kind, "compare_locations", rf"compare (?:the )?{_NOUNS[kind]} (?:of|for) <m> (?:at|between) <l> (?:and|with|to|vs) <l>"))
     out += [
+        ("location_waste", "list", rf"{_ASK}(?:recorded )?(?:expiry )?waste{_AT}{_PERIOD}"),
+        ("location_gaps", "list", rf"(?:which|what) (?:records|data) (?:are|is) missing{_AT}"),
+        ("location_orders", "list", rf"{_ASK}(?:open|pending|outstanding) (?:purchase )?orders{_AT}"),
+        ("location_orders", "list", rf"(?:which|what) (?:purchase )?orders are (?:open|pending|outstanding){_AT}"),
         ("stockout_probability", "fact", rf"what is the (?:probability|chance) that <m> (?:stocks|runs) out{_AT}{_HORIZON}"),
         ("stockout_probability", "fact", rf"how likely is <m> to (?:stock|run) out{_AT}{_HORIZON}"),
         ("stockout_probability", "fact", rf"will <m> (?:stock|run) out{_AT}{_HORIZON}"),
@@ -125,15 +142,23 @@ def parse(question: str, location: str | None = None) -> Intent | None:
         if groups.get("days") and int(groups["days"]) != spec.horizon_days:
             return None                                                  # another horizon is a different question
         meds, locs, sups = found["m"], found["l"], found["s"]
-        if len(set(meds)) != len(meds) or len(set(sups)) != len(sups) or len(locs) > 1:
+        across = operation == "compare_locations"
+        if len(set(meds)) != len(meds) or len(set(sups)) != len(sups) or len(set(locs)) != len(locs) or len(locs) > (2 if across else 1):
             return None
+        if across:
+            return Intent(kind, operation, tuple(meds), locations=tuple(locs))
         top = int(groups["top"]) if groups.get("top") else None
         if top is not None and not 1 <= top <= 10:
             return None
         needs_location = kind != "lead_time"
         loc = locs[0] if locs else location if needs_location else None
-        return Intent(kind, operation, tuple(meds), loc, tuple(sups), top,
-                      ("location",) if needs_location and loc is None else ())
+        missing = ("location",) if needs_location and loc is None else ()
+        days = None
+        if kind == "location_waste":
+            days = int(groups["period"]) if groups.get("period") else None
+            if days not in PERIOD_DAYS:
+                days, missing = None, (*missing, "period")
+        return Intent(kind, operation, tuple(meds), loc, tuple(sups), top, missing, days)
     return None
 
 
