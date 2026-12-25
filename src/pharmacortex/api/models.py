@@ -189,10 +189,11 @@ class AuthThrottle(Base):
 
 
 class TaskGrant(Base):
-    """Who may write tasks at a location. Operator configuration, kept across a reseed, so the location has no foreign key."""
+    """Who belongs to a location's team for tasks, and who supervises it. Operator configuration, kept across a reseed, so the location has no foreign key."""
     __tablename__ = "task_grants"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     location_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    supervisor: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
 
 
 class Task(Base):

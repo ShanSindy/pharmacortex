@@ -1,7 +1,8 @@
 """Operational tasks: coordination between staff. Nonclinical; no patient data.
 
-A task never changes inventory, a purchase order or a recommendation, whatever state it reaches. Reading is open to every signed-in user, as for the rest of the
-application. Writing needs a task grant for the task's location (administrators need none). Every change locks the row, checks the version the caller read,
+A task never changes inventory, a purchase order or a recommendation, whatever state it reaches. Tasks belong to a location's team: reading and writing both need
+a task grant for that location, which an operator gives; administrators cover every location; everything else is denied. A grant with the supervisor flag may also
+manage other people's tasks there. A task outside the caller's locations is answered like a task that does not exist. Every change locks the row, checks the version the caller read,
 and writes the history event and the audit entry in the same transaction. Free text goes into the task and its history only: never into the audit log."""
 import datetime as dt
 import hashlib
@@ -79,7 +80,7 @@ def today() -> dt.date:
 
 
 def granted_locations(session: Session, user: m.User) -> list[str]:
-    """Locations where `user` may write tasks, limited to locations that exist."""
+    """Locations whose tasks `user` may read and write, limited to locations that exist. This is the scope of every list and count."""
     stmt = select(m.Location.location_id).order_by(m.Location.location_id)
     if user.role != "admin":
         stmt = stmt.join(m.TaskGrant, and_(m.TaskGrant.location_id == m.Location.location_id, m.TaskGrant.user_id == user.id))
@@ -89,6 +90,27 @@ def granted_locations(session: Session, user: m.User) -> list[str]:
 def may_write(session: Session, user: m.User, location_id: str) -> bool:
     """The grant is read with a shared lock, so a revocation waits for a change already in progress instead of slipping in before its commit."""
     return user.is_active and (user.role == "admin" or session.get(m.TaskGrant, (user.id, location_id), with_for_update={"read": True}) is not None)
+
+
+def supervised_locations(session: Session, user: m.User) -> list[str]:
+    if user.role == "admin":
+        return granted_locations(session, user)
+    return list(session.scalars(select(m.TaskGrant.location_id).join(m.Location, m.Location.location_id == m.TaskGrant.location_id)
+                                .where(m.TaskGrant.user_id == user.id, m.TaskGrant.supervisor).order_by(m.TaskGrant.location_id)))
+
+
+def may_supervise(session: Session, user: m.User, location_id: str) -> bool:
+    if user.role == "admin":
+        return True
+    grant = session.get(m.TaskGrant, (user.id, location_id), with_for_update={"read": True})
+    return grant is not None and grant.supervisor
+
+
+def refuse_read(session: Session, user: m.User, task_id: int | None, location_id: str) -> None:
+    """Audit a refused read. The caller chooses the answer."""
+    username = user.username
+    session.rollback()
+    audit.record(username, "forbidden", entity="task", entity_id=None if task_id is None else str(task_id), outcome="denied", location=location_id, reason="not a member of the location")
 
 
 def eligible_owners(session: Session, location_id: str) -> list[str]:
@@ -205,11 +227,11 @@ def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[s
     if not user.is_active:
         raise HTTPException(401, "account unavailable")
     action, location = body.action, t.location_id
-    involved = user.role == "admin" or user.id in (t.owner_id, t.created_by)
     if not may_write(session, user, location):
-        raise _refuse(session, user, task_id, location, "no task access for this location")
-    if action not in OPEN_TO_ALL and not involved:
-        raise _refuse(session, user, task_id, location, "only the owner, the creator or an administrator may do this")
+        refuse_read(session, user, task_id, location)
+        raise HTTPException(404, "task not found")          # as for a task that does not exist
+    if action not in OPEN_TO_ALL and user.id not in (t.owner_id, t.created_by) and not may_supervise(session, user, location):
+        raise _refuse(session, user, task_id, location, "only the owner, the creator, a supervisor of the location or an administrator may do this")
     if body.version != t.version:
         raise HTTPException(409, "the task changed since you read it; reload and try again")
     if t.state not in FROM_STATES[action]:
@@ -280,8 +302,12 @@ def listing(session: Session, user: m.User, *, location: str | None, state: str,
             escalated: bool, page: int, size: int) -> dict[str, Any]:
     if location is not None and session.get(m.Location, location) is None:
         raise HTTPException(404, "location not found")       # an empty list would read as "no tasks there"
+    scope = granted_locations(session, user)
+    if location is not None and location not in scope:
+        refuse_read(session, user, None, location)
+        raise HTTPException(403, "no task access for this location")
     on = today()
-    where = []
+    where: list[Any] = [m.Task.location_id.in_(scope)]
     if location:
         where.append(m.Task.location_id == location)
     if state == "unfinished":
@@ -302,7 +328,7 @@ def listing(session: Session, user: m.User, *, location: str | None, state: str,
     rows = list(session.scalars(select(m.Task).where(*where).order_by(PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id)
                                 .offset((page - 1) * size).limit(size)))
     as_of = repo.data_as_of(session)
-    return {"items": views(session, rows, on), "page": page, "page_size": size, "total": total, "today": str(on), "data_as_of": str(as_of) if as_of else None}
+    return {"items": views(session, rows, on), "page": page, "page_size": size, "total": total, "locations": scope, "today": str(on), "data_as_of": str(as_of) if as_of else None}
 
 
 def register_routes(app: FastAPI, viewer: Any) -> None:
@@ -321,7 +347,8 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
 
     @app.get("/tasks/access")
     def access(p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:
-        return {"username": p.username, "admin": p.role == "admin", "locations": granted_locations(session, user_of(session, p.username))}
+        user = user_of(session, p.username)
+        return {"username": p.username, "admin": p.role == "admin", "locations": granted_locations(session, user), "supervises": supervised_locations(session, user)}
 
     @app.get("/tasks/assignees")
     def assignees(p: Annotated[Any, Depends(viewer)], session: Session_, location: Annotated[str, Query(max_length=16, pattern=IDENTIFIER)]) -> dict:
@@ -333,6 +360,10 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
     @app.get("/tasks/{task_id}")
     def task(task_id: int, p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:
         t = session.get(m.Task, task_id) if 0 < task_id < 2**31 else None
+        user = user_of(session, p.username)
+        if t is not None and t.location_id not in granted_locations(session, user):
+            refuse_read(session, user, task_id, t.location_id)
+            t = None
         if t is None:
             raise HTTPException(404, "task not found")
         return _detail(session, t)

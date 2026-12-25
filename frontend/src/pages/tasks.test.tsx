@@ -10,12 +10,12 @@ const task = {
 };
 const detail = { ...task, data_as_of: "2025-12-31", source: null, history: [{ at: "2026-01-01T08:00:00+00:00", by: "someone", action: "create", from_state: null, to_state: "open", owner: null, note: null }] };
 
-function server(locations: string[], extra?: Handler): Handler {
+function server(locations: string[], extra?: Handler, supervises: string[] = []): Handler {
   return (url, init) => {
     const done = extra?.(url, init);
     if (done) return done;
     const path = url.replace(/^\/api/, "").split("?")[0];
-    if (path === "/tasks/access") return { status: 200, body: { username: "test", admin: false, locations } };
+    if (path === "/tasks/access") return { status: 200, body: { username: "test", admin: false, locations, supervises } };
     if (path === "/tasks/assignees") return { status: 200, body: { items: ["test"] } };
     if (path === "/tasks/7") return { status: 200, body: detail };
     if (path === "/tasks" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: [task], total: 1, page: 1, page_size: 25, today: "2026-02-01", data_as_of: "2025-12-31" } };
@@ -26,14 +26,31 @@ function server(locations: string[], extra?: Handler): Handler {
 const posts = (calls: { url: string; init?: RequestInit }[]) => calls.filter((c) => c.init?.method === "POST" && c.url.startsWith("/api/tasks")).map((c) => ({ url: c.url, body: JSON.parse(String(c.init?.body)) }));
 
 describe("tasks page", () => {
-  it("shows both dates, marks overdue work and offers no write controls without task access", async () => {
-    const { user } = await signInAs("viewer", "/tasks", server([]));
+  it("shows both dates and marks overdue work", async () => {
+    await signInAs("viewer", "/tasks", server(["LOC-A"]));
     expect(await screen.findByText("Overdue 2026-01-01")).toBeInTheDocument();
     expect(screen.getByText(/judged against today, 2026-02-01/)).toHaveTextContent("data date, 2025-12-31");
+  });
+
+  it("tells someone without a location that nothing is visible to them, never that there are no tasks", async () => {
+    await signInAs("viewer", "/tasks", server([]));
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/nothing to do/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Open task 7/ }));
-    expect(await screen.findByText(/Changing it needs task access at LOC-A/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Claim" })).not.toBeInTheDocument();
+  });
+
+  it("offers only the reader's own locations", async () => {
+    await signInAs("viewer", "/tasks", server(["LOC-A"], (url) =>
+      url === "/api/locations" ? { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }, { location_id: "LOC-B", name: "North" }] } } : undefined));
+    expect(await screen.findByRole("option", { name: /LOC-A/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /LOC-B/ })).not.toBeInTheDocument();
+  });
+
+  it("lets a supervisor of the location manage someone else's task", async () => {
+    const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"], undefined, ["LOC-A"]));
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    expect(await screen.findByRole("button", { name: "Cancel task" })).toBeInTheDocument();
   });
 
   it("claims with the version it read and reports a conflict without pretending success", async () => {
@@ -66,7 +83,7 @@ describe("tasks page", () => {
   });
 
   it("does not claim there is nothing to do when the list is empty", async () => {
-    await signInAs("viewer", "/tasks", server([], (url) => url.startsWith("/api/tasks?") ? { status: 200, body: { items: [], total: 0, today: "2026-02-01", data_as_of: null } } : undefined));
+    await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => url.startsWith("/api/tasks?") ? { status: 200, body: { items: [], total: 0, today: "2026-02-01", data_as_of: null } } : undefined));
     expect(await screen.findByText(/does not mean there is nothing to do/)).toBeInTheDocument();
   });
 });
