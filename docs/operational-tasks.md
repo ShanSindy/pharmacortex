@@ -51,5 +51,17 @@ stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GE
 
 Overdue is judged by the server's UTC date. Inventory figures are as of the data date of the synthetic snapshot. The two are labelled separately.
 
+## Shift handoff and daily huddle
+A **handoff** copies a location's unfinished tasks (title, type, state, priority, owner, due date, whether an escalation waits) as they stood, with an optional note
+under the same free-text rules. At most 200 are copied; the rest are counted. It is never edited: the runtime role may update only the two acknowledgement columns.
+Writing and acknowledging need task access at the location; acknowledging is done once, by someone other than the author, and records only that it was read.
+A reseed deletes handoffs with the tasks. Audit entries (`handoff.create`, `handoff.acknowledge`) carry no note or title.
+
+Handoffs, the huddle and the overview's counts follow the same membership as tasks: only the caller's locations are listed or counted, and a handoff of another location is
+answered like a missing one. The **huddle** page shows waiting escalations, overdue and urgent tasks and handoffs. It reads recorded work only and computes nothing; stock
+figures stay on the overview, so an empty huddle is not a statement that all is well. An open page learns of a revoked membership at its next request; it does not poll.
+
+Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
+
 ## Guided lookup
 The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). Typed questions about tasks are not supported.

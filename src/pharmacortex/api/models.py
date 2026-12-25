@@ -248,3 +248,23 @@ class TaskEvent(Base):
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     changes: Mapped[str | None] = mapped_column(String(200), nullable=True)      # written by the application: what an update changed
+
+
+class Handoff(Base):
+    """What was unfinished at a location when a shift ended. The runtime role may set only the acknowledgement; a reseed deletes handoffs."""
+    __tablename__ = "handoffs"
+    __table_args__ = (UniqueConstraint("created_by", "request_id", name="uq_handoff_request"),
+                      CheckConstraint("(acknowledged_at is null) = (acknowledged_by is null)", name="ck_handoff_ack"),
+                      CheckConstraint("acknowledged_by is null or acknowledged_by <> created_by", name="ck_handoff_other_person"),
+                      Index("ix_handoffs_location", "location_id", "id"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.location_id"))
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    omitted: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    acknowledged_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    acknowledged_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    request_id: Mapped[str] = mapped_column(String(64))
+    request_hash: Mapped[str] = mapped_column(String(64))

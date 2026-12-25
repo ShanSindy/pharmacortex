@@ -324,3 +324,24 @@ test.describe("real server", () => {
     await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   });
 });
+
+test.describe("huddle", () => {
+  test("a handoff is recorded, not acknowledgeable by its author, and hidden from someone outside the team", async ({ page }) => {
+    const note = `Handoff check ${Date.now()}`;
+    await signIn(page, "admin");
+    await page.getByRole("link", { name: "Daily huddle" }).click();
+    await page.getByLabel("Location").selectOption({ index: 1 });
+    await page.getByLabel("Note (optional)").fill(note);
+    await page.getByRole("button", { name: "Record handoff" }).click();
+    await expect(page.getByText(note)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Acknowledge handoff/ })).toHaveCount(0);      // not by its author
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/huddle.png`, fullPage: true });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await signIn(page, "viewer");
+    await page.getByRole("link", { name: "Daily huddle" }).click();
+    await expect(page.getByText(/not a member of any location's task team/)).toBeVisible();
+    await expect(page.getByText(note)).toHaveCount(0);
+  });
+});

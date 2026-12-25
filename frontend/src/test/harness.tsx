@@ -4,21 +4,23 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { App } from "../App";
 
-export type Handler = (url: string, init: RequestInit) => { status?: number; body: unknown } | undefined;
+type Reply = { status?: number; body: unknown };
+/** A promise lets a test hold a request open. */
+export type Handler = (url: string, init: RequestInit) => Reply | Promise<Reply> | undefined;
 
 /** Stubs only the network boundary: every request is answered with an API-shaped payload, unknown paths are 404. */
 export function serve(role: "viewer" | "analyst" | "admin", extra: Handler = () => undefined) {
   const calls: { url: string; init: RequestInit }[] = [];
   const fetchStub = vi.fn(async (url: string, init: RequestInit) => {
     calls.push({ url, init });
-    const hit = extra(url, init) ?? routes(url, role);
+    const hit = await (extra(url, init) ?? routes(url, role));
     return new Response(JSON.stringify(hit?.body ?? { error: { code: 404, message: "not found" } }), { status: hit?.status ?? (hit ? 200 : 404) });
   });
   vi.stubGlobal("fetch", fetchStub);
   return calls;
 }
 
-export function routes(url: string, role: string): { status?: number; body: unknown } | undefined {
+export function routes(url: string, role: string): Reply | undefined {
   const p = url.replace(/^\/api/, "").split("?")[0];
   if (p === "/auth/login") return { body: { access_token: "t0k", token_type: "bearer", expires_in: 1800, role } };
   if (p === "/overview") return { body: { as_of: "2026-12-31", medications: 36, locations: 3, stockout_alerts: 5, expiry_alerts: 0, anomaly_series: 19, expiring_units_30d: 0, stockout_alert_threshold: 0.15, note: "Synthetic data.",
