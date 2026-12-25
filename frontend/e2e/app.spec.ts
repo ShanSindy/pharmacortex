@@ -324,7 +324,7 @@ test.describe("real server", () => {
 });
 
 test.describe("huddle", () => {
-  test("a handoff is recorded by one person and acknowledged by another", async ({ page }) => {
+  test("a handoff is recorded, not acknowledgeable by its author, and readable without task access", async ({ page }) => {
     const note = `Handoff check ${Date.now()}`;
     await signIn(page, "admin");
     await page.getByRole("link", { name: "Daily huddle" }).click();

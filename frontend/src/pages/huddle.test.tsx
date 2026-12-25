@@ -56,4 +56,28 @@ describe("huddle page", () => {
     expect(body).toMatchObject({ location_id: "LOC-A", note: "All quiet" });
     expect(body.request_id.length).toBeGreaterThanOrEqual(8);
   });
+
+  it("shows no count or all-clear for a location whose tasks could not be read", async () => {
+    const { user } = await signInAs("viewer", "/huddle", server([], [], (url) =>
+      url.startsWith("/api/tasks?") && url.includes("location=LOC-A") ? { status: 500, body: { error: { code: 500, message: "boom" } } } : undefined));
+    expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
+    await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
+    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(3));
+    expect(screen.queryByText(/among recorded tasks/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["an earlier record", { status: 200, body: { ...handoff, duplicate: true } }, /already recorded/],
+    ["a conflicting earlier record", { status: 409, body: { error: { code: 409, message: { message: "handoff 4 was already recorded", handoff_id: 4 } } } }, /already recorded/],
+  ])("does not report %s as a new handoff, and the next attempt is a new request", async (_name, reply, said) => {
+    const { user, calls } = await signInAs("viewer", "/huddle?location=LOC-A", server(["LOC-A"], [], (url, init) =>
+      url === "/api/handoffs" && init?.method === "POST" ? reply : undefined));
+    await user.click(await screen.findByRole("button", { name: "Record handoff" }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByText("Handoff recorded.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Record handoff" }));
+    await waitFor(() => expect(posted(calls)).toHaveLength(2));
+    const ids = posted(calls).map((c) => JSON.parse(String(c.init?.body)).request_id);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
 });
