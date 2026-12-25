@@ -336,7 +336,7 @@ def test_every_table_grants_the_runtime_role_exactly_the_intended_privileges(cli
     from sqlalchemy import text
 
     from pharmacortex.api import db
-    special = {"audit_log": {"SELECT", "INSERT"}, "alembic_version": {"SELECT"}}
+    special = {"audit_log": {"SELECT", "INSERT"}, "task_events": {"SELECT", "INSERT"}, "alembic_version": {"SELECT"}}
     with db.session() as s:
         tables = s.execute(text("select tablename from pg_tables where schemaname = 'public'")).scalars().all()
         for t in tables:

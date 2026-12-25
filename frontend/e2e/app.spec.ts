@@ -58,6 +58,9 @@ test.describe("real server", () => {
     await page.getByRole("link", { name: "Replenishment" }).click();
     await page.getByRole("button", { name: "Generate recommendations" }).click();
     await expect(page.getByRole("status").filter({ hasText: /advisory recommendation/ })).toBeVisible({ timeout: 30_000 });
+    // the every-page sweep can run before any recommendation exists, so the table with rows is checked here
+    const rows = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(rows.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
     const review = page.getByRole("button", { name: /^Review MED-/ }).first();
     await review.click();
     await page.getByLabel(/review note/i).fill("E2E check: quantity matches the shelf count");
@@ -297,5 +300,27 @@ test.describe("real server", () => {
     await expect(page.getByRole("navigation", { name: "Pagination" })).toBeVisible({ timeout: 30_000 });
     found.push(...(await small("medications")));
     expect(found).toEqual([]);
+  });
+
+  test("an operational task is created, claimed and completed; someone outside the location's team cannot see it", async ({ page }) => {
+    const title = `Check refill shelf ${Date.now()}`;
+    await signIn(page, "admin");
+    await page.getByRole("link", { name: "Tasks" }).click();
+    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByLabel("Title").fill(title);
+    await page.getByRole("button", { name: "Save task" }).click();
+    await expect(page.getByText(/no stock figure changed/)).toBeVisible();
+    await page.getByRole("button", { name: "Claim" }).click();
+    await page.getByRole("button", { name: "Complete" }).click();
+    await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/tasks-detail.png`, fullPage: true });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await signIn(page, "viewer");
+    await page.getByRole("link", { name: "Tasks" }).click();
+    await expect(page.getByText(/not a member of any location's task team/)).toBeVisible();
+    await expect(page.getByText(title)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   });
 });

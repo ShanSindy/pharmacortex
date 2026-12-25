@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { signInAs, type Handler } from "../test/harness";
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const task = {
+  id: 7, version: 3, location_id: "LOC-A", med_id: "MED-001", kind: "restock", priority: "urgent", title: "Refill shelf", state: "open", owner: null,
+  created_by: "someone", due_date: "2026-01-01", overdue: true, recommendation_id: null, po_id: null, source_data_date: "2025-12-31", escalation: null,
+};
+const detail = { ...task, data_as_of: "2025-12-31", source: null, history: [{ at: "2026-01-01T08:00:00+00:00", by: "someone", action: "create", from_state: null, to_state: "open", owner: null, note: null }] };
+
+function server(locations: string[], extra?: Handler, supervises: string[] = []): Handler {
+  return (url, init) => {
+    const done = extra?.(url, init);
+    if (done) return done;
+    const path = url.replace(/^\/api/, "").split("?")[0];
+    if (path === "/tasks/access") return { status: 200, body: { username: "test", admin: false, locations, supervises } };
+    if (path === "/tasks/assignees") return { status: 200, body: { items: ["test"] } };
+    if (path === "/tasks/7") return { status: 200, body: detail };
+    if (path === "/tasks" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: [task], total: 1, page: 1, page_size: 25, locations, today: "2026-02-01", data_as_of: "2025-12-31" } };
+    if (path === "/locations") return { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }] } };
+    return undefined;
+  };
+}
+const posts = (calls: { url: string; init?: RequestInit }[]) => calls.filter((c) => c.init?.method === "POST" && c.url.startsWith("/api/tasks")).map((c) => ({ url: c.url, body: JSON.parse(String(c.init?.body)) }));
+
+describe("tasks page", () => {
+  it("shows both dates and marks overdue work", async () => {
+    await signInAs("viewer", "/tasks", server(["LOC-A"]));
+    expect(await screen.findByText("Overdue 2026-01-01")).toBeInTheDocument();
+    expect(screen.getByText(/judged against today, 2026-02-01/)).toHaveTextContent("data date, 2025-12-31");
+  });
+
+  it("tells someone without a location that nothing is visible to them, never that there are no tasks", async () => {
+    await signInAs("viewer", "/tasks", server([]));
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/nothing to do/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
+  });
+
+  it("offers only the reader's own locations", async () => {
+    await signInAs("viewer", "/tasks", server(["LOC-A"], (url) =>
+      url === "/api/locations" ? { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }, { location_id: "LOC-B", name: "North" }] } } : undefined));
+    expect(await screen.findByRole("option", { name: /LOC-A/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /LOC-B/ })).not.toBeInTheDocument();
+  });
+
+  it("lets a supervisor of the location manage someone else's task", async () => {
+    const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"], undefined, ["LOC-A"]));
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    expect(await screen.findByRole("button", { name: "Cancel task" })).toBeInTheDocument();
+  });
+
+  it("claims with the version it read and reports a conflict without pretending success", async () => {
+    const { user, calls } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url) =>
+      url === "/api/tasks/7/actions" ? { status: 409, body: { error: { code: 409, message: "the task changed since you read it; reload and try again" } } } : undefined));
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    await user.click(await screen.findByRole("button", { name: "Claim" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed since you read it");
+    expect(posts(calls)[0].body).toEqual({ action: "claim", version: 3 });
+  });
+
+  it("only offers completion and cancellation to the owner, creator or an administrator", async () => {
+    const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"]));
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    await screen.findByRole("button", { name: "Claim" });
+    expect(screen.queryByRole("button", { name: "Cancel task" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Escalate" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Write a note");
+  });
+
+  it("prefills a restock task from a recommendation and sends one request id", async () => {
+    const { user, calls } = await signInAs("viewer", "/tasks?location=LOC-A&recommendation=12&med=MED-001", server(["LOC-A"], (url, init) =>
+      url === "/api/tasks" && init?.method === "POST" ? { status: 200, body: { ...task, id: 7 } } : undefined));
+    expect(await screen.findByLabelText("Title")).toHaveValue("Restock MED-001");
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(posts(calls)[0].body).toMatchObject({ location_id: "LOC-A", recommendation_id: 12, med_id: "MED-001", kind: "restock" });
+    expect(posts(calls)[0].body.request_id.length).toBeGreaterThanOrEqual(8);
+    expect(await screen.findByText(/no stock figure changed/)).toBeInTheDocument();
+  });
+
+  it("does not claim there is nothing to do when the list is empty", async () => {
+    await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => url.startsWith("/api/tasks?") ? { status: 200, body: { items: [], total: 0, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } } : undefined));
+    expect(await screen.findByText(/does not mean there is nothing to do/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a filtered list that is refused", "LOC-A", { status: 403, body: { error: { code: 403, message: "no task access for this location" } } }],
+    ["an unfiltered list with an empty scope", "", { status: 200, body: { items: [], total: 0, locations: [], today: "2026-02-01", data_as_of: null } }],
+  ])("drops what it showed after access is revoked: %s", async (_name, filter, refusal) => {
+    let revoked = false;
+    const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => {
+      if (!revoked) return undefined;
+      if (url.startsWith("/api/tasks?")) return refusal;
+      if (url === "/api/tasks/access") return { status: 200, body: { username: "test", admin: false, locations: [], supervises: [] } };
+      if (url.startsWith("/api/tasks/7")) return { status: 404, body: { error: { code: 404, message: "task not found" } } };
+      return undefined;
+    }));
+    if (filter) await user.selectOptions(await screen.findByLabelText("Location"), filter);
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    await screen.findByRole("heading", { name: /Task 7: Refill shelf/ });         // the panel is open when access goes
+    revoked = true;
+    await user.selectOptions(screen.getByLabelText("Show"), "all");
+    expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Refill shelf/)).not.toBeInTheDocument());
+    expect(screen.queryByText(/nothing to do|No recorded tasks match/)).not.toBeInTheDocument();
+  });
+
+  it("does not ask for tasks before it knows the reader has a location", async () => {
+    const { calls } = await signInAs("viewer", "/tasks", server([]));
+    await screen.findByText(/not a member of any location's task team/);
+    expect(calls.filter((c) => c.url.startsWith("/api/tasks?"))).toHaveLength(0);
+  });
+});

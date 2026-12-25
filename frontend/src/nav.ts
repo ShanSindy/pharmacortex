@@ -12,6 +12,7 @@ export const NAV: NavItem[] = [
   { path: "/risks", label: "Risks", min: "viewer" },
   { path: "/recommendations", label: "Replenishment", min: "viewer" },
   { path: "/anomalies", label: "Anomalies", min: "viewer" },
+  { path: "/tasks", label: "Tasks", min: "viewer" },
   { path: "/assistant", label: "Assistant", min: "viewer" },
   { path: "/models", label: "Models & evaluation", min: "viewer" },
   { path: "/audit", label: "Audit log", min: "admin" },
