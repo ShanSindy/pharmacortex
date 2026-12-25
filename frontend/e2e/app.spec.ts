@@ -58,6 +58,9 @@ test.describe("real server", () => {
     await page.getByRole("link", { name: "Replenishment" }).click();
     await page.getByRole("button", { name: "Generate recommendations" }).click();
     await expect(page.getByRole("status").filter({ hasText: /advisory recommendation/ })).toBeVisible({ timeout: 30_000 });
+    // the every-page sweep can run before any recommendation exists, so the table with rows is checked here
+    const rows = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(rows.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
     const review = page.getByRole("button", { name: /^Review MED-/ }).first();
     await review.click();
     await page.getByLabel(/review note/i).fill("E2E check: quantity matches the shelf count");
