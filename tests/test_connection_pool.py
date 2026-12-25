@@ -260,7 +260,7 @@ def test_a_long_held_connection_is_logged_without_anything_from_the_request(clie
 
 
 @pytest.mark.parametrize("question, reads", [
-    ("demand forecast for MED-001 at LOC-A", "forecast"), ("Why is the recommendation for MED-001 at LOC-A limited?", "readiness_evidence")])
+    ("demand forecast for MED-001 at LOC-A", "forecast"), ("Was the data ready when the recommendation for MED-002 at LOC-B was made?", "readiness_evidence")])
 def test_a_typed_question_never_needs_a_second_connection(client, tokens, one_connection, monkeypatch, question, reads):
     """What the question reads is released before anything else, the audit record included, asks the pool for a connection."""
     from pharmacortex.api import services
