@@ -140,8 +140,13 @@ def current_stockout_estimate(loc: str, med: str) -> dict[str, Any]:
 def forecast_monitoring(session: Session) -> dict[str, Any]:
     """Past windows of the served forecasts against recorded demand, for the active configuration. Report only: reads, computes, writes nothing."""
     cfg, model_id = active_router(session)
-    ds, W = STATE.ds, STATE.W
+    ds = STATE.ds
     assert ds is not None
+    if not len(ds.demand):         # nothing to compare a forecast with: say so instead of failing
+        return {"as_of": str(STATE.snap.as_of.date()), "model": {"model_version_id": model_id, "fingerprint": cfg["fingerprint"]}, "reference_method": "ma28", "window_days": 28,
+                "windows": [], "demand_level": {"series_compared": 0, "ratio_quartiles": None, "meaning": ""}, "limitations": [], "by_class": {}, "series": None,
+                "note": "No demand records are loaded, so no forecast can be compared with recorded demand."}
+    W = STATE.W
     classes = ds.catalog.set_index("med_id")["class"].astype(str).to_dict()
     return {"as_of": str((STATE.as_of if STATE.as_of is not None else W.index[-1]).date()), "model": {"model_version_id": model_id, "fingerprint": cfg["fingerprint"]}, **monitoring.forecast_report(W, classes, cfg, series=[(loc, med) for loc in ds.locations.location_id for med in ds.catalog.med_id], as_of=STATE.as_of)}
 
