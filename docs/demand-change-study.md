@@ -1,0 +1,81 @@
+# Sparse demand that changes, goes unrecorded or runs out
+
+Script `experiments/demand_change_study.py`, results `docs/results/demand_change_development.json`, tests `tests/test_demand_change_study.py`. Follows
+[demand-uncertainty-study.md](demand-uncertainty-study.md), whose generator was almost constant and therefore favoured long memory. **Synthetic development data only
+(seeds 9211-9213, used by no other evaluation). Report only: nothing is selected or promoted and no policy changes.** The five questions were written into the script
+before it ran; Two things changed after first runs: the served fallback was added as a baseline, and demand is now drawn by inverse transform, because a test showed that days before a
+change were not identical across situations as intended. The figures below are from the corrected generator.
+
+Each situation is switched on alone for 120 sparse series (same base levels and random streams across situations): daily demand is gamma-mixed Poisson with weekday
+effects; changes happen at a random day in the scored window (days 548-729). Error below is the root mean squared distance of a 7-day forecast from the **true expected**
+demand, divided by the average expected demand; 0 would be perfect.
+
+## Q1. After a change in use
+| Situation | Served fallback | 28-day | 182-day | All history | SBA 0.03 | SBA 0.1 | TSB 0.03 | TSB 0.1 |
+|---|---|---|---|---|---|---|---|---|
+| No change | 0.38 | 0.42 | 0.15 | **0.08** | 0.15 | 0.29 | 0.21 | 0.42 |
+| Step up ×2.5 | 0.41 | 0.45 | 0.49 | 0.62 | 0.43 | 0.41 | **0.38** | 0.44 |
+| Step down ×0.4 | 0.54 | 0.57 | 0.67 | 0.84 | 0.61 | **0.49** | 0.52 | 0.58 |
+| Discontinued ×0.05 | 0.98 | 1.02 | 1.71 | 2.21 | 1.85 | 1.54 | 1.08 | **0.95** |
+| Gradual rise | 0.33 | 0.38 | 0.24 | 0.47 | 0.23 | 0.32 | **0.22** | 0.38 |
+| New item | 0.40 | 0.42 | **0.28** | **0.28** | 0.95 | 0.65 | 0.74 | 0.58 |
+
+* **The long memory that wins on constant demand loses after a change.** After a discontinuation the all-history average still forecasts 18 times the true demand, SBA 0.03
+  15 times, the served fallback 3 times. SBA and Croston update only when demand occurs, so they cannot notice that it stopped; TSB updates every day. After a step up
+  the all-history average forecasts half the true demand, the served fallback four fifths.
+* **SBA learns a new item badly** (0.95 against 0.28): it starts from the first demand size and, at a small constant, forgets it slowly. The served fallback's stock
+  simulation filled only 76% of a new item's demand, against 88% for the pooled SBA variant.
+* No method is best everywhere. **This is a reason not to promote SBA** on the strength of the earlier constant-demand result.
+
+## Q2. Seasonal sparse items
+| Served | 28-day | 182-day | All history | SBA 0.03 | Season pooled over the group |
+|---|---|---|---|---|---|
+| 0.48 | 0.50 | 0.94 | 0.79 | 0.71 | **0.22** |
+
+Pooling a season over all series repairs most of the error (at 28 days: 0.21 against 0.54 served) and reached the highest fill rate, 98.8% with 11.0 units on hand per
+item (served 96.4% with 9.4). **This is the most favourable case possible**: every series here shares exactly one season by construction. It says the idea is worth a test
+on groups that only partly share a season, not that it works on them.
+
+## Q3. Unrecorded days and stockouts
+Relative bias of the 7-day forecast on unchanged demand, with 10% of days plus a 30-day gap unrecorded, or a tight weekly top-up that runs out:
+
+| Records | Served | 28-day | All history | SBA 0.03 |
+|---|---|---|---|---|
+| Unrecorded days left unknown | -2.3% | -0.2% | +0.4% | -0.7% |
+| Unrecorded days written as zero | -11.8% | -9.9% | -14.0% | -17.4% |
+| Stockout-day sales used as demand | -16.9% | -16.7% | -16.6% | -17.2% |
+| Stockout days left out | **-22.7%** | -22.6% | -23.4% | -23.8% |
+
+* Keeping an unrecorded day unknown, as the application does, removes most of the bias that zero-filling creates.
+* **Unfavorable: dropping stockout days makes the bias worse, not better.** Stock runs out on the busiest days, so what remains is the quiet ones. Correcting censoring needs
+  a model of demand above the observed sales, which was not built here.
+
+## Q4. Does the 80% range stay honest?
+The range uses a spread fitted to past totals. On unchanged demand it contained the outcome 82-88% of the time (counts are discrete, so some excess is expected). After a
+step up it fell to 69-78% across the nine methods other than seasonal naive; seasonal naive covered only 52-76% wherever demand changed or had a season. After a step down or
+discontinuation the ranges mostly became too wide, which reads as "covered" while the forecast is far too high. **A coverage figure at or above 80% is not by itself
+evidence of a good forecast.**
+
+## Q5. Variable lead time
+Stable demand, lead time 2, 3, 4 or 9 days, order-up-to at the 0.95 level:
+
+| Planned on | Fill rate | Units on hand per item |
+|---|---|---|
+| Mean lead time | 96.4% | 9.1 |
+| Distribution of lead time | 97.3% | 10.0 |
+| Longest lead time | 99.4% | 14.5 |
+
+Using the distribution bought 0.9 points of fill for 9% more stock. These are three points on a stock-service trade, not proof that one dominates.
+
+## Decision stability
+The weekly order-up-to level moved on average 14% from one review to the next with the served fallback, 3% with SBA 0.03 and 1% with the all-history average: the same
+short memory that reacts to a change also makes targets jumpy when nothing has changed.
+
+## Limits
+One hand-built generator; every change is abrupt, single and of fixed size; one change per series; 120 series per situation from three seeds and no intervals, so small
+differences should not be read as real; no correction for the number of comparisons; the stock simulation is stylised and is not `recommend()`; expiry uses one 150-day
+shelf life; nothing here is evidence about real pharmacy demand.
+
+## What would justify a next step
+A change detector or a short-window/long-window switch for sparse items, and a censored-demand estimate, each with a promotion rule written beforehand and tested on unused
+seeds. Neither is built.
