@@ -43,7 +43,7 @@ No series fell in the intermittent group. "Generator's true mean" is the error o
 How to read it:
 
 * **Lumpy error is mostly noise at this scale.** Demand is about 0.45 units a day, and even the true mean misses by 63% of demand. The fallback is nearly the same
-  method as the 28-day average, so their closeness says little. See [the sparse-demand study](intermittent-demand-study.md), where longer averages did better.
+  method as the 28-day average, so their closeness says little.
 * **The erratic under-forecast is mostly season, not pattern.** 8 of the 9 erratic series are respiratory and the scored months cover their seasonal rise: with the
   28-day average, respiratory series are under-forecast by 17% when erratic and 18% when smooth, and the one other erratic series is over-forecast by 6%.
 * **Labels depend on the generator's injected spikes.** With the spike and outage days removed, all 9 erratic series become smooth and 12 of the 18 lumpy series
