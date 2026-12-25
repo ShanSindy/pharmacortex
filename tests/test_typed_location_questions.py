@@ -1,7 +1,9 @@
 """Location-wide and two-location typed questions come from the guided lookups; anything they cannot represent in full is refused or asked back."""
+import pandas as pd
 import pytest
 
 from pharmacortex import assistant, insights, intent
+from pharmacortex.assistant_metrics import classify
 from pharmacortex.risk import Snapshot
 from pharmacortex.synth import generate
 
@@ -27,6 +29,7 @@ def test_waste_states_the_guided_figures_for_the_period_asked(snap, question, da
     guided = insights.query(snap, "waste", location_id="LOC-A", days=days)
     assert out["status"] == "answered" and guided["summary"][0] in out["answer"] and all(x in out["answer"] for x in guided["limitations"])
     assert all(f"{r['med_id']}: {r['units']} units" in out["answer"] for r in guided["tables"][0]["rows"]) and out["sources"] == guided["evidence"]
+    assert all(f"{p['from']} to {p['to']}: {p['units']} units" in out["answer"] for p in guided["tables"][1]["rows"])
 
 
 @pytest.mark.parametrize("question", ["what is the recorded waste at LOC-A?", "waste at LOC-A in the last 3 days", "waste at LOC-A in the last 365 days"])
@@ -64,6 +67,37 @@ def test_a_comparison_with_one_side_unrecorded_gives_no_figure(snap):
 def test_the_new_questions_never_reach_an_enabled_model(snap):
     for question in ("waste at LOC-A in the last 30 days", "which records are missing at LOC-A", "open orders at LOC-A", "compare stock on hand for MED-001 at LOC-A and LOC-B"):
         assert ask(snap, question, llm_enabled=True)["status"] == "answered", question
+
+
+def test_no_order_records_is_unknown_and_nothing_is_compared_with_it(snap):
+    ds = snap.ds
+    bare = Snapshot(type(ds)(**{**vars(ds), "purchase_orders": ds.purchase_orders[ds.purchase_orders.location_id != "LOC-B"]}), snap.as_of)
+    listed = ask(bare, "open orders at LOC-B")["answer"]
+    assert "no purchase order records at all for LOC-B" in listed and "0 purchase orders" not in listed
+    assert listed.startswith(insights.query(bare, "purchase_orders", location_id="LOC-B")["summary"][0])
+    compared = ask(bare, "compare open orders for MED-001 at LOC-A and LOC-B")["answer"]
+    assert "unknown" in compared and "that at LOC-B" not in compared and "A missing receipt means" in compared
+
+
+def test_the_completeness_answer_says_what_was_not_checked(snap):
+    assert "Purchase orders, receipts and waste are not checked" in ask(snap, "which records are missing at LOC-A")["answer"]
+
+
+def test_a_long_order_list_says_it_is_cut(snap):
+    ds = snap.ds
+    po = ds.purchase_orders.copy()
+    po["receipt_date"] = pd.NaT
+    many = Snapshot(type(ds)(**{**vars(ds), "purchase_orders": po}), snap.as_of)
+    total = len(insights.query(many, "purchase_orders", location_id="LOC-A")["tables"][0]["rows"])
+    out = ask(many, "open orders at LOC-A")
+    assert total > 50 and f"The first 50 of {total} orders" in out["answer"] and len(out["sources"]) == 50
+
+
+def test_why_a_question_was_asked_back_and_that_fixed_refusals_say_so(snap):
+    waste = ask(snap, "waste at LOC-A")
+    assert waste["fallback_reason"] == "the question does not say which period" and classify(waste) == "needs_clarification"
+    for question in ("how reliable is the forecast", "expiry risks at LOC-Z"):
+        assert ask(snap, question)["status"] == "cannot_answer", question
 
 
 REFUSED = [

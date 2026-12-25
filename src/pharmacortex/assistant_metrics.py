@@ -15,7 +15,8 @@ OUTCOMES = ("answered", "answered_after_repair", "answered_from_records", "unsup
             "deadline", "verification_failed", "error")
 # fallback reasons the application itself writes, mapped to their outcome
 _APP_REASONS = {"language model disabled": "disabled", "assistant busy": "busy", "answered directly from the records": "answered_from_records",
-                "the question is not one of the supported forms": "unsupported_form", "the question does not say which item or location": "needs_clarification"}
+                "the question is not one of the supported forms": "unsupported_form", "the question does not say which item or location": "needs_clarification",
+                "the question does not say which period": "needs_clarification"}
 REJECT_REASONS = ("not_whitelisted", "invalid_arguments", "malformed", "budget_exhausted", "deadline", "other")
 DURATIONS = ("total", "queue_wait", "model", "tools")
 _REASON_MAP = {"not whitelisted": "not_whitelisted", "invalid arguments": "invalid_arguments", "malformed tool call": "malformed",
