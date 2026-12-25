@@ -53,7 +53,8 @@ handoff      id, location_id, note, items (task id, title, state, priority, owne
 
 ## Reseeding
 `cli seed` replaces the whole synthetic world, and identifiers such as `MED-001` or a purchase order number can then mean something else. Tasks and handoffs are
-therefore **deleted by a reseed**, with the recommendations, as part of the same transaction. Task grants are tied to a location and go too. The audit log is kept.
+therefore **deleted by a reseed**, with the recommendations, as part of the same transaction. Task grants are operator configuration, like user accounts, and are
+kept; they name a location without a foreign key and have no effect where that location does not exist. The audit log is kept.
 The browser-test setup reseeds the development database, so this applies there as well.
 
 ## Two dates that must not be mixed
@@ -66,11 +67,12 @@ overdue task is never merged with an overdue purchase order, which is measured a
 * An owner must be an active user who may work tasks at that location. A task never changes location.
 * Every write sends the `version` it read. The row is locked, the version compared, and a mismatch returns 409.
 * Each write adds a `task_event` and an audit entry in one transaction. Creation carries a client-chosen request id, so a repeated submission does not create a second task.
-* The application cannot delete a task, or update or delete an event: the migration must revoke those privileges, since the runtime role otherwise gets all four by default.
+* No API route deletes a task or changes an event. The migration must revoke UPDATE, DELETE and TRUNCATE on events from the runtime role, which otherwise gets
+  them by default. The role keeps DELETE on tasks because a reseed needs it, and deleting a task removes its events.
 
 ## Free text
 Title and notes are short and carry an on-screen statement that only synthetic, non-patient information belongs there. Validation **cannot** make free text safe.
-Text is never copied into the audit log and never returned by the assistant. Because events cannot be deleted by the application, removing text typed by mistake needs
+Text is never copied into the audit log and never returned by the assistant. Events cannot be edited by the application, so removing a single note typed by mistake needs
 a database administrator acting as the schema owner; that limit is accepted for synthetic data and would not be for real use.
 
 ## Risks
