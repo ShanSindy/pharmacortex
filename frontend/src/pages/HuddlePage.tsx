@@ -76,6 +76,64 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
   );
 }
 
+interface Changed { id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null; overdue?: boolean; reopened?: boolean; escalation_waiting?: boolean; was?: { owner?: string | null; priority?: string; state?: string; due_date?: string | null; escalation_waiting?: boolean } }
+interface Changes {
+  location_id: string; locations: string[];
+  handoff: { id: number; created_at: string; created_by: string; acknowledged_by: string | null; omitted: number } | null;
+  finished: { total: number; items: Changed[] }; added: { total: number; items: Changed[] }; carried: { total: number; changed?: number; items: Changed[] }; unlisted: { total: number; items: Changed[] };
+}
+const GROUPS = [["finished", "Finished or cancelled since"], ["added", "New since and still open"], ["carried", "Still open from the handoff"], ["unlisted", "Open but not listed in it"]] as const;
+
+const stateName = (s: string) => (s === "in_progress" ? "in progress" : s);
+
+/** How a task carried over differs from the copy in the handoff, in words; empty when it does not. */
+function differences(i: Changed): string {
+  const was = i.was ?? {};
+  return [
+    i.overdue && "overdue",
+    i.reopened && (i.state === "done" || i.state === "cancelled" ? "reopened, then closed again" : "reopened since"),
+    was.priority !== undefined && `priority now ${i.priority}, was ${was.priority}`,
+    was.owner !== undefined && (was.owner === null ? "had no owner" : `owner was ${was.owner}`),
+    was.state !== undefined && `was ${stateName(was.state)}`,
+    was.due_date !== undefined && (was.due_date === null ? "had no due date" : `due date was ${was.due_date}`),
+    was.escalation_waiting !== undefined && (i.escalation_waiting ? "escalation raised since" : "escalation no longer waiting"),
+  ].filter(Boolean).join("; ");
+}
+
+function SinceHandoff({ location, who }: { location: string; who: Membership }) {
+  const { data, error, reload } = useScoped<Changes>(`/handoffs/since${qs({ location })}`, who);
+  const title = `Since the last handoff at ${location}`;
+  const h = data?.handoff;
+  return (
+    <section className="card" aria-label={title}>
+      <h2>{title}</h2>
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      {!data && !error && <Loading />}
+      {data && !h && <p className="muted">Nothing to compare with: no handoff is recorded here.</p>}
+      {data && h && (
+        <>
+          <p className="muted small">Compared with handoff {h.id}, written {when(h.created_at)} by {h.created_by}, {h.acknowledged_by ? `acknowledged by ${h.acknowledged_by}` : "not yet acknowledged"}. Recorded tasks only, as they are now; stock risks are not compared.</p>
+          {h.omitted > 0 && <p className="muted small">That handoff could not list {h.omitted} of the tasks then open; some of them may appear as not listed.</p>}
+          {GROUPS.filter(([key]) => key !== "unlisted" || data[key].total > 0).map(([key, label]) => (
+            <div key={key}>
+              <h3>{label} ({data[key].total}){key === "carried" && !!data.carried.changed && `, ${data.carried.changed} changed`}</h3>
+              {key === "carried" && data.carried.changed === 0 && data.carried.total > 0 && <p className="muted small">None differs now from the handoff in owner, priority, state, due date or waiting escalation.</p>}
+              {key === "unlisted" && <p className="muted small">The handoff holds no copy of these, so how they changed is not known.</p>}
+              {data[key].total > 0 && (
+                <ul>
+                  {data[key].items.map((i) => <li key={i.id}>{i.title} <span className="muted small">({stateName(i.state)}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span>{differences(i) && <span className="small"> — {differences(i)}</span>}</li>)}
+                  {/* the task list opens on unfinished work, so it is offered only where the rest are unfinished */}
+                  {data[key].total > data[key].items.length && <li>{data[key].total - data[key].items.length} more{key === "finished" ? " not shown" : <>: <Link to={`/tasks${qs({ location })}`}>open the task list</Link></>}</li>}
+                </ul>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 function HandoffEntry({ h, access, onAcknowledge, busy }: { h: Handoff; access: Access | null; onAcknowledge: (id: number) => void; busy: boolean }) {
   const mayAcknowledge = !h.acknowledged_by && !!access && access.locations.includes(h.location_id) && h.created_by !== access.username;
   return (
@@ -94,7 +152,7 @@ function HandoffEntry({ h, access, onAcknowledge, busy }: { h: Handoff; access: 
   );
 }
 
-function Handoffs({ location, who, onChange }: { location: string; who: Membership; onChange: () => void }) {
+function Handoffs({ location, who, onChanged }: { location: string; who: Membership; onChanged: () => void }) {
   const access = who.data;
   const { client } = useSession();
   const [page, setPage] = useState(1);
@@ -114,7 +172,7 @@ function Handoffs({ location, who, onChange }: { location: string; who: Membersh
   async function run(work: () => Promise<string>) {
     setBusy(true); setErr(null); setMsg("");
     try { setMsg(await work()); status.current?.focus(); } catch (x) { setErr(x instanceof ApiError ? x.message : "The change could not be saved."); }
-    finally { setBusy(false); reload(); waiting.reload(); onChange(); }
+    finally { setBusy(false); reload(); waiting.reload(); onChanged(); }
   }
   function record(e: FormEvent) {
     e.preventDefault();
@@ -169,8 +227,8 @@ function Handoffs({ location, who, onChange }: { location: string; who: Membersh
 export default function HuddlePage() {
   const [params] = useSearchParams();
   const [chosen, setLocation] = useState(params.get("location") ?? "");
+  const [round, setRound] = useState(0);      // a new or acknowledged handoff changes what is compared
   const who = useMembership();
-  const [handoffChanges, setHandoffChanges] = useState(0);      // the summary counts handoffs, so it is read again after one is written or acknowledged
   const locations = who.data?.locations ?? [];
   const location = locations.includes(chosen) ? chosen : "";
   const key = `${location}:${who.mine}`;
@@ -183,12 +241,13 @@ export default function HuddlePage() {
       {who.data && locations.length > 0 && (
         <>
           <div className="toolbar"><LocationSelect value={location} onChange={setLocation} only={locations} allLabel="All my locations" /></div>
+          {(location ? [location] : locations).map((l) => <SinceHandoff key={`since:${l}:${who.mine}:${round}`} location={l} who={who} />)}
           <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
           <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
           <TaskSummary key={`urgent:${key}`} who={who} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
           <TaskSummary key={`unowned:${key}`} who={who} title="Unfinished tasks with no owner" filter={{ unowned: "true" }} query="unowned" location={location} none="No unfinished task is without an owner" />
-          <TeamWork key={`work:${key}:${handoffChanges}`} who={who} location={location} />
-          <Handoffs key={key} location={location} who={who} onChange={() => setHandoffChanges((n) => n + 1)} />
+          <TeamWork key={`work:${key}:${round}`} who={who} location={location} />
+          <Handoffs key={key} location={location} who={who} onChanged={() => setRound((r) => r + 1)} />
         </>
       )}
     </div>

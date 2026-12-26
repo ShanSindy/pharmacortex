@@ -15,6 +15,9 @@ const summaryRow = (location_id: string, median: number | null = null) => ({
   period: { raised: 6, completed: 2, cancelled: 1, reopened: 1, median_days_to_complete: median, handoffs_written: 1, handoffs_unacknowledged: 1 },
 });
 
+const nothing = { finished: { total: 0, items: [] }, added: { total: 0, items: [] }, carried: { total: 0, items: [] }, unlisted: { total: 0, items: [] } };
+const row = (id: number, title: string, state = "open", owner: string | null = null) => ({ id, title, state, priority: "normal", owner, due_date: null });
+
 function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Handler): Handler {
   return (url, init) => {
     const done = extra?.(url, init);
@@ -24,6 +27,7 @@ function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Ha
     if (path === "/tasks/summary") return { status: 200, body: { days: 30, today: "2026-01-02", locations, items: locations.map((id) => summaryRow(id)) } };
     if (path === "/tasks") return { status: 200, body: { items: [], total: 0, locations, today: "2026-01-02", data_as_of: "2025-12-31" } };
     if (path === "/handoffs" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: handoffs, total: handoffs.length, page: 1, page_size: 5, locations } };
+    if (path === "/handoffs/since") return { status: 200, body: { location_id: "LOC-A", locations, handoff: null, ...nothing } };
     if (path === "/locations") return { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }] } };
     return undefined;
   };
@@ -93,6 +97,84 @@ describe("huddle page", () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"], []));
     expect(await screen.findByText(/No handoff is recorded/)).toBeInTheDocument();
     expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(4);
+  });
+
+  it("names what changed about a carried task, including that it is overdue or was reopened", async () => {
+    const row = (id: number, title: string, over: object) => ({ id, title, state: "open", priority: "normal", owner: null, due_date: null, overdue: false, reopened: false, was: {}, ...over });
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 1, created_at: "2026-01-01T08:00:00+00:00", created_by: "vera", acknowledged_by: null, omitted: 0 },
+      finished: { total: 0, items: [] }, added: { total: 0, items: [] }, unlisted: { total: 0, items: [] },
+      carried: { total: 2, changed: 1, items: [
+        row(1, "Recount the bin", { state: "in_progress", priority: "high", owner: "otto", overdue: true, due_date: "2025-12-30", reopened: true, was: { owner: "vera", priority: "normal", state: "open" } }),
+        row(2, "Call the supplier", {}),
+      ] },
+    } } : undefined));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("Still open from the handoff (2), 1 changed"));
+    const [changed, same] = [...card.querySelectorAll("li")];
+    expect(changed).toHaveTextContent("overdue");
+    expect(changed).toHaveTextContent("reopened since");
+    expect(changed).toHaveTextContent("priority now high, was normal");
+    expect(changed).toHaveTextContent("owner was vera");
+    expect(changed).toHaveTextContent("was open");
+    expect(same).not.toHaveTextContent(/was|overdue|reopened/);
+    expect(card).toHaveTextContent("stock risks are not compared");
+  });
+
+  it("says when due dates and escalations moved, when nothing carried changed, and what has no earlier copy to compare", async () => {
+    const row = (id: number, title: string, over: object) => ({ id, title, state: "open", priority: "normal", owner: null, due_date: null, overdue: false, reopened: false, escalation_waiting: false, was: {}, ...over });
+    const respond = (body: object): Handler => (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 1, created_at: "2026-01-01T08:00:00+00:00", created_by: "vera", acknowledged_by: null, omitted: 0 },
+      finished: { total: 0, items: [] }, added: { total: 0, items: [] }, unlisted: { total: 0, items: [] }, carried: { total: 0, changed: 0, items: [] }, ...body,
+    } } : undefined;
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], respond({
+      finished: { total: 1, items: [row(9, "Done twice", { state: "done", reopened: true })] },
+      carried: { total: 2, changed: 2, items: [
+        row(1, "Moved", { due_date: "2026-03-01", escalation_waiting: true, was: { due_date: "2026-01-01", escalation_waiting: false } }),
+        row(2, "Cleared", { was: { due_date: null, escalation_waiting: true } }),
+      ] },
+      unlisted: { total: 1, items: [row(3, "Came back", { reopened: true })] },
+    })));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("due date was 2026-01-01"));
+    expect(card).toHaveTextContent("escalation raised since");
+    expect(card).toHaveTextContent("had no due date");
+    expect(card).toHaveTextContent("escalation no longer waiting");
+    expect(card).toHaveTextContent("reopened, then closed again");
+    expect(card).toHaveTextContent("The handoff holds no copy of these, so how they changed is not known.");
+  });
+
+  it("states that nothing carried over changed, naming what was compared", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 1, created_at: "2026-01-01T08:00:00+00:00", created_by: "vera", acknowledged_by: null, omitted: 0 },
+      finished: { total: 0, items: [] }, added: { total: 0, items: [] }, unlisted: { total: 0, items: [] },
+      carried: { total: 1, changed: 0, items: [{ id: 1, title: "Same", state: "open", priority: "normal", owner: null, due_date: null, was: {} }] },
+    } } : undefined));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("None differs now from the handoff in owner, priority, state, due date or waiting escalation"));
+  });
+
+  it("says what changed since the latest handoff and who owns what is left", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 4, created_at: "2026-01-01T18:00:00+00:00", created_by: "someone", acknowledged_by: null, omitted: 0 },
+      ...nothing, finished: { total: 3, items: [row(1, "Counted the shelf", "done", "pat")] }, carried: { total: 12, items: [row(2, "Call the supplier")] } } } : undefined));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("Compared with handoff 4, written 2026-01-01 18:00 UTC by someone, not yet acknowledged"));
+    expect(card).toHaveTextContent("Finished or cancelled since (3)");
+    expect(card).toHaveTextContent("Counted the shelf (done, pat)");
+    expect(card).toHaveTextContent("Still open from the handoff (12)");
+    expect(card).toHaveTextContent("Call the supplier (open, no owner)");
+    expect(card).toHaveTextContent("2 more not shown");
+    expect(card).toHaveTextContent("11 more: open the task list");
+    expect(within(card).getAllByRole("link", { name: "open the task list" })).toHaveLength(1);
+    expect(card).toHaveTextContent("New since and still open (0)");
+    expect(card).not.toHaveTextContent("not listed in it");
+  });
+
+  it("does not claim that nothing changed when there is no handoff to compare with", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"]));
+    expect(await screen.findByText(/Nothing to compare with: no handoff is recorded/)).toBeInTheDocument();
+    expect(screen.queryByText(/Finished or cancelled since/)).not.toBeInTheDocument();
   });
 
   it("drops the handoffs it showed once membership is withdrawn", async () => {
