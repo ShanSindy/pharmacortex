@@ -172,6 +172,21 @@ def _refuse(session: Session, user: m.User, task_id: int | None, location_id: st
     return HTTPException(403, reason)
 
 
+def open_follow_up(session: Session, location: str, med_id: str | None, po_id: str | None, recommendation_id: int | None) -> int | None:
+    """The unfinished task already following the same evidence: the same order, or any recommendation for the same item (advice is regenerated under new numbers).
+    Takes a lock on that evidence until the transaction ends, so two people cannot both find none."""
+    if po_id is None and recommendation_id is None:
+        return None
+    key = f"task-follow-up:{location}:{po_id or 'advice:' + str(med_id)}"
+    session.execute(select(func.pg_advisory_xact_lock(func.hashtext(key))))
+    same = m.Task.po_id == po_id if po_id is not None else and_(m.Task.recommendation_id.is_not(None), m.Task.med_id == med_id)
+    return session.scalar(select(m.Task.id).where(m.Task.location_id == location, m.Task.state.in_(UNFINISHED), same).order_by(m.Task.id).limit(1))
+
+
+def _already_followed(task_id: int) -> HTTPException:
+    return HTTPException(409, {"message": f"task {task_id} is already following this up; add to it instead of raising another", "task_id": task_id, "existing": True})
+
+
 def create(session: Session, user: m.User, body: NewTask) -> dict[str, Any]:
     if session.get(m.Location, body.location_id) is None:
         raise HTTPException(422, "unknown location")
@@ -208,6 +223,11 @@ def create(session: Session, user: m.User, body: NewTask) -> dict[str, Any]:
         med_id = record.med_id
     if med_id is not None and session.get(m.Medication, med_id) is None:
         raise HTTPException(422, "unknown medication")
+    existing = open_follow_up(session, body.location_id, med_id, body.po_id, body.recommendation_id)
+    if existing is not None:
+        if (again := repeated()) is not None:        # this very submission, sent twice at once
+            return again
+        raise _already_followed(existing)
     t = m.Task(location_id=body.location_id, med_id=med_id, kind=body.kind, priority=body.priority, title=body.title, state="open", due_date=body.due_date,
                recommendation_id=body.recommendation_id, po_id=body.po_id, source_data_date=repo.data_as_of(session), created_by=user.id, request_id=body.request_id, request_hash=fingerprint, version=1)
     session.add(t)
@@ -244,6 +264,9 @@ def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[s
         raise HTTPException(409, f"a task that is {t.state.replace('_', ' ')} cannot take the action '{action}'")
     if action in NEEDS_NOTE and body.note is None:
         raise HTTPException(422, f"the action '{action}' needs a note")
+
+    if action == "reopen" and (other := open_follow_up(session, location, t.med_id, t.po_id, t.recommendation_id)) is not None:
+        raise _already_followed(other)
 
     before, extra = t.state, {}
     now = dt.datetime.now(dt.UTC)
@@ -305,7 +328,7 @@ def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[s
 
 
 def listing(session: Session, user: m.User, *, location: str | None, state: str, kind: str | None, priority: str | None, mine: bool, overdue: bool,
-            escalated: bool, page: int, size: int) -> dict[str, Any]:
+            escalated: bool, page: int, size: int, med_id: str | None = None) -> dict[str, Any]:
     if location is not None and session.get(m.Location, location) is None:
         raise HTTPException(404, "location not found")       # an empty list would read as "no tasks there"
     scope = granted_locations(session, user)
@@ -320,6 +343,8 @@ def listing(session: Session, user: m.User, *, location: str | None, state: str,
         where.append(m.Task.state.in_(UNFINISHED))
     elif state != "all":
         where.append(m.Task.state == state)
+    if med_id:
+        where.append(m.Task.med_id == med_id)
     if kind:
         where.append(m.Task.kind == kind)
     if priority:
@@ -361,9 +386,10 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
     def tasks(p: Annotated[Any, Depends(viewer)], session: Session_, location: Annotated[str | None, Query(max_length=16, pattern=IDENTIFIER)] = None,
               state: Annotated[Literal["unfinished", "all", "open", "in_progress", "done", "cancelled"], Query()] = "unfinished",
               kind: Kind | None = None, priority: Priority | None = None, mine: bool = False, overdue: bool = False, escalated: bool = False,
-              page_no: Annotated[int, Query(alias="page", ge=1, le=100_000)] = 1, page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 25) -> dict:
+              page_no: Annotated[int, Query(alias="page", ge=1, le=100_000)] = 1, page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 25,
+              med: Annotated[str | None, Query(max_length=16, pattern=IDENTIFIER)] = None) -> dict:
         return listing(session, user_of(session, p.username), location=location, state=state, kind=kind, priority=priority, mine=mine, overdue=overdue,
-                       escalated=escalated, page=page_no, size=page_size)
+                       escalated=escalated, page=page_no, size=page_size, med_id=med)
 
     @app.get("/tasks/access")
     def access(p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:

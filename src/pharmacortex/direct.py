@@ -8,6 +8,8 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy.exc import TimeoutError as PoolTimeout
+
 from . import claims, insights, intent
 from .tools import ToolBox, ToolError
 
@@ -217,6 +219,8 @@ def answer(asked: intent.Intent, toolbox: ToolBox, question: str, forecast: Fore
             verified["answer"] += f"\nSome stock of {', '.join(short)} has no lot record, so its figure may understate what will expire."
     except ToolError as e:
         return refuse(str(e))
+    except PoolTimeout:                      # the service is busy, which is not a statement about the records
+        raise
     except Exception:                        # noqa: BLE001
         logging.getLogger(__name__).warning("direct answer failed", exc_info=True)
         return refuse("the figure could not be computed from the current records")

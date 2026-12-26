@@ -50,7 +50,8 @@ def test_supported_forms_are_understood(question, kind):
 def test_every_example_on_the_assistant_page_is_a_supported_question():
     page = (Path(__file__).resolve().parents[1] / "frontend/src/pages/AssistantPage.tsx").read_text(encoding="utf-8")
     examples = json.loads(page.split("const EXAMPLES = ", 1)[1].split(";", 1)[0])
-    assert examples and [q for q in examples if intent.parse(q) is None or intent.parse(q).missing] == []
+    from pharmacortex.api import task_questions as recorded
+    assert examples and [q for q in examples if recorded.parse(q) is None and (intent.parse(q) is None or intent.parse(q).missing)] == []
 
 
 UNSUPPORTED = [
