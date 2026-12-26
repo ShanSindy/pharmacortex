@@ -13,12 +13,14 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
 
 from .. import assistant, insights, lifecycle
 from ..assistant_metrics import METRICS
 from ..reco_readiness import read_snapshot
 from . import (
+    access,
     audit,
     db,
     evaluation,
@@ -32,10 +34,12 @@ from . import (
     throttle,
 )
 from . import models as m
+from .routing import ReleasingRoute
 
 LOCKOUT_AFTER = 5
 LOCKOUT_MINUTES = 15
 SessionDep = Annotated[Session, Depends(db.get_session)]
+log = logging.getLogger("pharmacortex.api")
 
 
 class Principal(BaseModel):
@@ -47,6 +51,7 @@ def create_app() -> FastAPI:
     throttle.config()      # a bad throttle setting stops startup instead of failing every login later
     app = FastAPI(title="PharmaCortex API", version="0.1.0", docs_url="/docs", redoc_url=None,
                   description="Synthetic-data pharmacy operations intelligence. Advisory only; not clinical software.")
+    app.router.route_class = ReleasingRoute      # before any route is added
 
     @app.middleware("http")
     async def headers(request: Request, call_next: Callable) -> Any:
@@ -59,10 +64,19 @@ def create_app() -> FastAPI:
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
         return JSONResponse({"error": {"code": exc.status_code, "message": exc.detail}}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
+    # Both handlers are plain functions on purpose: they then run in a worker thread. A blocking database write on the event loop stalls every request.
+    @app.exception_handler(PoolTimeout)
+    def busy(request: Request, exc: PoolTimeout) -> JSONResponse:
+        log.warning("no database connection was free (%s) path=%s", db.engine().pool.status(), request.url.path)      # counts and the path: no parameters, body, user or token
+        return JSONResponse({"error": {"code": 503, "message": "the service is busy; try again"}}, status_code=503, headers={"Retry-After": "2"})
+
     @app.exception_handler(Exception)
-    async def unhandled(request: Request, exc: Exception) -> JSONResponse:
+    def unhandled(request: Request, exc: Exception) -> JSONResponse:
         rid = uuid.uuid4().hex[:12]
-        audit.record(None, "unhandled_error", outcome="error", request_id=rid, path=request.url.path, type=type(exc).__name__)
+        try:
+            audit.record(None, "unhandled_error", outcome="error", request_id=rid, path=request.url.path, type=type(exc).__name__)
+        except Exception as failed:    # noqa: BLE001  (the database may be what failed; the caller still gets the answer and the log gets the id)
+            log.error("unhandled error %s (%s) could not be recorded: %s", rid, type(exc).__name__, type(failed).__name__)
         return JSONResponse({"error": {"code": 500, "message": "internal error", "request_id": rid}}, status_code=500)
 
     def current(request: Request) -> Principal:
@@ -80,17 +94,19 @@ def create_app() -> FastAPI:
             user = session.scalar(select(m.User).where(m.User.username == p.username))
             if user is None or not user.is_active:                 # role comes from the DB, not from the token
                 raise HTTPException(401, "account unavailable")
-            if security.RANK.get(user.role, 0) < security.RANK[role]:
-                audit.record(user.username, "forbidden", outcome="denied", required=role)
+            who = Principal(username=user.username, role=user.role)
+            session.commit()          # ends the read: the pooled connection goes back before the endpoint does anything slow
+            if security.RANK.get(who.role, 0) < security.RANK[role]:
+                audit.record(who.username, "forbidden", outcome="denied", required=role)
                 raise HTTPException(403, "insufficient role")
-            return Principal(username=user.username, role=user.role)
+            return who
         return dep
 
     viewer, analyst, admin = require("viewer"), require("analyst"), require("admin")
 
     def ensure_loaded(session: Session) -> None:
         if not services.STATE.ready():
-            services.STATE.refresh(session)
+            services.STATE.load_if_empty(session)
         if not services.STATE.ready():
             raise HTTPException(503, "no data loaded; run the seed command")
 
@@ -305,7 +321,7 @@ def create_app() -> FastAPI:
     @app.get("/recommendations")
     def recommendations(p: Annotated[Principal, Depends(viewer)], session: SessionDep, status: str | None = None) -> dict:
         if not services.STATE.ready():
-            services.STATE.refresh(session)        # the list itself needs no snapshot, so an empty database is not an error here
+            services.STATE.load_if_empty(session)        # the list itself needs no snapshot, so an empty database is not an error here
         stmt = select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(200)
         if status:
             stmt = stmt.where(m.Recommendation.status == status)
@@ -321,6 +337,7 @@ def create_app() -> FastAPI:
         elif repo.data_signature(session) != services.STATE.signature:       # the data changed after this process read it
             est = {k: {"p": None, "evidence": "stale_snapshot"} for k in series}
         else:
+            session.commit()                                      # everything needed is read: compute without a connection
             est = {k: services.current_stockout_estimate(*k) for k in series}
         none = {"p": None, "evidence": None}
         return {"advisory_only": True, "estimate_data_date": str(data_date) if data_date else None, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
@@ -438,6 +455,7 @@ def create_app() -> FastAPI:
         return {"passed": all(checks.values()), "checks": checks}
 
     tasks.register_routes(app, viewer)
+    access.register_routes(app, admin)
     handoffs.register_routes(app, viewer)
 
     # ---- assistant -----------------------------------------------------------------------------
@@ -460,6 +478,7 @@ def create_app() -> FastAPI:
         open_tasks = None
         if category == "tasks" and location_id and session.get(m.Location, location_id) is not None:      # an unknown one is refused by the query itself
             open_tasks = tasks.lookup_rows(session, session.scalars(select(m.User).where(m.User.username == p.username)).one(), location_id, insights.ROW_LIMIT, med_id)
+        session.commit()          # the records are read: compute without a connection (a forecast reads again when it needs to)
         try:
             return insights.query(services.STATE.snap, category, location_id=location_id, med_id=med_id, supplier_id=supplier_id, days=days, cover_days=cover_days, threshold=services.P_THRESHOLD,
                                   forecast=lambda loc, med: services.forecast(session, loc, med), recommendations=rows, tasks=open_tasks)
@@ -486,6 +505,7 @@ def create_app() -> FastAPI:
         out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session),
                             llm_enabled=settings.assistant_llm_enabled(), structured=True,
                             forecast=lambda loc, med: services.forecast(session, loc, med))
+        session.rollback()        # nothing was written here, and the record below takes its own connection
         audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"], repaired=out.get("repaired", False),
                      reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200],
                      location=body.location, status=out.get("status"))
