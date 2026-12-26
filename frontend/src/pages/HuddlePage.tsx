@@ -26,7 +26,7 @@ function TaskSummary({ title, filter, query, location, none, who }: { title: str
       {data && query === "overdue" && <p className="muted small">Judged against today, {data.today} (UTC).</p>}
       {data && data.total > 0 && (
         <>
-          <ul>{data.items.map((t) => <li key={t.id}>{t.location_id}: {t.title} <span className="muted small">({t.owner ?? "no owner"}{t.due_date && `, due ${t.due_date}`})</span></li>)}</ul>
+          <ul>{data.items.map((t) => <li key={t.id}>{t.location_id}: <Link to={`/tasks?task=${t.id}`}>{t.title}</Link> <span className="muted small">({t.owner ?? "no owner"}{t.due_date && `, due ${t.due_date}`})</span></li>)}</ul>
           <Link to={`/tasks${qs({ location, ...(query ? { [query]: "1" } : {}) })}`}>{!query ? "Open the task list" : data.total > SHOWN ? `See all ${data.total} in tasks` : "Open in tasks"}</Link>
         </>
       )}
@@ -79,7 +79,7 @@ function SinceHandoff({ location, who }: { location: string; who: Membership }) 
               {key === "unlisted" && <p className="muted small">The handoff holds no copy of these, so how they changed is not known.</p>}
               {data[key].total > 0 && (
                 <ul>
-                  {data[key].items.map((i) => <li key={i.id}>{i.title} <span className="muted small">({stateName(i.state)}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span>{differences(i) && <span className="small"> — {differences(i)}</span>}</li>)}
+                  {data[key].items.map((i) => <li key={i.id}><Link to={`/tasks?task=${i.id}`}>{i.title}</Link> <span className="muted small">({stateName(i.state)}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span>{differences(i) && <span className="small"> — {differences(i)}</span>}</li>)}
                   {/* the task list opens on unfinished work, so it is offered only where the rest are unfinished */}
                   {data[key].total > data[key].items.length && <li>{data[key].total - data[key].items.length} more{key === "finished" ? " not shown" : <>: <Link to={`/tasks${qs({ location })}`}>open the task list</Link></>}</li>}
                 </ul>
@@ -101,7 +101,7 @@ function HandoffEntry({ h, access, onAcknowledge, busy }: { h: Handoff; access: 
       <details>
         <summary>{h.items.length + h.omitted} unfinished tasks in handoff {h.id}</summary>
         <ul>{h.items.map((i) => (
-          <li key={i.task_id}>{i.title} <span className="muted small">({i.priority}, {i.state === "in_progress" ? "in progress" : i.state}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`}{i.escalation_waiting && ", escalation waiting"})</span></li>
+          <li key={i.task_id}><Link to={`/tasks?task=${i.task_id}`}>{i.title}</Link> <span className="muted small">({i.priority}, {i.state === "in_progress" ? "in progress" : i.state}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`}{i.escalation_waiting && ", escalation waiting"})</span></li>
         ))}</ul>
         {h.omitted > 0 && <p className="muted">{h.omitted} more were not copied into this handoff.</p>}
       </details>

@@ -239,7 +239,7 @@ export default function TasksPage() {
   const [escalated, setEscalated] = useState(params.get("escalated") === "1");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(!!params.get("recommendation") || !!params.get("kind"));      // opened from the evidence that prompts it
-  const [active, setActive] = useState<number | null>(null);
+  const [active, setActive] = useState<number | null>(() => (/^[1-9]\d{0,8}$/.test(params.get("task") ?? "") ? Number(params.get("task")) : null));      // a link to one task
   const [msg, setMsg] = useState<string | null>(null);
   const size = 25;
   const access = useApi<Access>("/tasks/access");
@@ -284,7 +284,7 @@ export default function TasksPage() {
       {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
       {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id) => { leaveForm(); setMsg(m); setActive(id); reload(); }} />}
-      {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onRefused={reloadAccess} onClose={() => setActive(null)} />}
+      {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onRefused={reloadAccess} onClose={() => { setActive(null); if (params.get("task")) setParams({}, { replace: true }); }} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
       {data && !error && !nowhere && scope === mine_ && (

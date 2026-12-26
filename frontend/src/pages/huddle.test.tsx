@@ -28,6 +28,15 @@ function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Ha
 const posted = (calls: { url: string; init?: RequestInit }[]) => calls.filter((c) => c.init?.method === "POST" && c.url.startsWith("/api/handoffs"));
 
 describe("huddle page", () => {
+  it("links each task it names to that task", async () => {
+    const item = { id: 7, location_id: "LOC-A", title: "Refill shelf", state: "open", priority: "urgent", owner: null, due_date: null };
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) =>
+      url.startsWith("/api/tasks?") && url.includes("overdue=true") ? { status: 200, body: { items: [item], total: 1, locations: ["LOC-A"], today: "2026-01-02" } } : undefined));
+    const card = await screen.findByRole("region", { name: "Overdue tasks" });
+    await waitFor(() => expect(card.querySelector("a[href='/tasks?task=7']")).toHaveTextContent("Refill shelf"));
+    expect(document.querySelectorAll("a[href='/tasks?task=7']")).toHaveLength(2);      // and the same task inside the recorded handoff
+  });
+
   it("shows the handoff as it was recorded", async () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"]));
     expect(await screen.findByText("Fridge check open")).toBeInTheDocument();
