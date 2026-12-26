@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { signInAs, type Handler } from "../test/harness";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -50,22 +50,24 @@ describe("huddle page", () => {
   it("says what changed since the latest handoff and who owns what is left", async () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
       location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 4, created_at: "2026-01-01T18:00:00+00:00", created_by: "someone", acknowledged_by: null, omitted: 0 },
-      ...nothing, finished: { total: 1, items: [row(1, "Counted the shelf", "done", "pat")] }, carried: { total: 12, items: [row(2, "Call the supplier")] } } } : undefined));
+      ...nothing, finished: { total: 3, items: [row(1, "Counted the shelf", "done", "pat")] }, carried: { total: 12, items: [row(2, "Call the supplier")] } } } : undefined));
     const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
     await waitFor(() => expect(card).toHaveTextContent("Compared with handoff 4, written 2026-01-01 18:00 UTC by someone, not yet acknowledged"));
-    expect(card).toHaveTextContent("Finished since (1)");
+    expect(card).toHaveTextContent("Finished or cancelled since (3)");
     expect(card).toHaveTextContent("Counted the shelf (done, pat)");
     expect(card).toHaveTextContent("Still open from the handoff (12)");
     expect(card).toHaveTextContent("Call the supplier (open, no owner)");
-    expect(card).toHaveTextContent("11 more");
-    expect(card).toHaveTextContent("New since (0)");
+    expect(card).toHaveTextContent("2 more not shown");
+    expect(card).toHaveTextContent("11 more: open the task list");
+    expect(within(card).getAllByRole("link", { name: "open the task list" })).toHaveLength(1);
+    expect(card).toHaveTextContent("New since and still open (0)");
     expect(card).not.toHaveTextContent("not listed in it");
   });
 
   it("does not claim that nothing changed when there is no handoff to compare with", async () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"]));
-    expect(await screen.findByText(/Nothing to compare with/)).toBeInTheDocument();
-    expect(screen.queryByText(/Finished since/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Nothing to compare with: no handoff is recorded/)).toBeInTheDocument();
+    expect(screen.queryByText(/Finished or cancelled since/)).not.toBeInTheDocument();
   });
 
   it("drops the handoffs it showed once membership is withdrawn", async () => {

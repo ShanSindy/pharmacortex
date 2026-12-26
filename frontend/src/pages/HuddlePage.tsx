@@ -40,7 +40,7 @@ interface Changes {
   handoff: { id: number; created_at: string; created_by: string; acknowledged_by: string | null; omitted: number } | null;
   finished: { total: number; items: Changed[] }; added: { total: number; items: Changed[] }; carried: { total: number; items: Changed[] }; unlisted: { total: number; items: Changed[] };
 }
-const GROUPS = [["finished", "Finished since"], ["added", "New since"], ["carried", "Still open from the handoff"], ["unlisted", "Open but not listed in it"]] as const;
+const GROUPS = [["finished", "Finished or cancelled since"], ["added", "New since and still open"], ["carried", "Still open from the handoff"], ["unlisted", "Open but not listed in it"]] as const;
 
 function SinceHandoff({ location, who }: { location: string; who: Membership }) {
   const { data, error, reload } = useScoped<Changes>(`/handoffs/since${qs({ location })}`, who);
@@ -51,7 +51,7 @@ function SinceHandoff({ location, who }: { location: string; who: Membership }) 
       <h2>{title}</h2>
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {!data && !error && <Loading />}
-      {data && !h && <p className="muted">Nothing to compare with: no handoff has been written here.</p>}
+      {data && !h && <p className="muted">Nothing to compare with: no handoff is recorded here.</p>}
       {data && h && (
         <>
           <p className="muted small">Compared with handoff {h.id}, written {when(h.created_at)} by {h.created_by}, {h.acknowledged_by ? `acknowledged by ${h.acknowledged_by}` : "not yet acknowledged"}. Recorded tasks only, as they are now.</p>
@@ -62,7 +62,8 @@ function SinceHandoff({ location, who }: { location: string; who: Membership }) 
               {data[key].total > 0 && (
                 <ul>
                   {data[key].items.map((i) => <li key={i.id}>{i.title} <span className="muted small">({i.state === "in_progress" ? "in progress" : i.state}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span></li>)}
-                  {data[key].total > data[key].items.length && <li>{data[key].total - data[key].items.length} more: <Link to={`/tasks${qs({ location })}`}>open the task list</Link></li>}
+                  {/* the task list opens on unfinished work, so it is offered only where the rest are unfinished */}
+                  {data[key].total > data[key].items.length && <li>{data[key].total - data[key].items.length} more{key === "finished" ? " not shown" : <>: <Link to={`/tasks${qs({ location })}`}>open the task list</Link></>}</li>}
                 </ul>
               )}
             </div>

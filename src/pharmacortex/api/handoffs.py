@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import func, select, text
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -132,24 +132,24 @@ def changes(session: Session, location_id: str) -> dict[str, Any]:
     """Tasks of a location sorted by what happened since its latest handoff. The caller has checked membership. Derived from the tasks and their history as they
     are now; nothing is stored and nothing is inferred about work nobody recorded."""
     h = session.scalar(select(m.Handoff).where(m.Handoff.location_id == location_id).order_by(m.Handoff.id.desc()).limit(1))
-    found: dict[str, list[m.Task]] = {"finished": [], "added": [], "carried": [], "unlisted": []}
+    groups: dict[str, tuple[int, list[m.Task]]] = {name: (0, []) for name in ("finished", "added", "carried", "unlisted")}
     if h is not None:
-        listed = {i["task_id"] for i in h.items}
-        ended = select(m.TaskEvent.task_id).where(m.TaskEvent.action.in_(("complete", "cancel")), m.TaskEvent.at > h.created_at)
-        rows = session.scalars(select(m.Task).where(m.Task.location_id == location_id, m.Task.state.in_(tasks.UNFINISHED) | m.Task.id.in_(ended) | m.Task.id.in_(listed))
-                               .order_by(tasks.PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id))
-        for task in rows:
-            if task.state in tasks.CLOSED:
-                found["finished"].append(task)
-            elif task.id in listed:
-                found["carried"].append(task)
-            else:       # not listed: raised since, or (rarely) reopened, recorded while the handoff was written, or left out of a full one
-                found["added" if task.created_at > h.created_at else "unlisted"].append(task)
-    who = tasks.names(session, {t.owner_id for rows_ in found.values() for t in rows_[:SHOWN] if t.owner_id})
+        listed = m.Task.id.in_([i["task_id"] for i in h.items])
+        ended = exists().where(m.TaskEvent.task_id == m.Task.id, m.TaskEvent.action.in_(("complete", "cancel")), m.TaskEvent.at > h.created_at)
+        unfinished, since = m.Task.state.in_(tasks.UNFINISHED), m.Task.created_at > h.created_at
+        urgency = (tasks.PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id)
+        # not listed: raised since, or (rarely) reopened, recorded while the handoff was being written, or left out of a full one
+        for name, condition, order in (("finished", m.Task.state.in_(tasks.CLOSED) & (listed | ended), (m.Task.updated_at.desc(), m.Task.id.desc())),
+                                       ("added", unfinished & ~listed & since, urgency), ("carried", unfinished & listed, urgency),
+                                       ("unlisted", unfinished & ~listed & ~since, urgency)):
+            where = (m.Task.location_id == location_id, condition)
+            total = session.scalar(select(func.count()).select_from(m.Task).where(*where)) or 0
+            groups[name] = (total, list(session.scalars(select(m.Task).where(*where).order_by(*order).limit(SHOWN))) if total else [])
+    who = tasks.names(session, {t.owner_id for _, rows in groups.values() for t in rows if t.owner_id})
     reference = None if h is None else {k: v for k, v in views(session, [h])[0].items() if k in ("id", "created_at", "created_by", "acknowledged_by", "omitted")}
     return {"location_id": location_id, "handoff": reference,
-            **{name: {"total": len(rows_), "items": [{"id": t.id, "title": t.title, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
-                                                       "due_date": str(t.due_date) if t.due_date else None} for t in rows_[:SHOWN]]} for name, rows_ in found.items()}}
+            **{name: {"total": total, "items": [{"id": t.id, "title": t.title, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
+                                                  "due_date": str(t.due_date) if t.due_date else None} for t in rows]} for name, (total, rows) in groups.items()}}
 
 
 def register_routes(app: FastAPI, viewer: Any) -> None:

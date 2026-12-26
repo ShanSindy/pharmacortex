@@ -84,6 +84,19 @@ def test_long_lists_are_cut_but_counted(client, world, monkeypatch):
     assert added["total"] == 3 and len(added["items"]) == 2
 
 
+def test_work_left_out_of_a_full_handoff_is_not_called_new_and_finished_work_is_latest_first(client, world, monkeypatch):
+    from pharmacortex.api import handoffs
+    monkeypatch.setattr(handoffs, "MAX_ITEMS", 1)
+    first = ok(make(client, world, title="Listed", priority="urgent"))
+    second = ok(make(client, world, title="Left out"))
+    assert hand(client, world)["omitted"] == 1
+    assert titles(ok(since(client, world))["unlisted"]["items"]) == ["Left out"]
+    finish(client, world, first)
+    finish(client, world, second, "cancel")
+    out = ok(since(client, world))
+    assert titles(out["finished"]["items"]) == ["Left out", "Listed"] and out["handoff"]["omitted"] == 1 and out["unlisted"]["total"] == 0
+
+
 def test_membership_is_required_and_revocation_applies_at_once(client, world):
     hand(client, world)
     assert since(client, world, who="ana").status_code == 403
