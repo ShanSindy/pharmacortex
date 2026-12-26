@@ -3,21 +3,22 @@
 Everything here runs on one machine against generated synthetic data. No real patient or pharmacy data is involved, nothing is sent anywhere, and the system never places an order: a recommendation is advice that a person accepts or rejects, and that decision is recorded for audit only. Setup commands are in `docs/operations.md`; exact PowerShell commands for an isolated demonstration database that never touches the development database are in `docs/owner-acceptance-walkthrough.md`; `PY` is `.venv/Scripts/python` on Windows or `.venv/bin/python` elsewhere.
 
 ## A ready-made synthetic operation
-On a freshly seeded local database with no accounts yet:
 ```
-PY -m pharmacortex.cli demo
+cd frontend && npm run build && cd ..
+PY tools/demo.py start     # http://127.0.0.1:8012/ ; Ctrl+C stops the server
+PY tools/demo.py reset     # drop the demonstration and its passwords, to start over
+PY tools/dev_db.py stop    # when finished with the local database server altogether
 ```
-It creates `demo_technician` (team member at LOC-A), `demo_supervisor` (supervises LOC-A), `demo_coordinator` (analyst, member at LOC-A and LOC-B) and `demo_admin`,
-with tasks that are open, claimed, overdue, escalated and finished, and one handoff to acknowledge. Each account gets its own generated password, written to
-`.local/secrets/demo_scenario_users.json` (git-ignored) and never printed.
+`start` uses a database of its own, `pharmacortex_demo`, so it does not touch the development or test databases. The first run creates it, seeds synthetic data and adds the accounts; later runs keep what was done in it. If a run was cut off partway, `start` says to `reset`.
+
+The accounts are `demo_technician` (team member at LOC-A), `demo_supervisor` (supervises LOC-A), `demo_coordinator` (analyst, member at LOC-A and LOC-B) and `demo_admin`, with tasks that are open, claimed, overdue, escalated and finished, and one handoff to acknowledge. Each gets its own generated password, written to `.local/demo/demo_scenario_users.json` (git-ignored) and never printed. (`PY -m pharmacortex.cli demo` adds the same accounts to whatever local database is configured, if it has none.)
 
 **Demonstration is not operation.** The command refuses a database that has any account, task, handoff or team membership, one that is not on this machine, and a
 shell where secrets are mounted as in a deployment. It never overwrites an earlier password file: move or delete that one first. Do not create these accounts on a
 system anyone relies on; there, create named users and grant each the locations they need. Outside this command nothing is granted by default: a new
 non-administrator account sees no tasks. On Windows the password file is protected only by the permissions of the folder it is in.
 
-If a run is interrupted it removes what it made and can be run again. If the process is killed outright, or the removal itself fails, drop and recreate that demonstration database and delete the
-password file.
+If loading is interrupted it removes what it made and can be run again.
 
 ## What was actually executed (2026-12-21, main at 7c756fe)
 The backend steps below were run against a real local server and the project-local dev database with synthetic data, **through the HTTP API with curl, not through the browser**: migrations (already at head), `seed` (78,840 demand rows, 18,884 lots, 6,474 purchase orders), `create-user` for an analyst, a viewer and an admin, login for all three, **Generate recommendations** (5 created), the pending list with stored readiness (1 ready, 4 ready with limitations; the limitation was the forecast-uncertainty check), the overview queue and open purchase orders (36 open orders, 5,526 units, 1 past its expected date), a viewer's review attempt (403), an analyst's accept with a note (200), a second review of the same item (409 conflict), the accepted item with reviewer and note in the list, the audit log showing `recommendation.review`, `forbidden`, `recommendations.generate` and logins, and the assistant with the local model stopped (labelled deterministic fallback: `model unavailable or failed`). The browser screens described in section 2 were exercised by the CI browser tests (Playwright and axe) on earlier commits, not by me for this walkthrough, and no screenshots were taken. The review history columns (created and reviewed times) arrive with the pull request that adds them. Evaluation reproduction commands in `docs/evaluation-reproduction.md` were not rerun for this document.
