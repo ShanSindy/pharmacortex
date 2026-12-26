@@ -241,7 +241,10 @@ export default function TasksPage() {
   const [creating, setCreating] = useState(!!params.get("recommendation") || !!params.get("kind"));      // opened from the evidence that prompts it
   // the open task is named in the address, so a link, a reload and the panel agree
   const active = /^[1-9]\d{0,8}$/.test(params.get("task") ?? "") ? Number(params.get("task")) : null;
+  const onPage = useRef(true);      // a save that answers after the reader has left must not bring them back
+  useEffect(() => { onPage.current = true; return () => { onPage.current = false; }; }, []);
   const show = (id: number | null, drop: string[] = []) => {
+    if (!onPage.current) return;
     const next = new URLSearchParams(params);
     for (const key of ["task", ...drop]) next.delete(key);
     if (id !== null) next.set("task", String(id));
