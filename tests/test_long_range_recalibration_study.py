@@ -27,3 +27,19 @@ def test_the_interval_score_charges_width_and_misses():
     got = study.score(low, high, actual)
     assert got["coverage"] == 0.5 and got["width"] == 2.0 and got["interval_score"] == 2.0 + (2 / 0.2 * 2) / 2
     assert got["short_units_at_upper"] == 1.0 and got["excess_units_at_upper"] == 0.5
+
+
+def test_each_forecast_is_placed_by_when_its_28_days_fall_against_the_change():
+    change = np.array([600])
+    days = [571, 572, 599, 600, 627, 628, 655, 656]           # a forecast made on day t covers days t+1 to t+28
+    got = [study.phase(np.array([t]), change)[0, 0] for t in days]
+    assert got == ["before", "straddles", "straddles", "0-27 days after", "0-27 days after", "28-55 days after", "28-55 days after", "56+ days after"]
+
+
+def test_the_splits_account_for_every_scored_forecast():
+    result = study.run()
+    for scenario in ("step_up", "step_down"):
+        for method in study.METHODS:
+            whole = result["scenarios"][scenario][method]
+            assert sum(part[method]["n"] for part in result["by_timing"][scenario].values()) == whole["n"]
+    assert result["busiest_third"]["stable"]["frozen"]["n"] < result["scenarios"]["stable"]["frozen"]["n"]

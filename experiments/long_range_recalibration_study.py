@@ -27,6 +27,7 @@ import demand_change_study as change  # noqa: E402  (puts src/ on the path)
 H, NOMINAL, STEP, RECENT, GAMMA = 28, 0.8, 7, 182, 0.05
 SCENARIOS = ("stable", "step_up", "step_down", "trend", "seasonal", "censored")
 METHODS = ("frozen", "expanding", "recent", "adaptive")
+PHASES = ("before", "straddles", "0-27 days after", "28-55 days after", "56+ days after")
 
 
 def scaled(actual: np.ndarray, forecast: np.ndarray) -> np.ndarray:
@@ -66,6 +67,13 @@ def score(low: np.ndarray, high: np.ndarray, actual: np.ndarray) -> dict[str, fl
             "excess_units_at_upper": round(float(np.mean(np.maximum(hi - y, 0))), 3)}
 
 
+def phase(origins: np.ndarray, changed: np.ndarray) -> np.ndarray:
+    """[origin, series] where the forecast's days t+1..t+28 fall: all before the change, made before it but reaching past it, or made this long after it."""
+    t = origins[:, None]
+    since = t - changed[None, :]
+    return np.select([t + H < changed[None, :], since < 0, since < 28, since < 56], PHASES[:4], PHASES[4])
+
+
 def series_of(seed: int, scenario: str) -> tuple[np.ndarray, np.ndarray]:
     """(what the records say, true demand)."""
     if scenario == "censored":
@@ -77,18 +85,33 @@ def series_of(seed: int, scenario: str) -> tuple[np.ndarray, np.ndarray]:
 
 def run() -> dict:
     origins = list(range(change.TEST_FROM, change.DAYS - H, STEP))
-    out: dict = {"horizon_days": H, "nominal": NOMINAL, "seeds": list(change.SEEDS), "origins": len(origins), "scenarios": {}}
+    out: dict = {"horizon_days": H, "nominal": NOMINAL, "seeds": list(change.SEEDS), "origins": len(origins), "scenarios": {}, "by_timing": {}, "busiest_third": {}, "censored_scored_on_records": {}}
     for scenario in SCENARIOS:
         parts: dict[str, list] = {m: [] for m in METHODS}
-        actuals = []
+        actuals, changes, busy = [], [], []
         for seed in change.SEEDS:
             records, truth = series_of(seed, scenario)
             forecast = change.forecasts(pd.DataFrame(records, index=change.DATES), H)["served_fallback"]
             actuals.append(change.totals(truth, H)[origins])
+            w = change.world(seed, "stable" if scenario == "censored" else scenario)
+            changes.append(w["changed_from"])
+            busy.append(w["level"] >= np.quantile(w["level"], 2 / 3))      # the third of each seed's series with the highest base demand
             for m in METHODS:
                 parts[m].append(ranges(records, forecast, m, origins))
         actual = np.concatenate(actuals, axis=1)
-        out["scenarios"][scenario] = {m: score(np.concatenate([p[0] for p in parts[m]], axis=1), np.concatenate([p[1] for p in parts[m]], axis=1), actual) for m in METHODS}
+        both = {m: tuple(np.concatenate([p[end] for p in parts[m]], axis=1) for end in (0, 1)) for m in METHODS}
+
+        def scored(keep: np.ndarray) -> dict:
+            return {m: score(*both[m], np.where(keep, actual, np.nan)) for m in METHODS}
+
+        out["scenarios"][scenario] = scored(np.ones_like(actual, bool))
+        out["busiest_third"][scenario] = scored(np.ones_like(actual, bool) & np.concatenate(busy)[None, :])
+        if scenario == "censored":                                   # the same ranges, scored against what was recorded instead of true demand
+            seen = np.concatenate([change.totals(series_of(seed, scenario)[0], H)[origins] for seed in change.SEEDS], axis=1)
+            out["censored_scored_on_records"] = {m: score(*both[m], seen) for m in METHODS}
+        if changes[0] is not None:
+            when = phase(np.array(origins), np.concatenate(changes))
+            out["by_timing"][scenario] = {name: scored(when == name) for name in PHASES}
     return out
 
 
