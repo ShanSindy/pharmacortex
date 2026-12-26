@@ -9,6 +9,9 @@ const handoff = {
   items: [{ task_id: 7, title: "Refill shelf", kind: "restock", state: "open", priority: "urgent", owner: null, due_date: "2026-01-01", escalation_waiting: false }],
 };
 
+const nothing = { finished: { total: 0, items: [] }, added: { total: 0, items: [] }, carried: { total: 0, items: [] }, unlisted: { total: 0, items: [] } };
+const row = (id: number, title: string, state = "open", owner: string | null = null) => ({ id, title, state, priority: "normal", owner, due_date: null });
+
 function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Handler): Handler {
   return (url, init) => {
     const done = extra?.(url, init);
@@ -17,6 +20,7 @@ function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Ha
     if (path === "/tasks/access") return { status: 200, body: { username: "test", admin: false, locations } };
     if (path === "/tasks") return { status: 200, body: { items: [], total: 0, locations, today: "2026-01-02", data_as_of: "2025-12-31" } };
     if (path === "/handoffs" && (init?.method ?? "GET") === "GET") return { status: 200, body: { items: handoffs, total: handoffs.length, page: 1, page_size: 5, locations } };
+    if (path === "/handoffs/since") return { status: 200, body: { location_id: "LOC-A", locations, handoff: null, ...nothing } };
     if (path === "/locations") return { status: 200, body: { items: [{ location_id: "LOC-A", name: "Central" }] } };
     return undefined;
   };
@@ -41,6 +45,27 @@ describe("huddle page", () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"], []));
     expect(await screen.findByText(/No handoff is recorded/)).toBeInTheDocument();
     expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
+  });
+
+  it("says what changed since the latest handoff and who owns what is left", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 4, created_at: "2026-01-01T18:00:00+00:00", created_by: "someone", acknowledged_by: null, omitted: 0 },
+      ...nothing, finished: { total: 1, items: [row(1, "Counted the shelf", "done", "pat")] }, carried: { total: 12, items: [row(2, "Call the supplier")] } } } : undefined));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("Compared with handoff 4, written 2026-01-01 18:00 UTC by someone, not yet acknowledged"));
+    expect(card).toHaveTextContent("Finished since (1)");
+    expect(card).toHaveTextContent("Counted the shelf (done, pat)");
+    expect(card).toHaveTextContent("Still open from the handoff (12)");
+    expect(card).toHaveTextContent("Call the supplier (open, no owner)");
+    expect(card).toHaveTextContent("11 more");
+    expect(card).toHaveTextContent("New since (0)");
+    expect(card).not.toHaveTextContent("not listed in it");
+  });
+
+  it("does not claim that nothing changed when there is no handoff to compare with", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"]));
+    expect(await screen.findByText(/Nothing to compare with/)).toBeInTheDocument();
+    expect(screen.queryByText(/Finished since/)).not.toBeInTheDocument();
   });
 
   it("drops the handoffs it showed once membership is withdrawn", async () => {

@@ -18,6 +18,7 @@ from . import audit, db, settings, tasks
 from . import models as m
 
 MAX_ITEMS = 200      # more than a shift can read; the rest are counted, not silently dropped
+SHOWN = 10           # rows of each kind of change; the totals are complete
 
 
 class NewHandoff(BaseModel):
@@ -127,6 +128,30 @@ def pending_or_all(session: Session, user: m.User, location: str | None, pending
     return {"items": views(session, rows), "page": page_no, "page_size": page_size, "total": total, "locations": scope}
 
 
+def changes(session: Session, location_id: str) -> dict[str, Any]:
+    """Tasks of a location sorted by what happened since its latest handoff. The caller has checked membership. Derived from the tasks and their history as they
+    are now; nothing is stored and nothing is inferred about work nobody recorded."""
+    h = session.scalar(select(m.Handoff).where(m.Handoff.location_id == location_id).order_by(m.Handoff.id.desc()).limit(1))
+    found: dict[str, list[m.Task]] = {"finished": [], "added": [], "carried": [], "unlisted": []}
+    if h is not None:
+        listed = {i["task_id"] for i in h.items}
+        ended = select(m.TaskEvent.task_id).where(m.TaskEvent.action.in_(("complete", "cancel")), m.TaskEvent.at > h.created_at)
+        rows = session.scalars(select(m.Task).where(m.Task.location_id == location_id, m.Task.state.in_(tasks.UNFINISHED) | m.Task.id.in_(ended) | m.Task.id.in_(listed))
+                               .order_by(tasks.PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id))
+        for task in rows:
+            if task.state in tasks.CLOSED:
+                found["finished"].append(task)
+            elif task.id in listed:
+                found["carried"].append(task)
+            else:       # not listed: raised since, or (rarely) reopened, recorded while the handoff was written, or left out of a full one
+                found["added" if task.created_at > h.created_at else "unlisted"].append(task)
+    who = tasks.names(session, {t.owner_id for rows_ in found.values() for t in rows_[:SHOWN] if t.owner_id})
+    reference = None if h is None else {k: v for k, v in views(session, [h])[0].items() if k in ("id", "created_at", "created_by", "acknowledged_by", "omitted")}
+    return {"location_id": location_id, "handoff": reference,
+            **{name: {"total": len(rows_), "items": [{"id": t.id, "title": t.title, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
+                                                       "due_date": str(t.due_date) if t.due_date else None} for t in rows_[:SHOWN]]} for name, rows_ in found.items()}}
+
+
 def register_routes(app: FastAPI, viewer: Any) -> None:
     Session_ = Annotated[Session, Depends(db.get_session)]
 
@@ -138,6 +163,16 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
                 pending: bool = False, page_no: Annotated[int, Query(alias="page", ge=1, le=100_000)] = 1,
                 page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 10) -> dict:
         return pending_or_all(session, user_of(session, p.username), location, pending, page_no, page_size)
+
+    @app.get("/handoffs/since")
+    def since(p: Annotated[Any, Depends(viewer)], session: Session_, location: Annotated[str, Query(max_length=16, pattern=tasks.IDENTIFIER)]) -> dict:
+        if session.get(m.Location, location) is None:
+            raise HTTPException(404, "location not found")
+        user = user_of(session, p.username)
+        scope = tasks.granted_locations(session, user)
+        if location not in scope:
+            raise _refuse(session, user, None, location)
+        return {**changes(session, location), "locations": scope}
 
     @app.get("/handoffs/{handoff_id}")
     def one(handoff_id: int, p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:

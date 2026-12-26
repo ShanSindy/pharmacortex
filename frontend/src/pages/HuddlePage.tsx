@@ -34,6 +34,45 @@ function TaskSummary({ title, filter, query, location, none, who }: { title: str
   );
 }
 
+interface Changed { id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null }
+interface Changes {
+  location_id: string; locations: string[];
+  handoff: { id: number; created_at: string; created_by: string; acknowledged_by: string | null; omitted: number } | null;
+  finished: { total: number; items: Changed[] }; added: { total: number; items: Changed[] }; carried: { total: number; items: Changed[] }; unlisted: { total: number; items: Changed[] };
+}
+const GROUPS = [["finished", "Finished since"], ["added", "New since"], ["carried", "Still open from the handoff"], ["unlisted", "Open but not listed in it"]] as const;
+
+function SinceHandoff({ location, who }: { location: string; who: Membership }) {
+  const { data, error, reload } = useScoped<Changes>(`/handoffs/since${qs({ location })}`, who);
+  const title = `Since the last handoff at ${location}`;
+  const h = data?.handoff;
+  return (
+    <section className="card" aria-label={title}>
+      <h2>{title}</h2>
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      {!data && !error && <Loading />}
+      {data && !h && <p className="muted">Nothing to compare with: no handoff has been written here.</p>}
+      {data && h && (
+        <>
+          <p className="muted small">Compared with handoff {h.id}, written {when(h.created_at)} by {h.created_by}, {h.acknowledged_by ? `acknowledged by ${h.acknowledged_by}` : "not yet acknowledged"}. Recorded tasks only, as they are now.</p>
+          {h.omitted > 0 && <p className="muted small">That handoff could not list {h.omitted} of the tasks then open; some of them may appear as not listed.</p>}
+          {GROUPS.filter(([key]) => key !== "unlisted" || data[key].total > 0).map(([key, label]) => (
+            <div key={key}>
+              <h3>{label} ({data[key].total})</h3>
+              {data[key].total > 0 && (
+                <ul>
+                  {data[key].items.map((i) => <li key={i.id}>{i.title} <span className="muted small">({i.state === "in_progress" ? "in progress" : i.state}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span></li>)}
+                  {data[key].total > data[key].items.length && <li>{data[key].total - data[key].items.length} more: <Link to={`/tasks${qs({ location })}`}>open the task list</Link></li>}
+                </ul>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 function HandoffEntry({ h, access, onAcknowledge, busy }: { h: Handoff; access: Access | null; onAcknowledge: (id: number) => void; busy: boolean }) {
   const mayAcknowledge = !h.acknowledged_by && !!access && access.locations.includes(h.location_id) && h.created_by !== access.username;
   return (
@@ -52,7 +91,7 @@ function HandoffEntry({ h, access, onAcknowledge, busy }: { h: Handoff; access: 
   );
 }
 
-function Handoffs({ location, who }: { location: string; who: Membership }) {
+function Handoffs({ location, who, onChanged }: { location: string; who: Membership; onChanged: () => void }) {
   const access = who.data;
   const { client } = useSession();
   const [page, setPage] = useState(1);
@@ -72,7 +111,7 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
   async function run(work: () => Promise<string>) {
     setBusy(true); setErr(null); setMsg("");
     try { setMsg(await work()); status.current?.focus(); } catch (x) { setErr(x instanceof ApiError ? x.message : "The change could not be saved."); }
-    finally { setBusy(false); reload(); waiting.reload(); }
+    finally { setBusy(false); reload(); waiting.reload(); onChanged(); }
   }
   function record(e: FormEvent) {
     e.preventDefault();
@@ -127,6 +166,7 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
 export default function HuddlePage() {
   const [params] = useSearchParams();
   const [chosen, setLocation] = useState(params.get("location") ?? "");
+  const [round, setRound] = useState(0);      // a new or acknowledged handoff changes what is compared
   const who = useMembership();
   const locations = who.data?.locations ?? [];
   const location = locations.includes(chosen) ? chosen : "";
@@ -140,10 +180,11 @@ export default function HuddlePage() {
       {who.data && locations.length > 0 && (
         <>
           <div className="toolbar"><LocationSelect value={location} onChange={setLocation} only={locations} allLabel="All my locations" /></div>
+          {(location ? [location] : locations).map((l) => <SinceHandoff key={`since:${l}:${who.mine}:${round}`} location={l} who={who} />)}
           <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
           <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
           <TaskSummary key={`urgent:${key}`} who={who} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
-          <Handoffs key={key} location={location} who={who} />
+          <Handoffs key={key} location={location} who={who} onChanged={() => setRound((r) => r + 1)} />
         </>
       )}
     </div>

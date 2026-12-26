@@ -79,6 +79,11 @@ Handoffs, the huddle and the overview's counts follow the same membership as tas
 answered like a missing one. The **huddle** page shows waiting escalations, overdue and urgent tasks and handoffs. It reads recorded work only and computes nothing; stock
 figures stay on the overview, so an empty huddle is not a statement that all is well. An open page learns of a revoked membership at its next request; it does not poll.
 
+**Since the last handoff** (`GET /handoffs/since?location=`) sorts the location's tasks against its latest handoff: finished since (done or cancelled), raised since and
+still open, still open and listed in it, and open but not listed (reopened, left out of a full handoff, or recorded while it was being written). It is derived from the
+tasks and their history as they are now, under the same membership; it shows ten of each with complete totals. It says nothing about work nobody recorded, and with
+no handoff it compares nothing.
+
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
 
 ## Guided lookup
