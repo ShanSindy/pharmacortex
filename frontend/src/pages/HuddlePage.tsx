@@ -34,7 +34,7 @@ function TaskSummary({ title, filter, query, location, none, who }: { title: str
   );
 }
 
-interface Changed { id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null; overdue?: boolean; reopened?: boolean; was?: { owner?: string | null; priority?: string; state?: string } }
+interface Changed { id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null; overdue?: boolean; reopened?: boolean; escalation_waiting?: boolean; was?: { owner?: string | null; priority?: string; state?: string; due_date?: string | null; escalation_waiting?: boolean } }
 interface Changes {
   location_id: string; locations: string[];
   handoff: { id: number; created_at: string; created_by: string; acknowledged_by: string | null; omitted: number } | null;
@@ -49,10 +49,12 @@ function differences(i: Changed): string {
   const was = i.was ?? {};
   return [
     i.overdue && "overdue",
-    i.reopened && "reopened since",
+    i.reopened && (i.state === "done" || i.state === "cancelled" ? "reopened, then closed again" : "reopened since"),
     was.priority !== undefined && `priority now ${i.priority}, was ${was.priority}`,
     was.owner !== undefined && (was.owner === null ? "had no owner" : `owner was ${was.owner}`),
     was.state !== undefined && `was ${stateName(was.state)}`,
+    was.due_date !== undefined && (was.due_date === null ? "had no due date" : `due date was ${was.due_date}`),
+    was.escalation_waiting !== undefined && (i.escalation_waiting ? "escalation raised since" : "escalation no longer waiting"),
   ].filter(Boolean).join("; ");
 }
 
@@ -73,6 +75,8 @@ function SinceHandoff({ location, who }: { location: string; who: Membership }) 
           {GROUPS.filter(([key]) => key !== "unlisted" || data[key].total > 0).map(([key, label]) => (
             <div key={key}>
               <h3>{label} ({data[key].total}){key === "carried" && !!data.carried.changed && `, ${data.carried.changed} changed`}</h3>
+              {key === "carried" && data.carried.changed === 0 && data.carried.total > 0 && <p className="muted small">On record, none changed in owner, priority, state, due date or escalation.</p>}
+              {key === "unlisted" && <p className="muted small">The handoff holds no copy of these, so how they changed is not known.</p>}
               {data[key].total > 0 && (
                 <ul>
                   {data[key].items.map((i) => <li key={i.id}>{i.title} <span className="muted small">({stateName(i.state)}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span>{differences(i) && <span className="small"> — {differences(i)}</span>}</li>)}

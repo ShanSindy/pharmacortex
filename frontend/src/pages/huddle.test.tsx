@@ -69,6 +69,39 @@ describe("huddle page", () => {
     expect(card).toHaveTextContent("stock risks are not compared");
   });
 
+  it("says when due dates and escalations moved, when nothing carried changed, and what has no earlier copy to compare", async () => {
+    const row = (id: number, title: string, over: object) => ({ id, title, state: "open", priority: "normal", owner: null, due_date: null, overdue: false, reopened: false, escalation_waiting: false, was: {}, ...over });
+    const respond = (body: object): Handler => (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 1, created_at: "2026-01-01T08:00:00+00:00", created_by: "vera", acknowledged_by: null, omitted: 0 },
+      finished: { total: 0, items: [] }, added: { total: 0, items: [] }, unlisted: { total: 0, items: [] }, carried: { total: 0, changed: 0, items: [] }, ...body,
+    } } : undefined;
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], respond({
+      finished: { total: 1, items: [row(9, "Done twice", { state: "done", reopened: true })] },
+      carried: { total: 2, changed: 2, items: [
+        row(1, "Moved", { due_date: "2026-03-01", escalation_waiting: true, was: { due_date: "2026-01-01", escalation_waiting: false } }),
+        row(2, "Cleared", { was: { due_date: null, escalation_waiting: true } }),
+      ] },
+      unlisted: { total: 1, items: [row(3, "Came back", { reopened: true })] },
+    })));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("due date was 2026-01-01"));
+    expect(card).toHaveTextContent("escalation raised since");
+    expect(card).toHaveTextContent("had no due date");
+    expect(card).toHaveTextContent("escalation no longer waiting");
+    expect(card).toHaveTextContent("reopened, then closed again");
+    expect(card).toHaveTextContent("The handoff holds no copy of these, so how they changed is not known.");
+  });
+
+  it("states that nothing carried over changed, naming what was compared", async () => {
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 1, created_at: "2026-01-01T08:00:00+00:00", created_by: "vera", acknowledged_by: null, omitted: 0 },
+      finished: { total: 0, items: [] }, added: { total: 0, items: [] }, unlisted: { total: 0, items: [] },
+      carried: { total: 1, changed: 0, items: [{ id: 1, title: "Same", state: "open", priority: "normal", owner: null, due_date: null, was: {} }] },
+    } } : undefined));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("none changed in owner, priority, state, due date or escalation"));
+  });
+
   it("says what changed since the latest handoff and who owns what is left", async () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
       location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 4, created_at: "2026-01-01T18:00:00+00:00", created_by: "someone", acknowledged_by: null, omitted: 0 },

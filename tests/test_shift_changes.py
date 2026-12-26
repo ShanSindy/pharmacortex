@@ -136,3 +136,31 @@ def test_work_reopened_since_the_handoff_is_marked_as_reopened(client, world):
     ok(act(client, world, again, "reopen", note="not actually done"))
     row, = ok(since(client, world))["unlisted"]["items"]
     assert row["reopened"] is True
+
+
+def test_a_moved_due_date_and_a_newly_raised_or_answered_escalation_count_as_changes(client, world):
+    moved = ok(make(client, world, title="Moved", due_date="2000-01-01"))
+    cleared = ok(make(client, world, title="Cleared", due_date="2000-01-01"))
+    raised = ok(make(client, world, title="Escalated since"))
+    answered = ok(act(client, world, ok(make(client, world, title="Answered since")), "escalate", note="please look"))
+    hand(client, world)
+    ok(act(client, world, moved, "update", due_date="2999-01-01"))
+    ok(act(client, world, cleared, "update", clear_due_date=True))
+    ok(act(client, world, raised, "escalate", note="needs someone"))
+    ok(act(client, world, answered, "acknowledge", who="otto"))
+    carried = ok(since(client, world))["carried"]
+    rows = {r["title"]: r for r in carried["items"]}
+    assert rows["Moved"]["was"] == {"due_date": "2000-01-01"} and rows["Moved"]["overdue"] is False
+    assert rows["Cleared"]["was"] == {"due_date": "2000-01-01"} and rows["Cleared"]["due_date"] is None
+    assert rows["Escalated since"]["was"] == {"escalation_waiting": False} and rows["Escalated since"]["escalation_waiting"] is True
+    assert rows["Answered since"]["was"] == {"escalation_waiting": True} and rows["Answered since"]["escalation_waiting"] is False
+    assert carried["changed"] == 4
+
+
+def test_the_groups_are_read_from_one_snapshot(client, world, monkeypatch):
+    from pharmacortex.api import handoffs
+    seen = []
+    real = handoffs.changes
+    monkeypatch.setattr(handoffs, "changes", lambda session, location: seen.append(session.scalar(text("show transaction_isolation"))) or real(session, location))
+    ok(since(client, world))
+    assert seen == ["repeatable read"]

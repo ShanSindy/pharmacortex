@@ -46,13 +46,17 @@ def views(session: Session, rows: list[m.Handoff]) -> list[dict[str, Any]]:
     return [view(h, who) for h in rows]
 
 
+def _waiting(t: m.Task) -> bool:
+    return t.escalated_at is not None and t.acknowledged_at is None
+
+
 def _snapshot(session: Session, location_id: str) -> tuple[list[dict[str, Any]], int]:
     where = (m.Task.location_id == location_id, m.Task.state.in_(tasks.UNFINISHED))
     rows = list(session.scalars(select(m.Task).where(*where).order_by(tasks.PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id).limit(MAX_ITEMS + 1)))
     total = len(rows) if len(rows) <= MAX_ITEMS else session.scalar(select(func.count()).select_from(m.Task).where(*where)) or len(rows)
     who = tasks.names(session, {t.owner_id for t in rows if t.owner_id})
     items = [{"task_id": t.id, "title": t.title, "kind": t.kind, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
-              "due_date": str(t.due_date) if t.due_date else None, "escalation_waiting": t.escalated_at is not None and t.acknowledged_at is None}
+              "due_date": str(t.due_date) if t.due_date else None, "escalation_waiting": _waiting(t)}
              for t in rows[:MAX_ITEMS]]
     return items, max(total - len(items), 0)
 
@@ -130,8 +134,8 @@ def pending_or_all(session: Session, user: m.User, location: str | None, pending
 
 def changes(session: Session, location_id: str) -> dict[str, Any]:
     """Tasks of a location sorted by what happened since its latest handoff. The caller has checked membership. Derived from the tasks and their history as they
-    are now; nothing is stored and nothing is inferred about work nobody recorded. A task carried over also says how its owner, priority or state differ from the
-    copy in the handoff; those that changed come first, so the cut to SHOWN never hides a change behind unchanged work."""
+    are now; nothing is stored and nothing is inferred about work nobody recorded. A task carried over also says how its owner, priority, state, due date or waiting
+    escalation differ from the copy in the handoff; those that changed come first, so the cut to SHOWN never hides a change behind unchanged work."""
     h = session.scalar(select(m.Handoff).where(m.Handoff.location_id == location_id).order_by(m.Handoff.id.desc()).limit(1))
     groups: dict[str, tuple[int, list[m.Task]]] = {name: (0, []) for name in ("finished", "added", "carried", "unlisted")}
     was: dict[int, dict[str, Any]] = {}
@@ -152,7 +156,8 @@ def changes(session: Session, location_id: str) -> dict[str, Any]:
                 rows = list(session.scalars(select(m.Task).where(*where).order_by(*order)))
                 owners = tasks.names(session, {t.owner_id for t in rows if t.owner_id})
                 for t in rows:
-                    current = {"owner": owners.get(t.owner_id or 0), "priority": t.priority, "state": t.state}
+                    current = {"owner": owners.get(t.owner_id or 0), "priority": t.priority, "state": t.state,
+                               "due_date": str(t.due_date) if t.due_date else None, "escalation_waiting": _waiting(t)}
                     was[t.id] = {k: then[t.id][k] for k, value in current.items() if then[t.id][k] != value}
                 total = len(rows)
             else:
@@ -171,7 +176,7 @@ def changes(session: Session, location_id: str) -> dict[str, Any]:
     def item(t: m.Task) -> dict[str, Any]:
         return {"id": t.id, "title": t.title, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
                 "due_date": str(t.due_date) if t.due_date else None, "overdue": t.state in tasks.UNFINISHED and t.due_date is not None and t.due_date < on,
-                "reopened": t.id in reopened, "was": was.get(t.id, {})}
+                "escalation_waiting": _waiting(t), "reopened": t.id in reopened, "was": was.get(t.id, {})}
 
     out = {name: {"total": total, "items": [item(t) for t in rows]} for name, (total, rows) in groups.items()}
     if h is not None:
@@ -199,6 +204,8 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
         scope = tasks.granted_locations(session, user)
         if location not in scope:
             raise _refuse(session, user, None, location)
+        session.commit()
+        session.execute(text("set transaction isolation level repeatable read, read only"))     # the groups must not disagree about a task finished meanwhile
         return {**changes(session, location), "locations": scope}
 
     @app.get("/handoffs/{handoff_id}")
