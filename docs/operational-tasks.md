@@ -39,8 +39,8 @@ the recent changes. A supervisor cannot grant anything. Nothing here changes an 
 * The user and grant rows are locked, so two changes to one person cannot both apply and a revocation waits for a task change already being committed.
 * The audit entry names the administrator, the person, the location, and the access before and after, in the same transaction. Operator-command entries name no actor and no previous access.
 * Removing access reports how many unfinished tasks there still name the person as owner. It does not reassign them.
-* The server applies the change to the person's next request. An open tasks page is not pushed anything: until it asks again it shows what it last read. A refused change makes
-  it read the access again, so controls the person no longer has disappear. An assistant answer already on screen stays until the question is asked again.
+* The server applies the change to the person's next request. An open tasks page is not pushed anything. A refused change makes it read the access again, so controls the
+  person no longer has disappear; after losing only supervision, the management buttons stay until a change is refused or the page is reopened. An assistant answer already on screen stays until the question is asked again.
 
 ## Consistency
 * Each change locks the row and compares the `version` the caller read; a mismatch is a 409. A comment does not change the version.
