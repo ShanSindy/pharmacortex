@@ -5,7 +5,7 @@ import { DataTable } from "../components/DataTable";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 
 interface Entry { id: number; ts: string; username: string | null; action: string; entity: string | null; entity_id: string | null; outcome: string; detail: Record<string, unknown> | null }
-const ACTIONS = ["", "login", "forbidden", "assistant.ask", "recommendations.generate", "recommendation.review", "model.register", "model.promote", "model.rollback", "unhandled_error"];
+const ACTIONS = ["", "login", "forbidden", "task.grant", "task.revoke", "assistant.ask", "recommendations.generate", "recommendation.review", "model.register", "model.promote", "model.rollback", "unhandled_error"];
 
 export default function AuditPage() {
   const [action, setAction] = useState("");

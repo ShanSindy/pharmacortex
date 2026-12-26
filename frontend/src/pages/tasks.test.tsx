@@ -112,6 +112,35 @@ describe("tasks page", () => {
     expect(await screen.findByText(/already following this up; nothing new was recorded/)).toBeInTheDocument();
   });
 
+  it("drops the management buttons as soon as a change is refused because supervision was withdrawn", async () => {
+    let supervising = true;
+    const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => {
+      if (url === "/api/tasks/access") return { status: 200, body: { username: "test", admin: false, locations: ["LOC-A"], supervises: supervising ? ["LOC-A"] : [] } };
+      if (url === "/api/tasks/7/actions") { supervising = false; return { status: 403, body: { error: { code: 403, message: "only the owner, creator or a supervisor can do this" } } }; }
+      return undefined;
+    }));
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    await user.type(await screen.findByLabelText(/Note \(required/), "not needed");
+    await user.click(screen.getByRole("button", { name: "Cancel task" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel task" })).not.toBeInTheDocument());
+    expect(screen.getByRole("alert")).toHaveTextContent("only the owner");
+  });
+
+  it("closes the form and says why when saving is refused because the location was withdrawn", async () => {
+    let member = true;
+    const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url, init) => {
+      if (url === "/api/tasks/access") return { status: 200, body: { username: "test", admin: false, locations: member ? ["LOC-A"] : [], supervises: [] } };
+      if (url === "/api/tasks" && init?.method === "POST") { member = false; return { status: 403, body: { error: { code: 403, message: "no task access at this location" } } }; }
+      return undefined;
+    }));
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    await user.type(screen.getByLabelText("Title"), "Count the shelf");
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    expect(await screen.findByText(/task-team access changed/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save task" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("does not claim there is nothing to do when the list is empty", async () => {
     await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => url.startsWith("/api/tasks?") ? { status: 200, body: { items: [], total: 0, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } } : undefined));
     expect(await screen.findByText(/does not mean there is nothing to do/)).toBeInTheDocument();

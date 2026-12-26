@@ -34,7 +34,7 @@ def create_user(args: argparse.Namespace) -> None:
 def task_grant(args: argparse.Namespace) -> None:
     """Add a user to, or remove them from, one location's task team; --supervisor lets them manage others' tasks there (operator only)."""
     with db.session() as s:
-        user = s.scalar(select(m.User).where(m.User.username == args.username))
+        user = s.scalar(select(m.User).where(m.User.username == args.username).with_for_update(key_share=True))      # the same lock as the Team access page
         if user is None:
             raise SystemExit("unknown user")
         if args.cmd == "grant-tasks" and s.get(m.Location, args.location) is None:

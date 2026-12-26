@@ -41,7 +41,7 @@ export function escalationText(t: Task) {
   return unfinished(t) ? "Waiting for acknowledgement" : "Closed without acknowledgement";
 }
 
-function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; initial: URLSearchParams; onDone: (msg: string, id: number) => void; onCancel: () => void }) {
+function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefused: () => void; access: Access; initial: URLSearchParams; onDone: (msg: string, id: number) => void; onCancel: () => void }) {
   const { client } = useSession();
   // read once: navigating while the form is open must not change or drop the link it was opened with
   const [from] = useState(() => {
@@ -86,6 +86,7 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
     } catch (x) {
       const earlier = x instanceof ApiError ? (x.detail as { task_id?: number; existing?: boolean } | undefined) : undefined;
       if (earlier?.task_id) setSaved({ id: earlier.task_id, existing: !!earlier.existing });
+      if (refused(x)) onRefused();
       setErr(x instanceof ApiError ? x.message : "The task could not be saved.");
     } finally { setBusy(false); }
   }
@@ -130,6 +131,9 @@ function NewTaskForm({ access, initial, onDone, onCancel }: { access: Access; in
   );
 }
 
+/** The server refused a change as not this person's to make (a task outside their locations answers as missing): what the page offers may be out of date. */
+const refused = (x: unknown) => x instanceof ApiError && (x.status === 403 || x.status === 404);
+
 function SourceRecord({ t }: { t: Detail }) {
   const s = t.source;
   if (!s) return null;
@@ -143,7 +147,7 @@ function SourceRecord({ t }: { t: Detail }) {
   );
 }
 
-function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Access; onChanged: () => void; onClose: () => void }) {
+function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number; access: Access; onChanged: () => void; onClose: () => void; onRefused: () => void }) {
   const { client } = useSession();
   const { data: t, error, reload } = useApi<Detail>(`/tasks/${id}`);
   const involved = !!t && (access.admin || access.supervises.includes(t.location_id) || t.owner === access.username || t.created_by === access.username);
@@ -168,6 +172,7 @@ function TaskDetail({ id, access, onChanged, onClose }: { id: number; access: Ac
       setNote(""); setOwner(""); setDone("Change saved.");
     } catch (x) {
       setErr(x instanceof ApiError ? x.message : "The change could not be saved.");
+      if (refused(x)) onRefused();
     } finally { setBusy(false); reload(); onChanged(); }
   }
 
@@ -253,7 +258,7 @@ export default function TasksPage() {
   }, [error, scope, mine_, reloadAccess]);
   const known = useRef(mine_);
   useEffect(() => {
-    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setActive(null); setCreating(false); setPage(1); reload(); }
+    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setActive(null); setCreating(false); setPage(1); setMsg("Your task-team access changed, so the page was read again."); reload(); }
     known.current = mine_;
   }, [mine_, cache, reload]);
   const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
@@ -275,11 +280,11 @@ export default function TasksPage() {
         <label className="check"><input type="checkbox" checked={escalated} onChange={(e) => set(setEscalated)(e.target.checked)} /> Escalation waiting</label>
         {access.data && access.data.locations.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setMsg(null); setCreating(true); }}>New task</button>}
       </div>
-      {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An operator grants membership.</p>}
+      {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An administrator grants membership.</p>}
       {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
-      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onCancel={leaveForm} onDone={(m, id) => { leaveForm(); setMsg(m); setActive(id); reload(); }} />}
-      {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onClose={() => setActive(null)} />}
+      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id) => { leaveForm(); setMsg(m); setActive(id); reload(); }} />}
+      {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onRefused={reloadAccess} onClose={() => setActive(null)} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
       {data && !error && !nowhere && scope === mine_ && (
