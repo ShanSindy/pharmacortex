@@ -43,7 +43,7 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 | AI evaluation | development: `evals/ai_eval.py`; frozen hold-out v1 has been run and refuses to run again (evals/holdout/SPEC.md) |
 
 ### Before pushing
-1. `PY tools/check.py && git push ...`: lint, types and the tests that go with the changed files, stopping at the first failure. Chain the push with `&&` (or `set -e`), never `;`.
+1. `PY tools/check.py && git push ...`: lint, types and the tests that go with the changed files, stopping at the first failure. Chain the push with `&&`, never `;` or a new line; `set -e` does not protect a line inside every shell wrapper.
 2. Before asking for review or merge: `PY tools/check.py --full` (whole backend suite, frontend types, unit tests and build). For a page change, also run the browser tests (table above).
 3. Look at `git status` and stage files by name. A change to shared setup, dependencies, migrations or a module with no test file of its own runs the whole backend suite by itself.
 
