@@ -15,9 +15,11 @@ interface Props<T> {
   rowKey: (row: T) => string;
   empty?: string;
   captionHidden?: boolean;
+  /** On a narrow screen show each row as a labelled list instead of scrolling sideways. Each cell must render a single element or text. */
+  stack?: boolean;
 }
 
-export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.", captionHidden }: Props<T>) {
+export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.", captionHidden, stack }: Props<T>) {
   const [sort, setSort] = useState<{ key: string; dir: "ascending" | "descending" } | null>(null);
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -37,12 +39,12 @@ export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.
 
   return (
     <div className="table-wrap" tabIndex={0} role="group" aria-label={caption}>
-      <table className="table">
+      <table className={stack ? "table table-stack" : "table"} role="table">
         <caption className={captionHidden ? "visually-hidden" : undefined}>{caption}</caption>
-        <thead>
-          <tr>
+        <thead role="rowgroup">
+          <tr role="row">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={c.numeric ? "num" : undefined} aria-sort={sort?.key === c.key ? sort.dir : undefined}>
+              <th key={c.key} scope="col" role="columnheader" className={c.numeric ? "num" : undefined} aria-sort={sort?.key === c.key ? sort.dir : undefined}>
                 <button type="button" className="th-sort" onClick={() => toggle(c.key)}>
                   {c.header}
                   <span aria-hidden="true" className="sort-mark">{sort?.key === c.key ? (sort.dir === "ascending" ? "▲" : "▼") : "↕"}</span>
@@ -51,14 +53,14 @@ export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {sorted.length === 0 ? (
-            <tr><td colSpan={columns.length} className="empty-cell"><span className="empty-text">{empty}</span></td></tr>
+            <tr role="row"><td role="cell" colSpan={columns.length} className="empty-cell"><span className="empty-text">{empty}</span></td></tr>
           ) : (
             sorted.map((r) => (
-              <tr key={rowKey(r)}>
+              <tr key={rowKey(r)} role="row">
                 {columns.map((c) => (
-                  <td key={c.key} className={c.numeric ? "num" : undefined}>{c.render ? c.render(r) : String((r as Record<string, unknown>)[c.key] ?? "—")}</td>
+                  <td key={c.key} role="cell" data-label={c.header} className={c.numeric ? "num" : undefined}>{c.render ? c.render(r) : String((r as Record<string, unknown>)[c.key] ?? "—")}</td>
                 ))}
               </tr>
             ))

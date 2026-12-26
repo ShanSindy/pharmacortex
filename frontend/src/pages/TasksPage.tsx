@@ -290,7 +290,7 @@ export default function TasksPage() {
       {data && !error && !nowhere && scope === mine_ && (
         <>
           <p className="muted small">Overdue is judged against today, {data.today} (UTC). Inventory figures elsewhere are as of the data date, {data.data_as_of ?? "unknown"}.</p>
-          <DataTable<Task> caption="Tasks" captionHidden rows={data.items} rowKey={(t) => String(t.id)}
+          <DataTable<Task> caption="Tasks" captionHidden stack rows={data.items} rowKey={(t) => String(t.id)}
             empty={filtered ? "No recorded tasks match these filters." : "No unfinished tasks are recorded. This does not mean there is nothing to do."}
             columns={[
               { key: "priority", header: "Priority", sortValue: (t) => ({ urgent: 0, high: 1, normal: 2 })[t.priority] ?? 3,
