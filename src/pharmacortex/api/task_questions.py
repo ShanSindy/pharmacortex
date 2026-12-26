@@ -73,7 +73,7 @@ def _since(session: Session, user: m.User, location: str | None, scope: list[str
     written = dt.datetime.fromisoformat(found["handoff"]["created_at"]).astimezone(dt.UTC)
     head = f"Since handoff {found['handoff']['id']} at {location}, written {written:%Y-%m-%d %H:%M} UTC:"
     if found["handoff"]["omitted"]:
-        lines.append(f"{found['handoff']['omitted']} unfinished tasks did not fit in that handoff.")
+        lines.append(f"{found['handoff']['omitted']} unfinished task{'' if found['handoff']['omitted'] == 1 else 's'} did not fit in that handoff.")
     note = "Stock is not compared, and work nobody wrote down is not seen. The Daily huddle page shows how each task differs."
     return {"status": "answered", "answer": "\n".join([head, *lines, note]), "sources": sources[:50]}
 
