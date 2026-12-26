@@ -5,6 +5,7 @@ import { useSession } from "../session";
 import { useMembership, useScoped, type Access, type Membership } from "../useMembership";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { ErrorBanner, Loading } from "../components/States";
+import { DataTable } from "../components/DataTable";
 import type { Task } from "./TasksPage";
 
 interface Item { task_id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null; escalation_waiting: boolean }
@@ -28,6 +29,46 @@ function TaskSummary({ title, filter, query, location, none, who }: { title: str
         <>
           <ul>{data.items.map((t) => <li key={t.id}>{t.location_id}: {t.title} <span className="muted small">({t.owner ?? "no owner"}{t.due_date && `, due ${t.due_date}`})</span></li>)}</ul>
           <Link to={`/tasks${qs({ location, ...(query ? { [query]: "1" } : {}) })}`}>{!query ? "Open the task list" : data.total > SHOWN ? `See all ${data.total} in tasks` : "Open in tasks"}</Link>
+        </>
+      )}
+    </section>
+  );
+}
+
+interface Work {
+  location_id: string;
+  now: { unfinished: number; unowned: number; overdue: number; escalations_waiting: number; discrepancies_unfinished: number };
+  period: { raised: number; completed: number; cancelled: number; reopened: number; median_days_to_complete: number | null; handoffs_written: number; handoffs_unacknowledged: number };
+}
+
+/** Counts per location, never per person. */
+function TeamWork({ location, who }: { location: string; who: Membership }) {
+  const { data, error, reload } = useScoped<{ days: number; locations: string[]; items: Work[] }>(`/tasks/summary${qs({ location })}`, who);
+  return (
+    <section className="card" aria-label="Recorded work by location">
+      <h2>Recorded work by location</h2>
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      {!data && !error && <Loading />}
+      {data && !error && (
+        <>
+          <p className="muted small">Open work is as recorded now; the rest counts the last {data.days} days. These count records that people made, not work done off the record, and are not a measure of safety or of anyone's performance.</p>
+          <DataTable caption="Open work now" rows={data.items} rowKey={(w) => w.location_id} columns={[
+            { key: "location_id", header: "Location", render: (w) => w.location_id },
+            { key: "unfinished", header: "Unfinished", numeric: true, render: (w) => w.now.unfinished },
+            { key: "unowned", header: "No owner", numeric: true, render: (w) => w.now.unowned },
+            { key: "overdue", header: "Overdue", numeric: true, render: (w) => w.now.overdue },
+            { key: "escalations", header: "Escalations waiting", numeric: true, render: (w) => w.now.escalations_waiting },
+            { key: "discrepancies", header: "Discrepancy follow-ups", numeric: true, render: (w) => w.now.discrepancies_unfinished },
+          ]} />
+          <DataTable caption={`Last ${data.days} days`} rows={data.items} rowKey={(w) => w.location_id} columns={[
+            { key: "location_id", header: "Location", render: (w) => w.location_id },
+            { key: "raised", header: "Raised", numeric: true, render: (w) => w.period.raised },
+            { key: "completed", header: "Completions", numeric: true, render: (w) => w.period.completed },
+            { key: "reopened", header: "Reopenings", numeric: true, render: (w) => w.period.reopened },
+            { key: "cancelled", header: "Cancellations", numeric: true, render: (w) => w.period.cancelled },
+            { key: "median", header: "Median days from raising to completion", numeric: true, render: (w) => w.period.median_days_to_complete ?? "No completed task to measure" },
+            { key: "handoffs", header: "Handoffs written (not acknowledged)", numeric: true, render: (w) => `${w.period.handoffs_written} (${w.period.handoffs_unacknowledged})` },
+          ]} />
         </>
       )}
     </section>
@@ -143,6 +184,8 @@ export default function HuddlePage() {
           <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
           <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
           <TaskSummary key={`urgent:${key}`} who={who} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
+          <TaskSummary key={`unowned:${key}`} who={who} title="Unfinished tasks with no owner" filter={{ unowned: "true" }} query="unowned" location={location} none="No unfinished task is without an owner" />
+          <TeamWork key={`work:${key}`} who={who} location={location} />
           <Handoffs key={key} location={location} who={who} />
         </>
       )}

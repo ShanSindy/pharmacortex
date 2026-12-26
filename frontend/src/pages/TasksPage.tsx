@@ -235,6 +235,7 @@ export default function TasksPage() {
   const [loc, setLoc] = useState(params.get("location") ?? "");
   const [state, setState] = useState("unfinished");
   const [mine, setMine] = useState(false);
+  const [unowned, setUnowned] = useState(params.get("unowned") === "1");
   const [overdue, setOverdue] = useState(params.get("overdue") === "1");
   const [escalated, setEscalated] = useState(params.get("escalated") === "1");
   const [page, setPage] = useState(1);
@@ -247,7 +248,7 @@ export default function TasksPage() {
   // a location the reader does not belong to is never asked for: the filter falls back to their own locations
   const place = access.data?.locations.includes(loc) ? loc : "";
   const { data, error, loading, reload } = useApi<{ items: Task[]; total: number; locations: string[]; today: string; data_as_of: string | null }>(
-    access.data && !nowhere ? `/tasks${qs({ location: place, state, mine: mine ? "true" : "", overdue: overdue ? "true" : "", escalated: escalated ? "true" : "", page, page_size: size })}` : null);
+    access.data && !nowhere ? `/tasks${qs({ location: place, state, mine: mine ? "true" : "", unowned: unowned ? "true" : "", overdue: overdue ? "true" : "", escalated: escalated ? "true" : "", page, page_size: size })}` : null);
   // membership can be withdrawn while the page is open: a refusal, or a different scope in an answer, drops what was read and asks again
   const { cache } = useSession();
   const scope = data?.locations.join();
@@ -261,7 +262,7 @@ export default function TasksPage() {
     if (known.current !== undefined && known.current !== mine_) { cache.clear(); setActive(null); setCreating(false); setPage(1); setMsg("Your task-team access changed, so the page was read again."); reload(); }
     known.current = mine_;
   }, [mine_, cache, reload]);
-  const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
+  const filtered = !!(place || mine || unowned || overdue || escalated || state !== "unfinished");
   const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
   const leaveForm = () => { setCreating(false); if (params.get("recommendation") || params.get("kind")) setParams({}, { replace: true }); };
@@ -276,6 +277,7 @@ export default function TasksPage() {
             <option value="unfinished">Unfinished</option>{Object.entries(STATES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="all">All</option>
           </select></div>
         <label className="check"><input type="checkbox" checked={mine} onChange={(e) => set(setMine)(e.target.checked)} /> Only mine</label>
+        <label className="check"><input type="checkbox" checked={unowned} onChange={(e) => set(setUnowned)(e.target.checked)} /> No owner</label>
         <label className="check"><input type="checkbox" checked={overdue} onChange={(e) => set(setOverdue)(e.target.checked)} /> Overdue</label>
         <label className="check"><input type="checkbox" checked={escalated} onChange={(e) => set(setEscalated)(e.target.checked)} /> Escalation waiting</label>
         {access.data && access.data.locations.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setMsg(null); setCreating(true); }}>New task</button>}

@@ -81,6 +81,26 @@ figures stay on the overview, so an empty huddle is not a statement that all is 
 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
 
+## Team work summary and unowned work
+
+`GET /tasks?unowned=true` lists unfinished tasks with no owner. Reopening a task clears its owner, so a reopened task appears there until someone takes it.
+The huddle page shows them, and the task list has a **No owner** filter.
+
+`GET /tasks/summary?location=&days=` (30 days by default, at most 90) counts recorded work per location, for the reader's locations only. It names nobody and
+counts nothing per person. The huddle page shows it.
+
+| Figure | Definition |
+|---|---|
+| Unfinished, no owner, overdue | Tasks open or in progress now; of those, without an owner; of those, with a due date before today (UTC). |
+| Escalations waiting | Unfinished, escalated and not yet acknowledged. |
+| Discrepancy follow-ups | Unfinished tasks of type inventory discrepancy. It does not count discrepancies that nobody raised a task for. |
+| Raised | Tasks created in the period. |
+| Completions, reopenings, cancellations | Such actions recorded in the period. A task completed twice counts twice. |
+| Median days to completion | From creation to the latest completion, over tasks that are complete now and were completed in the period. **Unknown** (not zero) when there is none. |
+| Handoffs written (not acknowledged) | Handoffs created in the period, and how many of those nobody has acknowledged. A shift that wrote none is not detected. |
+
+None of these measures safety, readiness or anyone's performance. A demonstration reseed deletes tasks and handoffs, and the counts with them.
+
 ## Guided lookup
 The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). 
 The assistant also answers a few exact typed forms without a model: overdue tasks, unresolved tasks or issues, restocking tasks needing attention, and handoffs requiring
