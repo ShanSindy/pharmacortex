@@ -323,3 +323,27 @@ def test_a_pool_timeout_inside_a_typed_question_is_reported_as_busy(client, toke
     monkeypatch.setattr(services, "forecast", exhausted)
     r = client.post("/assistant/ask", headers=tokens["vera"], json={"question": "demand forecast for MED-001 at LOC-A"})
     assert r.status_code == 503, r.text
+
+
+@pytest.mark.parametrize("module, name, path", [("claims", "stockout_gap", "/risks/stockout"), ("repo", "load_dataset", "/overview")])
+def test_work_that_fails_leaves_no_request_waiting_and_is_done_again(client, tokens, monkeypatch, module, name, path):
+    """Requests queued behind a computation or a load that raises each get an answer, nothing half-done is kept and the next request succeeds."""
+    import importlib
+
+    from pharmacortex.api import services
+    owner = importlib.import_module(f"pharmacortex.api.{module}" if module == "repo" else f"pharmacortex.{module}")
+    assert client.get("/overview", headers=tokens["vera"]).status_code == 200
+    if module == "repo":
+        forget_analytics()
+    else:
+        services._gaps = (None, {})
+
+    def broken(*a, **k):
+        time.sleep(0.05)                                # long enough for the others to queue
+        raise RuntimeError("boom")
+
+    with monkeypatch.context() as failing:
+        failing.setattr(owner, name, broken)
+        assert together(5, lambda: client.get(path, headers=tokens["vera"]).status_code) == [500] * 5
+    assert client.get(path, headers=tokens["vera"]).status_code == 200
+    assert held() == 0

@@ -42,7 +42,7 @@ class Analytics:
 
     def load_if_empty(self, session: Session) -> None:
         """For the first requests of a process: whoever arrives while the data is loading waits and then uses it, instead of loading it again and discarding
-        what has been computed from it. The session's read transaction is ended either way, so no connection is held afterwards."""
+        what has been computed from it. A request that loads ends its read transaction. One that only waits is not touched, so callers must not have read anything first."""
         with self._lock:
             if not self.ready():
                 self._load(session)
@@ -167,8 +167,8 @@ def forecast_monitoring(session: Session) -> dict[str, Any]:
 
 _gaps: tuple[Any, dict[str, dict[tuple[str, str], dict[str, Any]]]] = (None, {})     # per loaded snapshot; a refresh replaces the snapshot
 _gap_lock = threading.Lock()
-# The first computation over every series takes seconds of CPU. It runs once at a time: requests arriving meanwhile wait and then find it done, instead of
-# each repeating it and slowing all of them. Nothing may touch the database while holding this lock (a caller may be waiting with a connection).
+# The first computation over every series takes seconds of CPU. It runs once at a time: requests arriving meanwhile wait and then find its cached parts done,
+# instead of each repeating it and slowing all of them. A computation that fails caches nothing, and each waiter then tries for itself. Nothing may touch the database while holding this lock (a caller may be waiting with a connection).
 _compute_lock = threading.RLock()
 
 

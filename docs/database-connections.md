@@ -3,8 +3,8 @@
 The application keeps at most 10 connections (5 plus 5 overflow) and waits 10 s for one. Neither figure was changed to fix what is described here.
 
 ## Rules the code follows
-* **Connections are given back before long computation.** The role check ends its read, endpoints read before or after their computation, and the cold analytics over
-  every series run once at a time. A typed question also gives its connection back before the audit record takes one. Exceptions are listed under "Still true".
+* **Connections are given back before long computation.** The role check ends its read, endpoints read before or after their computation, and the cold gap, expiry and record
+  calculations over every series run one at a time (the anomaly ranking and forecast monitoring do not). A typed question also gives its connection back before the audit record takes one. Exceptions are listed under "Still true".
 * **No connection is held across a thread hop.** Endpoints run on worker threads, and FastAPI validates their results on another one before it closes the session.
   `ReleasingRoute` (`api/routing.py`) closes the session on the endpoint's own thread. Without this, every thread can be waiting for a connection while every
   connection waits for a thread.
@@ -17,20 +17,25 @@ The log carries `a database connection was held for N s` (5 s or more) and `no d
 parameters, users or tokens.
 
 ## Measured (synthetic data, one developer machine, 20 threads of CPU, one server process)
-Each page load is `/overview`, `/tasks/access` and `/locations` at once, against a process that has just started.
+Each page load is `/overview`, `/tasks/access` and `/locations` at once, against a process that has just started. Medians of three runs (single load: eight,
+alternated with the unfixed code); "unfixed" is `main` at 9a04f3f, measured in the same session on the same database.
 
-| Simultaneous page loads | Before | After: failed | After: all done in | After: longest hold |
+| Simultaneous page loads | Unfixed | Fixed: failed requests | Fixed: overview median / slowest | Fixed: longest hold |
 |---|---|---|---|---|
-| 12 | no overview succeeded; longest hold 56 s; static files waited 60 s | 0 | 6.2 s | 0.3 s |
-| 30 | the measuring client gave up after 60 s | 0 | 8.0 s | 0.4 s |
-| 60 | the same | 0 | 11.4 s | 0.8 s |
-| 120 | not run | 0 | 18.9 s | 0.9 s |
+| 1 | 6.0 s, no failures | 0 | 6.1 s (one run of eight took 15.0 s) | 0.5 s |
+| 12 | half the requests failed, no overview succeeded; hold 52 to 58 s | 0 of 36 | 6.5 s / 7.7 s | 0.4 s |
+| 60 | none of three runs completed: the measuring client's requests timed out or were dropped | 0 of 180 | 10.7 s / 15.6 s | 1.2 s |
 
-With the data already computed, 60 page loads finish in 8.8 s (about 20 requests a second); the unfixed code still timed out at 30. These are figures for one machine,
-not a capacity promise.
+At 60 all 10 connections were in use and up to 30 requests waited for one, without a pool timeout. The server used 14 s of processor time and peaked at 360 MiB
+(at 12 loads: 8 s and 343 MiB; unfixed: 58 s and 701 MiB). A static file, which needs no database, took up to 12 s during a burst of 60 (unfixed at 12: 41 s).
+These are figures for one machine, not a capacity promise.
 
 ## Still true
 * The first requests after a start wait several seconds: computing every series takes about 5 s of processor time.
+* A computation that fails caches nothing: each waiting request repeats it and receives its own error, one after another. Nothing bounds how long a waiter waits.
+* A data load stuck on a broken network connection would hold up every first request; there is no client-side connect or keepalive limit.
+* A pool timeout inside a readiness question is reported as evidence unavailable, not as 503.
+* Data reseeded under a running server is served from the earlier load until a restart; only the recommendation list compares the two.
 * The computation is not parallel, so a burst is served at the speed of one processor. While many requests wait, other endpoints are slower too.
 * Sign-ins beyond the password verifier's limit are refused with 503 by design; that is a separate limit.
 * The one load of the data after a start builds its in-memory tables while holding its connection.
