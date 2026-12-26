@@ -15,7 +15,7 @@ interface Props<T> {
   rowKey: (row: T) => string;
   empty?: string;
   captionHidden?: boolean;
-  /** On a narrow screen show each row as a labelled list instead of scrolling sideways. */
+  /** On a narrow screen show each row as a labelled list instead of scrolling sideways. Each cell must render a single element or text. */
   stack?: boolean;
 }
 
