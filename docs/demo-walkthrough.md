@@ -9,7 +9,7 @@ PY tools/demo.py start     # http://127.0.0.1:8012/ ; Ctrl+C stops the server
 PY tools/demo.py reset     # drop the demonstration and its passwords, to start over
 PY tools/dev_db.py stop    # when finished with the local database server altogether
 ```
-`start` uses a database of its own, `pharmacortex_demo`, so it does not touch the development or test databases. The first run creates it, seeds synthetic data and adds the accounts; later runs keep what was done in it. If a run was cut off partway, `start` says to `reset`.
+`start` uses a database of its own, `pharmacortex_demo_scenario`, so it does not touch the development, test or owner-acceptance databases. Stop the server before `reset`. The first run creates it, seeds synthetic data and adds the accounts; later runs keep what was done in it. If a run was cut off partway, `start` says to `reset`.
 
 The accounts are `demo_technician` (team member at LOC-A), `demo_supervisor` (supervises LOC-A), `demo_coordinator` (analyst, member at LOC-A and LOC-B) and `demo_admin`, with tasks that are open, claimed, overdue, escalated and finished, and one handoff to acknowledge. Each gets its own generated password, written to `.local/demo/demo_scenario_users.json` (git-ignored) and never printed. (`PY -m pharmacortex.cli demo` adds the same accounts to whatever local database is configured, if it has none.)
 

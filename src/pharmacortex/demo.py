@@ -44,7 +44,7 @@ def _is_local(url: URL) -> bool:
 def _check(session: Any) -> list[str]:
     if os.environ.get("PHARMACORTEX_SECRETS_DIR"):
         raise Refused("secrets are mounted, as in a deployment; the demonstration is for local development only")
-    if os.environ.get("PGHOSTADDR") or not _is_local(db.engine().url):
+    if os.environ.get("PGHOSTADDR") or os.environ.get("PGSERVICE") or not _is_local(db.engine().url):
         raise Refused("the database is not on this machine; the demonstration is for local development only")
     if _accounts(session):
         raise Refused("this database already has an account; the demonstration is only for a freshly seeded database")
