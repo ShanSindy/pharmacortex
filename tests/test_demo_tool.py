@@ -141,4 +141,4 @@ def test_a_second_start_waits_its_turn_instead_of_seeding_over_the_first(empty, 
     tool.set_up(while_the_first_is_seeding)
     assert refused == [True]
     with db.session() as s:
-        assert s.scalar(text("select count(*) from pg_locks where locktype = 'advisory'")) == 0
+        assert s.scalar(text("select count(*) from pg_locks where locktype = 'advisory' and database = (select oid from pg_database where datname = current_database())")) == 0
