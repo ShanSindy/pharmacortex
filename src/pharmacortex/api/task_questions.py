@@ -1,6 +1,7 @@
 """Typed questions about recorded work. A short allowlist of whole-question forms; anything with one word more is not matched and goes to the ordinary assistant.
 No model is involved. Reads go through the task and handoff listings, so membership, refusals and their audit entries are exactly those of the pages. Only task and
 handoff numbers, types and counts are returned: no titles, notes or names."""
+import datetime as dt
 import re
 from typing import Any
 
@@ -46,7 +47,8 @@ def _listed(rows: list[str]) -> str:
 
 def _by_location(items: list[dict[str, Any]], label: str) -> list[str]:
     places = sorted({i["location_id"] for i in items})
-    return [f"{place}: " + _listed([f"{label} {i['id']}" + (f" ({i['kind'].replace('_', ' ')})" if "kind" in i else "") for i in items if i["location_id"] == place])
+    return [f"{place}: " + _listed([f"{label} {i['id']}" + (f" ({', '.join([i['kind'].replace('_', ' '), *i.get('missing', [])])})" if "kind" in i else "")
+                                    for i in items if i["location_id"] == place])
             for place in places]
 
 
@@ -59,8 +61,8 @@ def _since(session: Session, user: m.User, location: str | None, scope: list[str
     if found["handoff"] is None:
         return {"status": "cannot_answer", "answer": f"No handoff is recorded at {location}, so there is nothing to compare with.", "sources": []}
     differ = found["carried"]["changed"]
-    groups = (("finished", "finished or cancelled", ""), ("added", "raised since", ""),
-              ("carried", "carried over", f", {differ} of which {'differs' if differ == 1 else 'differ'} from the handoff"),
+    groups = (("finished", "finished or cancelled", ""), ("added", "raised since and still unfinished", ""),
+              ("carried", "carried over", f", {differ} of them changed or reopened"),
               ("unlisted", "unfinished and not in the handoff (how they changed is not known)", ""))
     lines, sources = [], []
     for name, label, more in groups:
@@ -68,7 +70,10 @@ def _since(session: Session, user: m.User, location: str | None, scope: list[str
         listed = ", ".join(f"task {t['id']}" for t in items)
         lines.append(f"{total} {label}{more}" + (f": {listed}" if items else "") + (f" and {total - len(items)} more" if total > len(items) else ""))
         sources += [f"task:{t['id']}" for t in items]
-    head = f"Since handoff {found['handoff']['id']} at {location}, written {found['handoff']['created_at'][:16].replace('T', ' ')} UTC:"
+    written = dt.datetime.fromisoformat(found["handoff"]["created_at"]).astimezone(dt.UTC)
+    head = f"Since handoff {found['handoff']['id']} at {location}, written {written:%Y-%m-%d %H:%M} UTC:"
+    if found["handoff"]["omitted"]:
+        lines.append(f"{found['handoff']['omitted']} unfinished tasks did not fit in that handoff.")
     note = "Stock is not compared, and work nobody wrote down is not seen. The Daily huddle page shows how each task differs."
     return {"status": "answered", "answer": "\n".join([head, *lines, note]), "sources": sources[:50]}
 
@@ -104,6 +109,8 @@ def answer(session: Session, user: m.User, kind: str, location: str | None) -> d
         elif kind in _PICKED:
             matches, noun, which = _PICKED[kind]
             items = [t for t in items if matches(t)]
+            if kind == "incomplete":
+                items = [t | {"missing": [text for field, text in (("owner", "no owner"), ("due_date", "no due date")) if not t[field]]} for t in items]
             if items or not cut:
                 head = f"{len(items)} {noun}{'' if len(items) == 1 else 's'}{which} at {where}" + (f" among the first {seen} of {total} examined." if cut else ".")
             else:

@@ -186,6 +186,8 @@ def changes(session: Session, location_id: str) -> dict[str, Any]:
 
 def since_latest(session: Session, user: m.User, location_id: str) -> dict[str, Any]:
     """`changes` for a location the reader must belong to; refused and audited otherwise. Read as one moment."""
+    if session.get(m.Location, location_id) is None:
+        raise HTTPException(404, "location not found")
     scope = tasks.granted_locations(session, user)
     if location_id not in scope:
         raise _refuse(session, user, None, location_id)
@@ -208,8 +210,6 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
 
     @app.get("/handoffs/since")
     def since(p: Annotated[Any, Depends(viewer)], session: Session_, location: Annotated[str, Query(max_length=16, pattern=tasks.IDENTIFIER)]) -> dict:
-        if session.get(m.Location, location) is None:
-            raise HTTPException(404, "location not found")
         return since_latest(session, user_of(session, p.username), location)
 
     @app.get("/handoffs/{handoff_id}")

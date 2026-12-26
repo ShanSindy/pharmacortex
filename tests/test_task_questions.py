@@ -143,7 +143,7 @@ def test_what_changed_since_the_last_handoff(client, world, work):
     added = ok(make(client, world, title="PRIVATE-TITLE added"))
     out = answer(client, world, "what changed since the last handoff at LOC-A")
     assert out["status"] == "answered" and f"task:{added['id']}" in out["sources"] and f"task:{work['restock']}" in out["sources"]
-    assert "1 raised since" in out["answer"] and "1 of which differs" in out["answer"]
+    assert "1 raised since" in out["answer"] and "1 of them changed or reopened" in out["answer"]
     assert "Stock is not compared" in out["answer"] and "PRIVATE" not in str(out)
 
 
@@ -161,3 +161,42 @@ def test_what_changed_needs_one_location_the_reader_belongs_to(client, world, wo
 @pytest.mark.parametrize("question", ["what changed", "what changed since my last shift", "what information is incomplete"])
 def test_questions_with_no_single_meaning_are_not_guessed_at(client, world, work, question):
     assert f"task {work['late']}" not in ok(ask(client, world, question))["answer"]
+
+
+def test_the_handoff_time_is_given_in_utc_whatever_zone_the_database_answers_in(client, world, work, monkeypatch):
+    from pharmacortex.api import handoffs
+    real = handoffs.since_latest
+
+    def elsewhere(*args):
+        found = real(*args)
+        found["handoff"]["created_at"] = "2026-01-15T12:00:00-06:00"
+        return found
+
+    monkeypatch.setattr(handoffs, "since_latest", elsewhere)
+    assert "written 2026-01-15 18:00 UTC" in answer(client, world, "what changed since the last handoff")["answer"]
+
+
+def test_the_change_summary_says_what_its_counts_include(client, world, work, monkeypatch):
+    from pharmacortex.api import handoffs
+    monkeypatch.setattr(handoffs, "MAX_ITEMS", 1)
+    ok(client.post("/handoffs", headers=world["vera"], json={"request_id": "handoff-questions-2", "location_id": "LOC-A"}))
+    out = answer(client, world, "what changed since the last handoff")["answer"]
+    assert "raised since and still unfinished" in out and "changed or reopened" in out
+    assert "2 unfinished tasks did not fit in that handoff" in out
+
+
+def test_each_task_with_something_missing_says_what(client, world, work):
+    out = answer(client, world, "tasks missing an owner or a due date")["answer"]
+    assert f"task {work['quiet']} (restock, no due date)" in out
+    assert f"task {work['restock']} (" in out and "no owner, no due date" in out
+
+
+def test_an_unknown_location_is_not_found_rather_than_refused(client, world):
+    from fastapi import HTTPException
+    from sqlalchemy import select
+
+    from pharmacortex.api import db, handoffs
+    from pharmacortex.api import models as m
+    with db.session() as session, pytest.raises(HTTPException) as refused:
+        handoffs.since_latest(session, session.scalar(select(m.User).where(m.User.username == "adam")), "LOC-Z")
+    assert refused.value.status_code == 404
