@@ -125,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(pending)} uncommitted or untracked file(s), for example {pending[0]}. The tests would run against files you are not pushing.\n"
               "Commit them (or set them aside), or use --dirty while you are still working.", file=sys.stderr)
         return 2
-    changed = sorted(set(committed_files() + pending))
+    changed = pending if args.full else sorted(set(committed_files() + pending))     # --full does not choose by file
     steps = plan(changed, args.full)
     code = run(steps)
     if code != 0:
@@ -134,7 +134,8 @@ def main(argv: list[str] | None = None) -> int:
         print("passed: " + ", ".join(s.name for s in steps))
     else:
         print("only documentation changed: nothing to run" if changed else "no changes against origin/main: nothing to run")
-    for note in notices(changed, args.full):
+    dirty = ["this included uncommitted files, so it describes your working copy, not the commit you would push"] if pending else []
+    for note in dirty + notices(changed, args.full):
         print("note: " + note)
     return 0
 

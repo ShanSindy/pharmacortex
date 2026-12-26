@@ -43,7 +43,7 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 | AI evaluation | development: `evals/ai_eval.py`; frozen hold-out v1 has been run and refuses to run again (evals/holdout/SPEC.md) |
 
 ### Before pushing
-1. Commit, then `PY tools/check.py && git push ...`. It refuses to run while anything is uncommitted or untracked, because the tests would then run against files you are not pushing (`--dirty` is for checks while working). Chain the push with `&&`, never `;` or a new line; `set -e` does not protect a line inside every shell wrapper.
+1. `git fetch origin main` (the check compares against the main you last fetched), commit, then `PY tools/check.py && git push ...`. It refuses to run while anything is uncommitted or untracked, because the tests would then run against files you are not pushing (`--dirty` is for checks while working). Chain the push with `&&`, never `;` or a new line; `set -e` does not protect a line inside every shell wrapper.
 2. What runs: documentation runs only the tests that name it; a frontend change runs its type check, unit tests and build (and backend tests that read the changed file); everything else runs ruff, mypy and the whole backend suite, about five minutes; CI configuration and anything unrecognised run both sides.
 3. Before asking for review or merge: `PY tools/check.py --full`. For a page change, also run the browser tests (table above); this check never runs them.
 4. Stage files by name. A pass here does not install from the lock files or audit dependencies, and does not replace the required CI checks on the pull request.

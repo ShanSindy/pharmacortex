@@ -108,6 +108,21 @@ def test_renamed_files_are_listed_under_their_old_path_too_and_untracked_files_c
     assert check.uncommitted_files() == ["loose.txt"]
 
 
+def test_a_dirty_run_covers_pending_files_and_says_what_it_does_not_describe(repo, monkeypatch, capsys):
+    (repo / "loose.py").write_text("y = 2")
+    ran = []
+    monkeypatch.setattr(check, "run", lambda steps: ran.extend(steps) or 0)
+    assert check.main(["--dirty"]) == 0
+    assert names(ran) == ALL_BACKEND + ALL_FRONTEND                 # an unrecognised new file
+    assert "not the commit you would push" in capsys.readouterr().out
+
+
+def test_full_runs_without_an_origin_main(repo, monkeypatch):
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    monkeypatch.setattr(check, "run", lambda steps: 0)
+    assert check.main(["--full"]) == 0
+
+
 def test_a_missing_origin_main_says_what_to_do(repo):
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     with pytest.raises(SystemExit, match="git fetch origin main"):
