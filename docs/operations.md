@@ -42,6 +42,11 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 | Dependency audit | `npm audit` (frontend), `PY -m pip_audit -r requirements-lock.txt` |
 | AI evaluation | development: `evals/ai_eval.py`; frozen hold-out v1 has been run and refuses to run again (evals/holdout/SPEC.md) |
 
+### Before pushing
+1. `PY tools/check.py && git push ...`: lint, types and the tests that go with the changed files, stopping at the first failure. Chain the push with `&&` (or `set -e`), never `;`.
+2. Before asking for review or merge: `PY tools/check.py --full` (whole backend suite, frontend types, unit tests and build). For a page change, also run the browser tests (table above).
+3. Look at `git status` and stage files by name. A change to shared setup, dependencies, migrations or a module with no test file of its own runs the whole backend suite by itself.
+
 ### Test databases
 The tests migrate their database from scratch every session, so two checkouts on different migration revisions must not share one. `PY tools/dev_db.py test-db-name` prints this checkout's database: `pharmacortex_test` in the primary checkout (and in CI), `pharmacortex_test_<8 hex of the path>` in a linked `git worktree`. Set `PHARMACORTEX_TEST_DB_NAME=pharmacortex_test_<a-z0-9>` to give a second session in the same checkout its own. Only names matching `pharmacortex_test[_suffix]` are accepted, for both the local database and `PHARMACORTEX_TEST_DATABASE_URL` / `..._MIGRATION_DATABASE_URL`; until the database fixture runs, the runtime URL points at an unreachable sentinel, so a test cannot reach the operational `pharmacortex` database by mistake. `PY tools/dev_db.py drop-test-db <name>` drops a test database and refuses any other name. Nothing is dropped automatically; a leftover test database is only disk space, and it is re-migrated from scratch on its next use.
 
