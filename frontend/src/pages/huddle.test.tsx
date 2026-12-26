@@ -47,6 +47,28 @@ describe("huddle page", () => {
     expect(await screen.findAllByText(/among recorded tasks/)).toHaveLength(3);
   });
 
+  it("names what changed about a carried task, including that it is overdue or was reopened", async () => {
+    const row = (id: number, title: string, over: object) => ({ id, title, state: "open", priority: "normal", owner: null, due_date: null, overdue: false, reopened: false, was: {}, ...over });
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
+      location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 1, created_at: "2026-01-01T08:00:00+00:00", created_by: "vera", acknowledged_by: null, omitted: 0 },
+      finished: { total: 0, items: [] }, added: { total: 0, items: [] }, unlisted: { total: 0, items: [] },
+      carried: { total: 2, changed: 1, items: [
+        row(1, "Recount the bin", { state: "in_progress", priority: "high", owner: "otto", overdue: true, due_date: "2025-12-30", reopened: true, was: { owner: "vera", priority: "normal", state: "open" } }),
+        row(2, "Call the supplier", {}),
+      ] },
+    } } : undefined));
+    const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
+    await waitFor(() => expect(card).toHaveTextContent("Still open from the handoff (2), 1 changed"));
+    const [changed, same] = [...card.querySelectorAll("li")];
+    expect(changed).toHaveTextContent("overdue");
+    expect(changed).toHaveTextContent("reopened since");
+    expect(changed).toHaveTextContent("priority now high, was normal");
+    expect(changed).toHaveTextContent("owner was vera");
+    expect(changed).toHaveTextContent("was open");
+    expect(same).not.toHaveTextContent(/was|overdue|reopened/);
+    expect(card).toHaveTextContent("stock risks are not compared");
+  });
+
   it("says what changed since the latest handoff and who owns what is left", async () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) => url.startsWith("/api/handoffs/since") ? { status: 200, body: {
       location_id: "LOC-A", locations: ["LOC-A"], handoff: { id: 4, created_at: "2026-01-01T18:00:00+00:00", created_by: "someone", acknowledged_by: null, omitted: 0 },

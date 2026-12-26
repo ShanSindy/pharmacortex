@@ -109,3 +109,30 @@ def test_membership_is_required_and_revocation_applies_at_once(client, world):
         s.execute(text("delete from task_grants where user_id = (select id from users where username = 'otto')"))
         s.commit()
     assert since(client, world).status_code == 403
+
+
+def test_a_task_carried_over_says_what_changed_about_it_and_changed_ones_come_first(client, world, monkeypatch):
+    from pharmacortex.api import handoffs
+    ok(make(client, world, title="Untouched", priority="urgent"))
+    taken = ok(make(client, world, title="Taken on"))
+    raised = ok(make(client, world, title="Raised", due_date="2000-01-01"))
+    hand(client, world)
+    ok(act(client, world, taken, "claim"))
+    ok(act(client, world, raised, "update", priority="high"))
+    carried = ok(since(client, world))["carried"]
+    rows = {r["title"]: r for r in carried["items"]}
+    assert rows["Untouched"]["was"] == {} and rows["Untouched"]["overdue"] is False and rows["Untouched"]["reopened"] is False
+    assert rows["Taken on"]["was"] == {"owner": None, "state": "open"} and rows["Taken on"]["owner"] is not None
+    assert rows["Raised"]["was"] == {"priority": "normal"} and rows["Raised"]["priority"] == "high" and rows["Raised"]["overdue"] is True
+    assert carried["changed"] == 2
+    monkeypatch.setattr(handoffs, "SHOWN", 2)                       # a change must not be hidden behind a more urgent unchanged task
+    cut = ok(since(client, world))["carried"]
+    assert cut["total"] == 3 and sorted(titles(cut["items"])) == ["Raised", "Taken on"]
+
+
+def test_work_reopened_since_the_handoff_is_marked_as_reopened(client, world):
+    again = finish(client, world, ok(make(client, world, title="Back again")))
+    hand(client, world)
+    ok(act(client, world, again, "reopen", note="not actually done"))
+    row, = ok(since(client, world))["unlisted"]["items"]
+    assert row["reopened"] is True

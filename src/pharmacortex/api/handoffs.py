@@ -130,10 +130,15 @@ def pending_or_all(session: Session, user: m.User, location: str | None, pending
 
 def changes(session: Session, location_id: str) -> dict[str, Any]:
     """Tasks of a location sorted by what happened since its latest handoff. The caller has checked membership. Derived from the tasks and their history as they
-    are now; nothing is stored and nothing is inferred about work nobody recorded."""
+    are now; nothing is stored and nothing is inferred about work nobody recorded. A task carried over also says how its owner, priority or state differ from the
+    copy in the handoff; those that changed come first, so the cut to SHOWN never hides a change behind unchanged work."""
     h = session.scalar(select(m.Handoff).where(m.Handoff.location_id == location_id).order_by(m.Handoff.id.desc()).limit(1))
     groups: dict[str, tuple[int, list[m.Task]]] = {name: (0, []) for name in ("finished", "added", "carried", "unlisted")}
+    was: dict[int, dict[str, Any]] = {}
+    reopened: set[int] = set()
+    changed = 0
     if h is not None:
+        then = {i["task_id"]: i for i in h.items}
         listed = m.Task.id.in_([i["task_id"] for i in h.items])
         ended = exists().where(m.TaskEvent.task_id == m.Task.id, m.TaskEvent.action.in_(("complete", "cancel")), m.TaskEvent.at > h.created_at)
         unfinished, since = m.Task.state.in_(tasks.UNFINISHED), m.Task.created_at > h.created_at
@@ -143,13 +148,35 @@ def changes(session: Session, location_id: str) -> dict[str, Any]:
                                        ("added", unfinished & ~listed & since, urgency), ("carried", unfinished & listed, urgency),
                                        ("unlisted", unfinished & ~listed & ~since, urgency)):
             where = (m.Task.location_id == location_id, condition)
-            total = session.scalar(select(func.count()).select_from(m.Task).where(*where)) or 0
-            groups[name] = (total, list(session.scalars(select(m.Task).where(*where).order_by(*order).limit(SHOWN))) if total else [])
+            if name == "carried":                   # only listed tasks, so at most MAX_ITEMS: all are read to find the changed ones
+                rows = list(session.scalars(select(m.Task).where(*where).order_by(*order)))
+                owners = tasks.names(session, {t.owner_id for t in rows if t.owner_id})
+                for t in rows:
+                    current = {"owner": owners.get(t.owner_id or 0), "priority": t.priority, "state": t.state}
+                    was[t.id] = {k: then[t.id][k] for k, value in current.items() if then[t.id][k] != value}
+                total = len(rows)
+            else:
+                total = session.scalar(select(func.count()).select_from(m.Task).where(*where)) or 0
+                rows = list(session.scalars(select(m.Task).where(*where).order_by(*order).limit(SHOWN))) if total else []
+            groups[name] = (total, rows)
+        reopened = set(session.scalars(select(m.TaskEvent.task_id).join(m.Task, m.Task.id == m.TaskEvent.task_id)
+                                       .where(m.Task.location_id == location_id, m.TaskEvent.action == "reopen", m.TaskEvent.at > h.created_at)))
+        total, rows = groups["carried"]
+        rows.sort(key=lambda t: not (was[t.id] or t.id in reopened))          # stable: urgency order is kept within each half
+        changed = sum(1 for t in rows if was[t.id] or t.id in reopened)
+        groups["carried"] = (total, rows[:SHOWN])
     who = tasks.names(session, {t.owner_id for _, rows in groups.values() for t in rows if t.owner_id})
+    on = tasks.today()
     reference = None if h is None else {k: v for k, v in views(session, [h])[0].items() if k in ("id", "created_at", "created_by", "acknowledged_by", "omitted")}
-    return {"location_id": location_id, "handoff": reference,
-            **{name: {"total": total, "items": [{"id": t.id, "title": t.title, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
-                                                  "due_date": str(t.due_date) if t.due_date else None} for t in rows]} for name, (total, rows) in groups.items()}}
+    def item(t: m.Task) -> dict[str, Any]:
+        return {"id": t.id, "title": t.title, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
+                "due_date": str(t.due_date) if t.due_date else None, "overdue": t.state in tasks.UNFINISHED and t.due_date is not None and t.due_date < on,
+                "reopened": t.id in reopened, "was": was.get(t.id, {})}
+
+    out = {name: {"total": total, "items": [item(t) for t in rows]} for name, (total, rows) in groups.items()}
+    if h is not None:
+        out["carried"]["changed"] = changed
+    return {"location_id": location_id, "handoff": reference, **out}
 
 
 def register_routes(app: FastAPI, viewer: Any) -> None:

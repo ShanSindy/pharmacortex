@@ -34,13 +34,27 @@ function TaskSummary({ title, filter, query, location, none, who }: { title: str
   );
 }
 
-interface Changed { id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null }
+interface Changed { id: number; title: string; state: string; priority: string; owner: string | null; due_date: string | null; overdue?: boolean; reopened?: boolean; was?: { owner?: string | null; priority?: string; state?: string } }
 interface Changes {
   location_id: string; locations: string[];
   handoff: { id: number; created_at: string; created_by: string; acknowledged_by: string | null; omitted: number } | null;
-  finished: { total: number; items: Changed[] }; added: { total: number; items: Changed[] }; carried: { total: number; items: Changed[] }; unlisted: { total: number; items: Changed[] };
+  finished: { total: number; items: Changed[] }; added: { total: number; items: Changed[] }; carried: { total: number; changed?: number; items: Changed[] }; unlisted: { total: number; items: Changed[] };
 }
 const GROUPS = [["finished", "Finished or cancelled since"], ["added", "New since and still open"], ["carried", "Still open from the handoff"], ["unlisted", "Open but not listed in it"]] as const;
+
+const stateName = (s: string) => (s === "in_progress" ? "in progress" : s);
+
+/** How a task carried over differs from the copy in the handoff, in words; empty when it does not. */
+function differences(i: Changed): string {
+  const was = i.was ?? {};
+  return [
+    i.overdue && "overdue",
+    i.reopened && "reopened since",
+    was.priority !== undefined && `priority now ${i.priority}, was ${was.priority}`,
+    was.owner !== undefined && (was.owner === null ? "had no owner" : `owner was ${was.owner}`),
+    was.state !== undefined && `was ${stateName(was.state)}`,
+  ].filter(Boolean).join("; ");
+}
 
 function SinceHandoff({ location, who }: { location: string; who: Membership }) {
   const { data, error, reload } = useScoped<Changes>(`/handoffs/since${qs({ location })}`, who);
@@ -54,14 +68,14 @@ function SinceHandoff({ location, who }: { location: string; who: Membership }) 
       {data && !h && <p className="muted">Nothing to compare with: no handoff is recorded here.</p>}
       {data && h && (
         <>
-          <p className="muted small">Compared with handoff {h.id}, written {when(h.created_at)} by {h.created_by}, {h.acknowledged_by ? `acknowledged by ${h.acknowledged_by}` : "not yet acknowledged"}. Recorded tasks only, as they are now.</p>
+          <p className="muted small">Compared with handoff {h.id}, written {when(h.created_at)} by {h.created_by}, {h.acknowledged_by ? `acknowledged by ${h.acknowledged_by}` : "not yet acknowledged"}. Recorded tasks only, as they are now; stock risks are not compared.</p>
           {h.omitted > 0 && <p className="muted small">That handoff could not list {h.omitted} of the tasks then open; some of them may appear as not listed.</p>}
           {GROUPS.filter(([key]) => key !== "unlisted" || data[key].total > 0).map(([key, label]) => (
             <div key={key}>
-              <h3>{label} ({data[key].total})</h3>
+              <h3>{label} ({data[key].total}){key === "carried" && !!data.carried.changed && `, ${data.carried.changed} changed`}</h3>
               {data[key].total > 0 && (
                 <ul>
-                  {data[key].items.map((i) => <li key={i.id}>{i.title} <span className="muted small">({i.state === "in_progress" ? "in progress" : i.state}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span></li>)}
+                  {data[key].items.map((i) => <li key={i.id}>{i.title} <span className="muted small">({stateName(i.state)}, {i.owner ?? "no owner"}{i.due_date && `, due ${i.due_date}`})</span>{differences(i) && <span className="small"> — {differences(i)}</span>}</li>)}
                   {/* the task list opens on unfinished work, so it is offered only where the rest are unfinished */}
                   {data[key].total > data[key].items.length && <li>{data[key].total - data[key].items.length} more{key === "finished" ? " not shown" : <>: <Link to={`/tasks${qs({ location })}`}>open the task list</Link></>}</li>}
                 </ul>

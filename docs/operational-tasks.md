@@ -82,7 +82,7 @@ figures stay on the overview, so an empty huddle is not a statement that all is 
 **Since the last handoff** (`GET /handoffs/since?location=`) sorts the location's tasks against its latest handoff: finished since (done or cancelled), raised since and
 still open, still open and listed in it, and open but not listed (reopened, left out of a full handoff, or recorded while it was being written). It is derived from the
 tasks and their history as they are now, under the same membership; it shows ten of each with complete totals (finished work latest first). It says nothing about work nobody recorded, and with
-no handoff it compares nothing.
+no handoff it compares nothing. A task carried over from the handoff also shows how its owner, priority or state differ from the copy, and whether it is overdue or was reopened; changed ones are listed first. Stock risks are not compared, because no earlier copy of them is kept.
 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
 
