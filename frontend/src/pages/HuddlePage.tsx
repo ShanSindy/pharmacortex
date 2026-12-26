@@ -136,7 +136,7 @@ export default function HuddlePage() {
       <PageHeader title="Daily huddle">Escalations, overdue and urgent work and shift handoffs for your locations. Only what people have recorded appears here; stock figures are on the <Link to="/">overview</Link>.</PageHeader>
       {who.error && <ErrorBanner message={who.error} onRetry={who.reload} />}
       {!who.data && !who.error && <Loading />}
-      {who.data && locations.length === 0 && <p className="muted">You are not a member of any location's task team, so no tasks or handoffs are shown to you. An operator grants membership.</p>}
+      {who.data && locations.length === 0 && <p className="muted">You are not a member of any location's task team, so no tasks or handoffs are shown to you. An administrator grants membership.</p>}
       {who.data && locations.length > 0 && (
         <>
           <div className="toolbar"><LocationSelect value={location} onChange={setLocation} only={locations} allLabel="All my locations" /></div>

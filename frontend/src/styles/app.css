@@ -81,6 +81,7 @@ textarea { width: 100%; resize: vertical; }
 .btn-danger { color: var(--critical); border-color: var(--critical); }
 .btn-ghost { border-color: transparent; background: transparent; }
 .btn-small { min-height: 32px; padding: var(--s1) var(--s3); font-size: 0.875rem; }
+.access-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
 .chip { font: inherit; font-size: 0.8125rem; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: var(--s1) var(--s3); cursor: pointer; min-height: 32px; }
 .chip:hover { border-color: var(--primary); }

@@ -6,7 +6,7 @@ import { LocationSelect, PageHeader } from "../components/Page";
 import { AssistantAnswer, type AssistantResult } from "../components/AssistantAnswer";
 import { ErrorBanner, Icon } from "../components/States";
 
-const EXAMPLES = ["Which medications are at highest stockout risk at LOC-C?", "What is the forecast for MED-001 at LOC-A?", "Are there demand anomalies at LOC-B in the last 14 days?", "What is the lead time for supplier SUP-2?", "What order quantity is advised for MED-001 at LOC-A?", "Was the data ready when the recommendation for MED-002 at LOC-B was made?"];
+const EXAMPLES = ["Which medications are at highest stockout risk at LOC-C?", "What is the forecast for MED-001 at LOC-A?", "Are there demand anomalies at LOC-B in the last 14 days?", "What is the lead time for supplier SUP-2?", "What order quantity is advised for MED-001 at LOC-A?", "Was the data ready when the recommendation for MED-002 at LOC-B was made?", "Which tasks are overdue at LOC-A?", "Which restocking tasks need attention?", "Which handoffs require follow-up?"];
 
 export default function AssistantPage() {
   const { client } = useSession();

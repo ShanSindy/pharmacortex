@@ -24,13 +24,31 @@ A location's tasks belong to its team. Membership is a per-location grant, separ
 | Supervisor (grant with `--supervisor`) | also assign, release, complete, cancel, reopen and change any task of that location |
 | Administrator | the same as a supervisor, at every location |
 
-The operator gives and removes membership: `PY -m pharmacortex.cli grant-tasks <user> LOC-A [--supervisor]` and `revoke-tasks <user> LOC-A`. Granting again without the flag
-removes supervision. Revoking ends reading and writing at once, including of the person's own tasks. An owner must be an active member.
+Membership is given and removed by an administrator on the **Team access** page, or by the operator with
+`PY -m pharmacortex.cli grant-tasks <user> LOC-A [--supervisor]` and `revoke-tasks <user> LOC-A` (granting again without the flag removes supervision). Revoking ends reading and writing at once, including of the person's own tasks. An owner must be an active member.
 
 A list or count covers only the caller's locations. Asking for another location is refused (403); opening or acting on a task of another location is answered exactly like
 a task that does not exist (404). Both are audited. The audit log itself remains readable by administrators only, and carries no titles or notes. There is no export.
 The two answers are the same; their timing and the audit entry differ, and task numbers are sequential, so they are not secret.
 This is an engineering control on synthetic data, not a reviewed hospital access policy or a compliance claim.
+
+## Follow-up from evidence
+A task can be raised from a replenishment recommendation, a purchase order, or a stockout or expiry risk. For the two that are linked records, one unfinished task per
+piece of evidence per location is allowed: the same order, or any recommendation for the same item (advice is regenerated under new numbers). A second attempt, and
+reopening a finished task beside a newer one, is refused (409) naming the task already there. Risk figures are estimates with no record to link, so nothing is refused
+for them; the form instead lists the unfinished tasks for the same item and location before saving. A task is never an inventory transaction.
+When the evidence changes or resolves (an order is received, advice is regenerated, a risk no longer shows) the task is not closed or altered: a person decides, and a task
+with a linked record shows that record as it stands now.
+
+## Administering membership
+Administrators see every account with its application role, whether it is active, and its access at each location; change one person's access at one location at a time; and read
+the recent changes. A supervisor cannot grant anything. Nothing here changes an application role, creates or disables an account, or shows task content.
+* A change states what the screen showed (`expected`). If someone else changed it meanwhile it is refused (409) and the page shows the current state.
+* The user and grant rows are locked, so two changes to one person cannot both apply and a revocation waits for a task change already being committed.
+* The audit entry names the administrator, the person, the location, and the access before and after, in the same transaction. Operator-command entries name no actor and no previous access.
+* Removing access reports how many unfinished tasks there still name the person as owner. It does not reassign them.
+* The server applies the change to the person's next request. An open tasks page is not pushed anything. A refused change makes it read the access again, so controls the
+  person no longer has disappear; after losing only supervision, the management buttons stay until a change is refused or the page is reopened. An assistant answer already on screen stays until the question is asked again.
 
 ## Consistency
 * Each change locks the row and compares the `version` the caller read; a mismatch is a 409. A comment does not change the version.
@@ -46,8 +64,8 @@ database administrator acting as the schema owner. There is no archive or retent
 history** because identifiers such as `MED-001` or a purchase order number can then mean something else. Grants and the audit log are kept.
 
 ## API
-`GET /tasks` (filters `location`, `state`, `kind`, `priority`, `mine`, `overdue`, `escalated`; `page`, `page_size`), `GET /tasks/{id}` (with history and the linked record as it
-stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GET /tasks/assignees?location=`.
+`GET /tasks` (filters `location`, `state`, `kind`, `priority`, `mine`, `overdue`, `escalated`, `med`; `page`, `page_size`), `GET /tasks/{id}` (with history and the linked record as it
+stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GET /tasks/assignees?location=`. Administrators only: `GET /admin/task-access`, `GET /admin/task-access/history`, `POST /admin/task-access`.
 
 Overdue is judged by the server's UTC date. Inventory figures are as of the data date of the synthetic snapshot. The two are labelled separately.
 
@@ -64,4 +82,7 @@ figures stay on the overview, so an empty huddle is not a statement that all is 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
 
 ## Guided lookup
-The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). Typed questions about tasks are not supported.
+The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). 
+The assistant also answers a few exact typed forms without a model: overdue tasks, unresolved tasks or issues, restocking tasks needing attention, and handoffs requiring
+follow-up, each optionally "at LOC-A". The whole question must match; one word more and it is not answered from tasks. It reads through the same functions as the Tasks and
+Daily huddle pages, returns only numbers, types and counts, and an answered one is audited like any question (a refused location leaves the usual refusal entry).

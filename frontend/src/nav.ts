@@ -16,6 +16,7 @@ export const NAV: NavItem[] = [
   { path: "/huddle", label: "Daily huddle", min: "viewer" },
   { path: "/assistant", label: "Assistant", min: "viewer" },
   { path: "/models", label: "Models & evaluation", min: "viewer" },
+  { path: "/access", label: "Team access", min: "admin" },
   { path: "/audit", label: "Audit log", min: "admin" },
 ];
 
