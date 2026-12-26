@@ -35,3 +35,33 @@ One question has one budget (`DEADLINE_S`, 90 s) covering the tool loop, the fin
 
 ## Forecast monitoring
 `monitoring.forecast_report` recomputes the served forecasts for past windows from the snapshot and the active configuration (read-only, causal, no thresholds); see docs/forecast-monitoring.md.
+
+## Operational workflow (2026-12-26)
+
+Two kinds of information meet here and stay separate. **Model figures** are computed from synthetic inventory data as of its data date. **Recorded work** is what
+people entered, as of now. Nothing flows from recorded work back into stock, and no model creates or closes a task.
+
+```mermaid
+flowchart LR
+  subgraph computed["Computed from synthetic data (read-only)"]
+    inv["Inventory, lots, orders, demand"] --> risk["Stockout, expiry and anomaly screens"]
+    risk --> reco["Advisory replenishment (accept or reject, recorded only)"]
+  end
+  subgraph recorded["Recorded by people (location membership enforced)"]
+    task["Task: owner, priority, due date, escalation"] --> handoff["Shift handoff: copy of unfinished tasks"]
+    handoff --> ack["Acknowledged by another person"]
+    handoff --> since["Since the last handoff: compared with tasks as they are now"]
+    task --> done["Completed, cancelled or reopened"]
+  end
+  risk -. "a person raises a follow-up" .-> task
+  reco -. "a person raises a follow-up" .-> task
+  task --> history["Append-only task history and audit log"]
+  handoff --> history
+  task --> views["Overview counts and Daily huddle"]
+  since --> views
+```
+
+- **Authorization.** Tasks, handoffs and every count of them are limited to the reader's locations, checked on each request. A supervisor grant is needed to reassign
+  someone else's work. The audit log is for administrators.
+- **No inventory effect.** Completing a task records that a person says it was done. An observed discrepancy, its investigation and a confirmed correction remain
+  different things; the application records the first two as tasks and has no function that adjusts stock.
