@@ -3,10 +3,12 @@
     python tools/check.py          # changed components: lint, types and the matching tests
     python tools/check.py --full   # everything, before asking for review or merge
 
-"Changed" means against origin/main, including uncommitted and untracked files. No git hook is installed."""
+"Changed" means against origin/main, including uncommitted and untracked files; a renamed or deleted file counts under its old path too. When it is not clear what a
+change can affect, more is run, not less. Browser tests are never run here, and nothing here replaces the checks CI runs on the pull request. No git hook is installed."""
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -17,7 +19,11 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 PY = sys.executable
-CODE_DIRS = ("src/", "tests/", "tools/", "evals/", "experiments/")
+LINTED = ("src/", "tests/", "tools/", "evals/", "experiments/")
+SCRIPT_DIRS = ("tools/", "experiments/", "evals/")                   # leaf scripts: the tests that name them are enough
+SUITE_DIRS = ("src/", "migrations/", "deploy/", "tests/")            # modules depend on each other here, so only the whole suite will do
+SHARED = ("pyproject.toml", "requirements-lock.txt", "alembic.ini")
+BUILD_INPUTS = re.compile(r"frontend/(package(-lock)?\.json|index\.html|[^/]*\.config\.[a-z]+|tsconfig[^/]*\.json)$")
 
 
 class Step(NamedTuple):
@@ -26,49 +32,71 @@ class Step(NamedTuple):
     cwd: Path = ROOT
 
 
-def _tests_for(changed: list[str]) -> list[str] | None:
-    """The test files that go with the changes, or None when only the whole suite will do."""
-    found: set[str] = set()
+def _tests_naming(word: str) -> set[str]:
+    pattern = re.compile(rf"\b{re.escape(word)}\b")
+    return {f"tests/{f.name}" for f in (ROOT / "tests").glob("test_*.py")
+            if f.name != "test_check.py" and pattern.search(f.read_text(encoding="utf-8"))}        # this tool's own test quotes paths as data
+
+
+def _documentation(path: str) -> bool:
+    if path.startswith("docs/"):
+        return True
+    return path.endswith(".md") and not path.startswith((".claude/", *SUITE_DIRS, *SCRIPT_DIRS, "frontend/"))
+
+
+class Needs(NamedTuple):
+    tests: set[str] | None          # None: the whole backend suite
+    frontend: bool
+    build: bool
+
+
+def classify(changed: list[str]) -> Needs:
+    tests: set[str] = set()
+    whole = frontend = build = False
     for path in changed:
+        name = Path(path).name
         if path.startswith("tests/test_") and path.endswith(".py"):
-            candidate = path
-        elif path.startswith(("src/", "tools/", "experiments/", "evals/")) and path.endswith(".py"):
-            candidate = f"tests/test_{Path(path).stem}.py"
-        elif path.startswith(("tests/", "alembic/", "deploy/")) or path in ("pyproject.toml", "requirements-lock.txt", "alembic.ini"):
-            return None
-        else:
-            continue
-        if not (ROOT / candidate).is_file():
-            if path == candidate:
-                continue                    # a deleted test file
-            return None
-        found.add(candidate)
-    return sorted(found)
+            tests |= _tests_naming(Path(path).stem) | ({path} if (ROOT / path).is_file() else set())
+        elif path.startswith(SCRIPT_DIRS):
+            found = _tests_naming(Path(path).stem if path.endswith(".py") else name)
+            if (ROOT / f"tests/test_{Path(path).stem}.py").is_file():
+                found.add(f"tests/test_{Path(path).stem}.py")
+            tests |= found
+            whole = whole or not found
+        elif path.startswith(SUITE_DIRS) or path in SHARED:
+            whole = True
+        elif path.startswith("frontend/") or _documentation(path):
+            tests |= _tests_naming(name)                                  # some backend tests read these files
+            frontend = frontend or path.startswith("frontend/")
+            build = build or bool(BUILD_INPUTS.match(path))
+        else:                                                              # CI configuration, root files, anything new
+            whole = frontend = build = True
+    return Needs(None if whole else tests, frontend, build)
 
 
 def plan(changed: list[str], full: bool) -> list[Step]:
+    needs = Needs(None, True, True) if full else classify(changed)
     steps: list[Step] = []
-    tests = None if full else _tests_for(changed)
-    backend = full or tests is None or any(p.startswith(CODE_DIRS) and p.endswith(".py") for p in changed)
-    if backend:
+    if needs.tests is None or needs.tests or any(p.startswith(LINTED) and p.endswith(".py") for p in changed):
         steps += [Step("ruff", [PY, "-m", "ruff", "check", "src", "tests", "tools", "evals", "experiments"]), Step("mypy", [PY, "-m", "mypy", "src"])]
-        if tests is None:
+        if needs.tests is None:
             steps.append(Step("tests", [PY, "-m", "pytest", "-q"]))
-        elif tests:
-            steps.append(Step("tests", [PY, "-m", "pytest", "-q", *tests]))
-    if full or any(p.startswith("frontend/") for p in changed):
+        elif needs.tests:
+            steps.append(Step("tests", [PY, "-m", "pytest", "-q", *sorted(needs.tests)]))
+    if needs.frontend:
         npm, npx = shutil.which("npm") or "npm", shutil.which("npx") or "npx"
         steps += [Step("frontend types", [npx, "--no-install", "tsc", "--noEmit", "-p", "."], FRONTEND), Step("frontend tests", [npm, "test"], FRONTEND)]
-        if full:
+        if needs.build:
             steps.append(Step("frontend build", [npm, "run", "build"], FRONTEND))
     return steps
 
 
 def changed_files() -> list[str]:
     def git(*args: str) -> list[str]:
-        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines()
+        out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+        return [p for p in out.split("\0") if p]
 
-    return sorted(set(git("diff", "--name-only", "--merge-base", "origin/main") + git("ls-files", "--others", "--exclude-standard")))
+    return sorted(set(git("diff", "--name-only", "--no-renames", "-z", "--merge-base", "origin/main") + git("ls-files", "--others", "--exclude-standard", "-z")))
 
 
 def run(steps: list[Step], runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> int:
@@ -86,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--full", action="store_true", help="run everything")
     steps = plan([] if (full := ap.parse_args(argv).full) else changed_files(), full)
     if not steps:
-        print("no code changed: nothing to run")
+        print("only documentation changed: nothing to run")
         return 0
     code = run(steps)
     if code == 0:
