@@ -346,3 +346,18 @@ test.describe("huddle", () => {
     await expect(page.getByText(note)).toHaveCount(0);
   });
 });
+
+test.describe("team access", () => {
+  test("an administrator sees access by location and the page is accessible; other roles have no way in", async ({ page }) => {
+    await signIn(page, "admin");
+    await page.getByRole("link", { name: "Team access" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Team access" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Task team access by location" })).toBeVisible();
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/team-access.png`, fullPage: true });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await signIn(page, "viewer");
+    await expect(page.getByRole("link", { name: "Team access" })).toHaveCount(0);
+  });
+});
