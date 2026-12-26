@@ -34,6 +34,25 @@ describe("tasks page", () => {
     expect(screen.queryByRole("button", { name: /Close/ })).not.toBeInTheDocument();
   });
 
+  it("keeps the address on the task that is open", async () => {
+    const { user } = await signInAs("viewer", "/tasks?task=8", server(["LOC-A"], (url) =>
+      url === "/api/tasks/8" ? { status: 404, body: { error: { code: 404, message: "task not found" } } } : undefined));
+    await screen.findByText(/task not found/);
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    expect(screen.getByTestId("address")).toHaveTextContent("/tasks?task=7");
+    await user.click(await screen.findByRole("button", { name: /Close/ }));
+    expect(screen.getByTestId("address").textContent).toBe("/tasks");
+  });
+
+  it("lets a task that cannot be read be dismissed", async () => {
+    const { user } = await signInAs("viewer", "/tasks?task=8", server(["LOC-A"], (url) =>
+      url === "/api/tasks/8" ? { status: 404, body: { error: { code: 404, message: "task not found" } } } : undefined));
+    await screen.findByText(/task not found/);
+    await user.click(screen.getByRole("button", { name: "Close task" }));
+    expect(screen.queryByText(/task not found/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("address").textContent).toBe("/tasks");
+  });
+
   it("ignores a task name that is not a number", async () => {
     const { calls } = await signInAs("viewer", "/tasks?task=7abc", server(["LOC-A"]));
     await screen.findByRole("button", { name: /Open task 7/ });

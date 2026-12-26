@@ -176,7 +176,7 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
     } finally { setBusy(false); reload(); onChanged(); }
   }
 
-  if (error) return <ErrorBanner message={error} onRetry={reload} />;
+  if (error) return <><ErrorBanner message={error} onRetry={reload} /><button type="button" className="btn btn-small" onClick={onClose}>Close task</button></>;
   if (!t || t.id !== id) return <Loading label="Loading task" />;
   const button = (action: string, label: string, primary = false) =>
     <button type="button" className={`btn${primary ? " btn-primary" : ""}`} disabled={busy} onClick={() => act(action)}>{label}</button>;
@@ -239,7 +239,14 @@ export default function TasksPage() {
   const [escalated, setEscalated] = useState(params.get("escalated") === "1");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(!!params.get("recommendation") || !!params.get("kind"));      // opened from the evidence that prompts it
-  const [active, setActive] = useState<number | null>(() => (/^[1-9]\d{0,8}$/.test(params.get("task") ?? "") ? Number(params.get("task")) : null));      // a link to one task
+  // the open task is named in the address, so a link, a reload and the panel agree
+  const active = /^[1-9]\d{0,8}$/.test(params.get("task") ?? "") ? Number(params.get("task")) : null;
+  const show = (id: number | null, drop: string[] = []) => {
+    const next = new URLSearchParams(params);
+    for (const key of ["task", ...drop]) next.delete(key);
+    if (id !== null) next.set("task", String(id));
+    setParams(next, { replace: true });
+  };
   const [msg, setMsg] = useState<string | null>(null);
   const size = 25;
   const access = useApi<Access>("/tasks/access");
@@ -258,13 +265,13 @@ export default function TasksPage() {
   }, [error, scope, mine_, reloadAccess]);
   const known = useRef(mine_);
   useEffect(() => {
-    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setActive(null); setCreating(false); setPage(1); setMsg("Your task-team access changed, so the page was read again."); reload(); }
+    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setParams((p) => { p.delete("task"); return p; }, { replace: true }); setCreating(false); setPage(1); setMsg("Your task-team access changed, so the page was read again."); reload(); }
     known.current = mine_;
-  }, [mine_, cache, reload]);
+  }, [mine_, cache, reload, setParams]);
   const filtered = !!(place || mine || overdue || escalated || state !== "unfinished");
   const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
-  const leaveForm = () => { setCreating(false); if (params.get("recommendation") || params.get("kind")) setParams({}, { replace: true }); };
+  const leaveForm = () => { setCreating(false); if (params.get("recommendation") || params.get("kind")) show(active, ["recommendation", "kind"]); };
 
   return (
     <div className="page">
@@ -283,8 +290,8 @@ export default function TasksPage() {
       {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An administrator grants membership.</p>}
       {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
-      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id) => { leaveForm(); setMsg(m); setActive(id); reload(); }} />}
-      {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onRefused={reloadAccess} onClose={() => { setActive(null); if (params.get("task")) setParams({}, { replace: true }); }} />}
+      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id) => { setCreating(false); show(id, ["recommendation", "kind"]); setMsg(m); reload(); }} />}
+      {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onRefused={reloadAccess} onClose={() => show(null)} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
       {data && !error && !nowhere && scope === mine_ && (
@@ -295,7 +302,7 @@ export default function TasksPage() {
             columns={[
               { key: "priority", header: "Priority", sortValue: (t) => ({ urgent: 0, high: 1, normal: 2 })[t.priority] ?? 3,
                 render: (t) => <Badge tone={t.priority === "urgent" ? "critical" : t.priority === "high" ? "warning" : "neutral"}>{PRIORITIES[t.priority]}</Badge> },
-              { key: "title", header: "Task", render: (t) => <button type="button" className="btn btn-small" onClick={() => setActive(t.id)} aria-label={`Open task ${t.id}: ${t.title}`}>{t.title}</button> },
+              { key: "title", header: "Task", render: (t) => <button type="button" className="btn btn-small" onClick={() => show(t.id)} aria-label={`Open task ${t.id}: ${t.title}`}>{t.title}</button> },
               { key: "location_id", header: "Location" },
               { key: "kind", header: "Type", render: (t) => KINDS[t.kind] },
               { key: "state", header: "State", render: (t) => STATES[t.state] },

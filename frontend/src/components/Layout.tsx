@@ -19,7 +19,7 @@ export function Layout({ children }: { children: ReactNode }) {
     if (prevPath.current === loc.pathname) return;
     prevPath.current = loc.pathname;
     setMenuOpen(false);
-    mainRef.current?.focus();
+    if (!mainRef.current?.contains(document.activeElement)) mainRef.current?.focus();      // a page that already focused its own content keeps it
   }, [loc.pathname]);
   if (!user) return null;
   const next: Theme = theme === "dark" ? "light" : "dark";
