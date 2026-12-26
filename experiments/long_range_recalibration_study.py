@@ -101,7 +101,7 @@ def run() -> dict:
         actual = np.concatenate(actuals, axis=1)
         both = {m: tuple(np.concatenate([p[end] for p in parts[m]], axis=1) for end in (0, 1)) for m in METHODS}
 
-        def scored(keep: np.ndarray) -> dict:
+        def scored(keep: np.ndarray, both: dict = both, actual: np.ndarray = actual) -> dict:
             return {m: score(*both[m], np.where(keep, actual, np.nan)) for m in METHODS}
 
         out["scenarios"][scenario] = scored(np.ones_like(actual, bool))
