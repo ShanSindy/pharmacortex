@@ -42,6 +42,12 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 | Dependency audit | `npm audit` (frontend), `PY -m pip_audit -r requirements-lock.txt` |
 | AI evaluation | development: `evals/ai_eval.py`; frozen hold-out v1 has been run and refuses to run again (evals/holdout/SPEC.md) |
 
+### Before pushing
+1. `git fetch origin main` (the check compares against the main you last fetched), commit, then `PY tools/check.py && git push ...`. It refuses to run while anything is uncommitted or untracked, because the tests would then run against files you are not pushing (`--dirty` is for checks while working). Chain the push with `&&`, never `;` or a new line; `set -e` does not protect a line inside every shell wrapper.
+2. What runs: documentation runs only the tests that name it; a frontend change runs its type check, unit tests and build (and backend tests that read the changed file); everything else runs ruff, mypy and the whole backend suite, about five minutes; CI configuration and anything unrecognised run both sides.
+3. Before asking for review or merge: `PY tools/check.py --full`. For a page change, also run the browser tests (table above); this check never runs them.
+4. Stage files by name. A pass here does not install from the lock files or audit dependencies, and does not replace the required CI checks on the pull request.
+
 ### Test databases
 The tests migrate their database from scratch every session, so two checkouts on different migration revisions must not share one. `PY tools/dev_db.py test-db-name` prints this checkout's database: `pharmacortex_test` in the primary checkout (and in CI), `pharmacortex_test_<8 hex of the path>` in a linked `git worktree`. Set `PHARMACORTEX_TEST_DB_NAME=pharmacortex_test_<a-z0-9>` to give a second session in the same checkout its own. Only names matching `pharmacortex_test[_suffix]` are accepted, for both the local database and `PHARMACORTEX_TEST_DATABASE_URL` / `..._MIGRATION_DATABASE_URL`; until the database fixture runs, the runtime URL points at an unreachable sentinel, so a test cannot reach the operational `pharmacortex` database by mistake. `PY tools/dev_db.py drop-test-db <name>` drops a test database and refuses any other name. Nothing is dropped automatically; a leftover test database is only disk space, and it is re-migrated from scratch on its next use.
 
