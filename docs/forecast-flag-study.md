@@ -28,7 +28,7 @@ Only the 1,607 step-up forecasts made after the step: 65 % flagged, 52 % of miss
 * all misses: step up −11 to −4, seasonal −10 to −3, gradual rise and stock-limited include zero, unchanged +4 to +12, step down +4 to +10.
 
 ## Reading
-* **As a shortage warning it fails.** In every demand pattern it catches a smaller share of shortage misses than a random flag of the same size would.
+* **As a shortage warning it fails.** In every demand pattern it catches a smaller share of shortage misses than a random flag of the same size would. This counts misses, not units short: by units the seasonal pattern is about level with random (23 % against 24 %), while step up stays worse (26 % against 44 %). Where the flag catches no shortage miss at all, the interval is below zero by construction and says little; the step-up, gradual-rise and seasonal cases carry the result.
 * **Where it beats random on all misses, the extra ones are over-forecasts.** On unchanged and step-down demand nearly all flagged misses are demand coming in *below*
   the range: a run of high demand had pushed the forecast up. A "may run short" warning there would point the wrong way.
 * **Withholding depends on the demand pattern, and does not help with shortage.** In the step-up and seasonal scenarios the flagged forecasts are covered *better* than
