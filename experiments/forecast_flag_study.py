@@ -42,6 +42,7 @@ def split(low: np.ndarray, high: np.ndarray, actual: np.ndarray, flag: np.ndarra
 
     return {"n": int(ok.sum()), "flagged_share": share(f.sum(), ok.sum()), "coverage_flagged": share((~missed & f).sum(), f.sum()),
             "coverage_unflagged": share((~missed & ~f).sum(), (~f).sum()), "misses_in_flagged_share": share((missed & f).sum(), missed.sum()),
+            "shortage_misses_in_flagged_share": share(((y > hi) & f).sum(), (y > hi).sum()),
             "above_flagged": share(((y > hi) & f).sum(), f.sum()), "below_flagged": share(((y < lo) & f).sum(), f.sum()),
             "above_unflagged": share(((y > hi) & ~f).sum(), (~f).sum()), "below_unflagged": share(((y < lo) & ~f).sum(), (~f).sum()),
             "short_units_in_flagged_share": share(short[f].sum(), short.sum())}
@@ -49,15 +50,18 @@ def split(low: np.ndarray, high: np.ndarray, actual: np.ndarray, flag: np.ndarra
 
 def intervals(low: np.ndarray, high: np.ndarray, actual: np.ndarray, flag: np.ndarray, draws: int = 2000) -> dict[str, list[float]]:
     """95 % intervals from resampling whole series (windows of one series overlap, so single forecasts are not independent).
-    coverage_difference: flagged minus not flagged. catch_minus_flagged_share: misses caught minus what a random flag of the same size would catch."""
+    coverage_difference: flagged minus not flagged. catch_minus_flagged_share: misses caught minus what a random flag of the same size would catch.
+    shortage_catch_minus_flagged_share: the same for misses above the range only. The seeds and the fitted ranges are held fixed."""
     ok = np.isfinite(low) & np.isfinite(actual)
     missed = ok & ((actual < low) | (actual > high))
-    counts = np.stack([ok.sum(0), (ok & flag).sum(0), missed.sum(0), (missed & flag).sum(0)])        # [4, series]
+    short = ok & (actual > high)
+    counts = np.stack([ok.sum(0), (ok & flag).sum(0), missed.sum(0), (missed & flag).sum(0), short.sum(0), (short & flag).sum(0)])        # [6, series]
     rng = np.random.default_rng(0)
     pick = rng.integers(0, ok.shape[1], (draws, ok.shape[1]))
-    n, f, miss, both = counts[:, pick].sum(2).astype(float)
+    n, f, miss, both, above, caught = counts[:, pick].sum(2).astype(float)
     with np.errstate(invalid="ignore", divide="ignore"):
-        found = {"coverage_difference": (f - both) / f - ((n - f) - (miss - both)) / (n - f), "catch_minus_flagged_share": both / miss - f / n}
+        found = {"coverage_difference": (f - both) / f - ((n - f) - (miss - both)) / (n - f), "catch_minus_flagged_share": both / miss - f / n,
+                 "shortage_catch_minus_flagged_share": caught / above - f / n}
     return {k: [round(float(x), 4) for x in np.nanquantile(v, [0.025, 0.975])] for k, v in found.items()}
 
 
@@ -82,7 +86,10 @@ def run() -> dict:
         out["scenarios"][scenario] = {str(r): {m: {**split(*both[m], actual, flag[r]), **intervals(*both[m], actual, flag[r])} for m in METHODS} for r in RATIOS}
         if changes[0] is not None:
             when = study.phase(np.array(origins), np.concatenate(changes))
-            out["by_timing"][scenario] = {name: split(*both["frozen"], np.where(when == name, actual, np.nan), flag[RATIOS[0]]) for name in study.PHASES}
+            made_after = np.isin(when, study.PHASES[2:])
+            keep = {**{name: when == name for name in study.PHASES}, "all made after": made_after}
+            out["by_timing"][scenario] = {name: split(*both["frozen"], np.where(k, actual, np.nan), flag[RATIOS[0]]) for name, k in keep.items()}
+            out["after_change"] = out.get("after_change", {}) | {scenario: intervals(*both["frozen"], np.where(made_after, actual, np.nan), flag[RATIOS[0]])}
     return out
 
 
