@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { App } from "../App";
 
 type Reply = { status?: number; body: unknown };
@@ -47,7 +47,7 @@ export function routes(url: string, role: string): Reply | undefined {
 
 export async function signInAs(role: "viewer" | "analyst" | "admin", path = "/", extra?: Handler) {
   const calls = serve(role, extra);
-  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[path]}><App /><Address /></MemoryRouter>);
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Username"), "pat");
   await user.type(screen.getByLabelText("Password"), "correct horse");
@@ -55,3 +55,9 @@ export async function signInAs(role: "viewer" | "analyst" | "admin", path = "/",
   return { calls, user };
 }
 
+
+/** What the address bar would show: the in-memory router has none for a test to read. */
+function Address() {
+  const { pathname, search } = useLocation();
+  return <span data-testid="address" hidden>{pathname + search}</span>;
+}

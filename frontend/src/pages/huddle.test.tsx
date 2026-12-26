@@ -28,6 +28,31 @@ function server(locations: string[], handoffs: unknown[] = [handoff], extra?: Ha
 const posted = (calls: { url: string; init?: RequestInit }[]) => calls.filter((c) => c.init?.method === "POST" && c.url.startsWith("/api/handoffs"));
 
 describe("huddle page", () => {
+  it("links each task it names to that task", async () => {
+    const item = { id: 7, location_id: "LOC-A", title: "Refill shelf", state: "open", priority: "urgent", owner: null, due_date: null };
+    await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) =>
+      url.startsWith("/api/tasks?") && url.includes("overdue=true") ? { status: 200, body: { items: [item], total: 1, locations: ["LOC-A"], today: "2026-01-02" } } : undefined));
+    const card = await screen.findByRole("region", { name: "Overdue tasks" });
+    await waitFor(() => expect(card.querySelector("a[href='/tasks?task=7']")).toHaveTextContent("Refill shelf"));
+    expect(document.querySelectorAll("a[href='/tasks?task=7']")).toHaveLength(2);      // and the same task inside the recorded handoff
+  });
+
+  it("leaves focus on the task a link opens, also the second time", async () => {
+    const item = { id: 7, location_id: "LOC-A", title: "Refill shelf", state: "open", priority: "urgent", owner: null, due_date: null };
+    const full = { ...item, version: 1, med_id: null, kind: "restock", created_by: "x", overdue: false, recommendation_id: null, po_id: null, source_data_date: null, escalation: null, source: null, data_as_of: null, history: [] };
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A"], [], (url) => {
+      if (url === "/api/tasks/access") return { status: 200, body: { username: "test", admin: false, locations: ["LOC-A"], supervises: [] } };
+      if (url === "/api/tasks/assignees?location=LOC-A") return { status: 200, body: { items: [] } };
+      if (url === "/api/tasks/7") return { status: 200, body: full };
+      return url.startsWith("/api/tasks?") && url.includes("overdue=true") ? { status: 200, body: { items: [item], total: 1, locations: ["LOC-A"], today: "2026-01-02" } } : undefined;
+    }));
+    for (let visit = 0; visit < 2; visit++) {
+      await user.click(await screen.findByRole("link", { name: "Refill shelf" }));
+      await waitFor(() => expect(screen.getByRole("heading", { name: /Task 7/ })).toHaveFocus());
+      await user.click(screen.getByRole("link", { name: "Daily huddle" }));
+    }
+  });
+
   it("shows the handoff as it was recorded", async () => {
     await signInAs("viewer", "/huddle", server(["LOC-A"]));
     expect(await screen.findByText("Fridge check open")).toBeInTheDocument();
