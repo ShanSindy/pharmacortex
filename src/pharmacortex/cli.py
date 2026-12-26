@@ -57,6 +57,16 @@ def task_grant(args: argparse.Namespace) -> None:
     print(args.cmd, args.username, args.location)
 
 
+def demo_scenario(args: argparse.Namespace) -> None:
+    from . import demo
+    from .api import settings
+    try:
+        made = demo.load(settings.SECRETS)
+    except demo.Refused as e:
+        raise SystemExit(str(e)) from None
+    print(f"created {', '.join(demo.PEOPLE)} and {made['tasks']} synthetic tasks; their passwords are in {made['passwords']} (git-ignored; do not share)")
+
+
 def train_model(args: argparse.Namespace) -> None:
     from . import lifecycle
     seeds = [int(x) for x in args.seeds.split(",")]
@@ -77,6 +87,7 @@ def main() -> None:
         g = sub.add_parser(cmd, help=text_); g.add_argument("username"); g.add_argument("location"); g.set_defaults(fn=task_grant)
         if cmd == "grant-tasks":
             g.add_argument("--supervisor", action="store_true", help="may also manage other people's tasks there")
+    sub.add_parser("demo", help="synthetic accounts and work, for a database with none").set_defaults(fn=demo_scenario)
     c = sub.add_parser("train-model"); c.add_argument("--seeds", default="2026,11,12,13,14"); c.add_argument("--out"); c.set_defaults(fn=train_model)
     args = ap.parse_args()
     args.fn(args)
