@@ -76,12 +76,12 @@ def _work(meds: list[str]) -> int:
     with db.session() as s:
         who = {u.username.removeprefix("demo_"): u for u in s.scalars(select(m.User).where(m.User.username.in_(PEOPLE)))}
 
-        def new(person: str, kind: str, title: str, location: str = "LOC-A", **over: Any) -> dict[str, Any]:
+        def new(person: str, kind: tasks.Kind, title: str, location: str = "LOC-A", **over: Any) -> dict[str, Any]:
             nonlocal n
             n += 1
             return tasks.create(s, who[person], tasks.NewTask(request_id=f"demo-scenario-{n:04d}", location_id=location, kind=kind, title=title, **over))
 
-        def act(person: str, task: dict[str, Any], action: str, **over: Any) -> dict[str, Any]:
+        def act(person: str, task: dict[str, Any], action: tasks.Action, **over: Any) -> dict[str, Any]:
             return tasks.change(s, who[person], task["id"], tasks.Change(action=action, version=task["version"], **over))
 
         count_bin = new("supervisor", "inventory_discrepancy", f"Recount the bin for {meds[0]}", med_id=meds[0], priority="high")
