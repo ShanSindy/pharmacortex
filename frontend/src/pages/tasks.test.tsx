@@ -82,6 +82,36 @@ describe("tasks page", () => {
     expect(await screen.findByText(/no stock figure changed/)).toBeInTheDocument();
   });
 
+  it("shows work already open for the item before another task is raised for it", async () => {
+    await signInAs("viewer", "/tasks?location=LOC-A&med=MED-001&kind=expiry_review", server(["LOC-A"], (url) =>
+      url.startsWith("/api/tasks?") && url.includes("med=MED-001") ? { status: 200, body: { items: [{ ...task, id: 31, kind: "expiry_review" }], total: 1, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } } : undefined));
+    expect(await screen.findByLabelText("Title")).toHaveValue("Expiry review: MED-001");
+    expect(await screen.findByText(/Unfinished at LOC-A for MED-001: task 31/)).toBeInTheDocument();
+  });
+
+  it("never describes one item with another item's tasks", async () => {
+    const { user } = await signInAs("viewer", "/tasks?location=LOC-A&med=MED-001&kind=restock", server(["LOC-A"], (url) =>
+      url.startsWith("/api/tasks?") && url.includes("med=MED-001") ? { status: 200, body: { items: [{ ...task, id: 31, location_id: "LOC-A", med_id: "MED-001" }], total: 1, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } } : undefined));
+    await screen.findByText(/Unfinished at LOC-A for MED-001: task 31/);
+    await user.clear(screen.getByLabelText("Medication id (optional)"));
+    await user.type(screen.getByLabelText("Medication id (optional)"), "MED-00");
+    expect(screen.queryByText(/Unfinished at LOC-A/)).not.toBeInTheDocument();
+  });
+
+  it("does not move a follow-up to another location when the reader has lost the one asked for", async () => {
+    await signInAs("viewer", "/tasks?location=LOC-B&med=MED-001&kind=restock", server(["LOC-A"]));
+    expect(await screen.findByText(/do not have task access at LOC-B/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+  });
+
+  it("offers to open the task already following the same record", async () => {
+    const { user } = await signInAs("viewer", "/tasks?location=LOC-A&recommendation=12&med=MED-001", server(["LOC-A"], (url, init) =>
+      url === "/api/tasks" && init?.method === "POST" ? { status: 409, body: { error: { code: 409, message: { message: "task 5 is already following this up", task_id: 5, existing: true } } } } : undefined));
+    await user.click(await screen.findByRole("button", { name: "Save task" }));
+    await user.click(await screen.findByRole("button", { name: "Open task 5" }));
+    expect(await screen.findByText(/already following this up; nothing new was recorded/)).toBeInTheDocument();
+  });
+
   it("drops the management buttons as soon as a change is refused because supervision was withdrawn", async () => {
     let supervising = true;
     const { user } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url) => {

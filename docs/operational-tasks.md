@@ -32,6 +32,14 @@ a task that does not exist (404). Both are audited. The audit log itself remains
 The two answers are the same; their timing and the audit entry differ, and task numbers are sequential, so they are not secret.
 This is an engineering control on synthetic data, not a reviewed hospital access policy or a compliance claim.
 
+## Follow-up from evidence
+A task can be raised from a replenishment recommendation, a purchase order, or a stockout or expiry risk. For the two that are linked records, one unfinished task per
+piece of evidence per location is allowed: the same order, or any recommendation for the same item (advice is regenerated under new numbers). A second attempt, and
+reopening a finished task beside a newer one, is refused (409) naming the task already there. Risk figures are estimates with no record to link, so nothing is refused
+for them; the form instead lists the unfinished tasks for the same item and location before saving. A task is never an inventory transaction.
+When the evidence changes or resolves (an order is received, advice is regenerated, a risk no longer shows) the task is not closed or altered: a person decides, and a task
+with a linked record shows that record as it stands now.
+
 ## Administering membership
 Administrators see every account with its application role, whether it is active, and its access at each location; change one person's access at one location at a time; and read
 the recent changes. A supervisor cannot grant anything. Nothing here changes an application role, creates or disables an account, or shows task content.
@@ -56,7 +64,7 @@ database administrator acting as the schema owner. There is no archive or retent
 history** because identifiers such as `MED-001` or a purchase order number can then mean something else. Grants and the audit log are kept.
 
 ## API
-`GET /tasks` (filters `location`, `state`, `kind`, `priority`, `mine`, `overdue`, `escalated`; `page`, `page_size`), `GET /tasks/{id}` (with history and the linked record as it
+`GET /tasks` (filters `location`, `state`, `kind`, `priority`, `mine`, `overdue`, `escalated`, `med`; `page`, `page_size`), `GET /tasks/{id}` (with history and the linked record as it
 stands now), `POST /tasks`, `POST /tasks/{id}/actions`, `GET /tasks/access`, `GET /tasks/assignees?location=`. Administrators only: `GET /admin/task-access`, `GET /admin/task-access/history`, `POST /admin/task-access`.
 
 Overdue is judged by the server's UTC date. Inventory figures are as of the data date of the synthetic snapshot. The two are labelled separately.
