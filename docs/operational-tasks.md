@@ -91,12 +91,12 @@ counts nothing per person. The huddle page shows it.
 
 | Figure | Definition |
 |---|---|
-| Unfinished, no owner, overdue | Tasks open or in progress now; of those, without an owner; of those, with a due date before today (UTC). |
+| Unfinished, no owner, overdue | Tasks open or in progress now. No owner and overdue (due date before today, UTC) are each counted among all of these. |
 | Escalations waiting | Unfinished, escalated and not yet acknowledged. |
 | Discrepancy follow-ups | Unfinished tasks of type inventory discrepancy. It does not count discrepancies that nobody raised a task for. |
 | Raised | Tasks created in the period. |
 | Completions, reopenings, cancellations | Such actions recorded in the period. A task completed twice counts twice. |
-| Median days to completion | From creation to the latest completion, over tasks that are complete now and were completed in the period. **Unknown** (not zero) when there is none. |
+| Median days to completion | From creation to the latest completion, over tasks that are complete now and were completed in the period. **Unknown** (not zero) when there is none; under about an hour shows as less than 0.1. |
 | Handoffs written (not acknowledged) | Handoffs created in the period, and how many of those nobody has acknowledged. A shift that wrote none is not detected. |
 
 None of these measures safety, readiness or anyone's performance. A demonstration reseed deletes tasks and handoffs, and the counts with them.

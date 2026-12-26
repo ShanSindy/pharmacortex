@@ -1,8 +1,9 @@
 """Team work summary and unowned work: counts per location, defined once, with nothing about individuals and nothing from a location the reader is not in."""
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 import test_tasks
+from pharmacortex.api.tasks import today as tasks_today
 from test_tasks import act, make, ok
 
 world = test_tasks.world
@@ -84,3 +85,22 @@ def test_work_with_no_owner_can_be_listed(client, world):
     done(client, world, ok(make(client, world, title="Finished")))
     out = ok(client.get("/tasks", headers=world["otto"], params={"unowned": "true"}))
     assert [t["title"] for t in out["items"]] == ["Nobody has it"] and out["total"] == 1
+
+
+def test_a_withdrawn_member_gets_no_counts_on_the_next_read(client, world):
+    from pharmacortex.api import db
+    ok(make(client, world, title="Before withdrawal"))
+    assert ok(summary(client, world))["items"][0]["now"]["unfinished"] == 1
+    with db.session() as s:
+        s.execute(text("delete from task_grants where user_id = (select id from users where username = 'otto')"))
+        s.commit()
+    assert ok(summary(client, world)) == {"days": 30, "today": str(tasks_today()), "locations": [], "items": []}
+    assert summary(client, world, location="LOC-A").status_code == 403
+
+
+def test_the_counts_are_read_from_one_snapshot(client, world):
+    from pharmacortex.api import db, work_summary
+    from pharmacortex.api import models as m
+    with db.session() as s:
+        work_summary.summary(s, s.scalar(select(m.User).where(m.User.username == "otto")), None, 30)
+        assert s.scalar(text("show transaction_isolation")) == "repeatable read"

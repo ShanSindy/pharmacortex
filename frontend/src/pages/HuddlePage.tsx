@@ -54,20 +54,21 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
           <p className="muted small">Open work is as recorded now; the rest counts the last {data.days} days. These count records that people made, not work done off the record, and are not a measure of safety or of anyone's performance.</p>
           <DataTable caption="Open work now" rows={data.items} rowKey={(w) => w.location_id} columns={[
             { key: "location_id", header: "Location", render: (w) => w.location_id },
-            { key: "unfinished", header: "Unfinished", numeric: true, render: (w) => w.now.unfinished },
-            { key: "unowned", header: "No owner", numeric: true, render: (w) => w.now.unowned },
-            { key: "overdue", header: "Overdue", numeric: true, render: (w) => w.now.overdue },
-            { key: "escalations", header: "Escalations waiting", numeric: true, render: (w) => w.now.escalations_waiting },
-            { key: "discrepancies", header: "Discrepancy follow-ups", numeric: true, render: (w) => w.now.discrepancies_unfinished },
+            { key: "unfinished", header: "Unfinished", numeric: true, sortValue: (w: Work) => w.now.unfinished, render: (w) => w.now.unfinished },
+            { key: "unowned", header: "No owner", numeric: true, sortValue: (w: Work) => w.now.unowned, render: (w) => w.now.unowned },
+            { key: "overdue", header: "Overdue", numeric: true, sortValue: (w: Work) => w.now.overdue, render: (w) => w.now.overdue },
+            { key: "escalations", header: "Escalations waiting", numeric: true, sortValue: (w: Work) => w.now.escalations_waiting, render: (w) => w.now.escalations_waiting },
+            { key: "discrepancies", header: "Discrepancy follow-ups", numeric: true, sortValue: (w: Work) => w.now.discrepancies_unfinished, render: (w) => w.now.discrepancies_unfinished },
           ]} />
           <DataTable caption={`Last ${data.days} days`} rows={data.items} rowKey={(w) => w.location_id} columns={[
             { key: "location_id", header: "Location", render: (w) => w.location_id },
-            { key: "raised", header: "Raised", numeric: true, render: (w) => w.period.raised },
-            { key: "completed", header: "Completions", numeric: true, render: (w) => w.period.completed },
-            { key: "reopened", header: "Reopenings", numeric: true, render: (w) => w.period.reopened },
-            { key: "cancelled", header: "Cancellations", numeric: true, render: (w) => w.period.cancelled },
-            { key: "median", header: "Median days from raising to completion", numeric: true, render: (w) => w.period.median_days_to_complete ?? "No completed task to measure" },
-            { key: "handoffs", header: "Handoffs written (not acknowledged)", numeric: true, render: (w) => `${w.period.handoffs_written} (${w.period.handoffs_unacknowledged})` },
+            { key: "raised", header: "Raised", numeric: true, sortValue: (w: Work) => w.period.raised, render: (w) => w.period.raised },
+            { key: "completed", header: "Completions", numeric: true, sortValue: (w: Work) => w.period.completed, render: (w) => w.period.completed },
+            { key: "reopened", header: "Reopenings", numeric: true, sortValue: (w: Work) => w.period.reopened, render: (w) => w.period.reopened },
+            { key: "cancelled", header: "Cancellations", numeric: true, sortValue: (w: Work) => w.period.cancelled, render: (w) => w.period.cancelled },
+            { key: "median", header: "Median days from raising to completion", numeric: true, sortValue: (w: Work) => w.period.median_days_to_complete,
+              render: (w) => w.period.median_days_to_complete === 0 ? "less than 0.1" : w.period.median_days_to_complete ?? "No completed task to measure" },
+            { key: "handoffs", header: "Handoffs written (not acknowledged)", numeric: true, sortValue: (w: Work) => w.period.handoffs_written, render: (w) => `${w.period.handoffs_written} (${w.period.handoffs_unacknowledged})` },
           ]} />
         </>
       )}
@@ -93,7 +94,7 @@ function HandoffEntry({ h, access, onAcknowledge, busy }: { h: Handoff; access: 
   );
 }
 
-function Handoffs({ location, who }: { location: string; who: Membership }) {
+function Handoffs({ location, who, onChange }: { location: string; who: Membership; onChange: () => void }) {
   const access = who.data;
   const { client } = useSession();
   const [page, setPage] = useState(1);
@@ -113,7 +114,7 @@ function Handoffs({ location, who }: { location: string; who: Membership }) {
   async function run(work: () => Promise<string>) {
     setBusy(true); setErr(null); setMsg("");
     try { setMsg(await work()); status.current?.focus(); } catch (x) { setErr(x instanceof ApiError ? x.message : "The change could not be saved."); }
-    finally { setBusy(false); reload(); waiting.reload(); }
+    finally { setBusy(false); reload(); waiting.reload(); onChange(); }
   }
   function record(e: FormEvent) {
     e.preventDefault();
@@ -169,6 +170,7 @@ export default function HuddlePage() {
   const [params] = useSearchParams();
   const [chosen, setLocation] = useState(params.get("location") ?? "");
   const who = useMembership();
+  const [handoffChanges, setHandoffChanges] = useState(0);      // the summary counts handoffs, so it is read again after one is written or acknowledged
   const locations = who.data?.locations ?? [];
   const location = locations.includes(chosen) ? chosen : "";
   const key = `${location}:${who.mine}`;
@@ -185,8 +187,8 @@ export default function HuddlePage() {
           <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
           <TaskSummary key={`urgent:${key}`} who={who} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
           <TaskSummary key={`unowned:${key}`} who={who} title="Unfinished tasks with no owner" filter={{ unowned: "true" }} query="unowned" location={location} none="No unfinished task is without an owner" />
-          <TeamWork key={`work:${key}`} who={who} location={location} />
-          <Handoffs key={key} location={location} who={who} />
+          <TeamWork key={`work:${key}:${handoffChanges}`} who={who} location={location} />
+          <Handoffs key={key} location={location} who={who} onChange={() => setHandoffChanges((n) => n + 1)} />
         </>
       )}
     </div>

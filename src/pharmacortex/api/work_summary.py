@@ -6,7 +6,7 @@ import datetime as dt
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from . import db, tasks
@@ -25,6 +25,8 @@ def summary(session: Session, user: m.User, location: str | None, days: int) -> 
     places = [location] if location else scope
     today = tasks.today()
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
+    session.commit()
+    session.execute(text("set transaction isolation level repeatable read, read only"))      # the figures describe one moment
 
     def per_location(statement: Any) -> dict[str, Any]:
         return {row[0]: row for row in session.execute(statement.group_by(m.Task.location_id))}
@@ -43,11 +45,11 @@ def summary(session: Session, user: m.User, location: str | None, days: int) -> 
                           .join(m.TaskEvent, m.TaskEvent.task_id == m.Task.id)
                           .where(m.Task.location_id.in_(places), m.TaskEvent.at > since))
     # days from raising to the latest completion, for tasks that are complete now and were completed in the period
-    finished = (select(m.TaskEvent.task_id, func.max(m.TaskEvent.at).label("at")).where(m.TaskEvent.action == "complete").group_by(m.TaskEvent.task_id)).subquery()
+    finished = (select(m.TaskEvent.task_id, func.max(m.TaskEvent.at).label("at")).where(m.TaskEvent.action == "complete", m.TaskEvent.at > since).group_by(m.TaskEvent.task_id)).subquery()
     median = per_location(select(m.Task.location_id,
                                  func.percentile_cont(0.5).within_group(func.extract("epoch", finished.c.at - m.Task.created_at) / 86400))
                           .join(finished, finished.c.task_id == m.Task.id)
-                          .where(m.Task.location_id.in_(places), m.Task.state == "done", finished.c.at > since))
+                          .where(m.Task.location_id.in_(places), m.Task.state == "done"))
     handoffs = {row[0]: row for row in session.execute(
         select(m.Handoff.location_id, func.count(), func.count().filter(m.Handoff.acknowledged_at.is_(None)))
         .where(m.Handoff.location_id.in_(places), m.Handoff.created_at > since).group_by(m.Handoff.location_id))}

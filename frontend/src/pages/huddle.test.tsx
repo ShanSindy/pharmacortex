@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { signInAs, type Handler } from "../test/harness";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -44,6 +44,28 @@ describe("huddle page", () => {
     expect(card).toHaveTextContent("No completed task to measure");
     expect(card).toHaveTextContent("last 30 days");
     expect(card).toHaveTextContent(/not a measure of safety/i);
+  });
+
+  it("sorts the summary by a figure when its heading is chosen", async () => {
+    const rows = [summaryRow("LOC-A"), { ...summaryRow("LOC-B"), now: { ...summaryRow("LOC-B").now, overdue: 5 } }];
+    const { user } = await signInAs("viewer", "/huddle", server(["LOC-A", "LOC-B"], [], (url) =>
+      url.startsWith("/api/tasks/summary") ? { status: 200, body: { days: 30, today: "2026-01-02", locations: ["LOC-A", "LOC-B"], items: rows } } : undefined));
+    const table = within(await screen.findByRole("group", { name: "Open work now" }));
+    const heading = table.getByRole("button", { name: /Overdue/ });
+    await user.click(heading);
+    await user.click(heading);
+    expect(table.getAllByRole("row")[1]).toHaveTextContent("LOC-B");
+  });
+
+  it("reads the summary again after a handoff is acknowledged", async () => {
+    const { user, calls } = await signInAs("viewer", "/huddle", server(["LOC-A"], [handoff], (url) =>
+      url === "/api/handoffs/4/acknowledge" ? { status: 200, body: handoff } : undefined));
+    const reads = () => calls.filter((c) => c.url.startsWith("/api/tasks/summary")).length;
+    const button = await screen.findByRole("button", { name: "Acknowledge handoff 4" });
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    await user.click(button);
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
   it("shows no summary figures when the summary cannot be read", async () => {
