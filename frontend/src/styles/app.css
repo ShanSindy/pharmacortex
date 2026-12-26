@@ -103,6 +103,7 @@ th.num .th-sort { justify-content: flex-end; }
 .empty-cell { text-align: left !important; color: var(--text-muted); padding: var(--s5) !important; }
 .empty-text { display: inline-block; position: sticky; left: var(--s3); max-width: calc(100vw - 6rem); }   /* stays readable when the headers are wider than a phone */
 .table-stack .btn { white-space: normal; text-align: left; overflow-wrap: anywhere; }   /* a long title wraps instead of pushing later columns off screen */
+@media (min-width: 601px) { .table-stack .btn { min-width: 14rem; } }   /* breaking anywhere must not squeeze the column; the table scrolls instead */
 @media (max-width: 600px) {
   .table-wrap:has(.table-stack) { max-height: none; }                /* the page scrolls, not a box inside it */
   .table-stack, .table-stack caption, .table-stack thead, .table-stack tbody, .table-stack td { display: block; }

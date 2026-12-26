@@ -317,21 +317,32 @@ test.describe("real server", () => {
       const { id, version } = await made.json();
       expect((await request.post(`/api/tasks/${id}/actions`, { headers, data: { action: "escalate", version, note: "Waiting on the supplier" } })).ok()).toBeTruthy();
 
-      await signIn(page, "admin");
-      if (tag) await page.getByRole("button", { name: "Menu" }).click();
-      await page.getByRole("link", { name: "Tasks", exact: true }).click();
-      const row = page.getByRole("row").filter({ hasText: title });
-      await expect(row.getByText("Waiting for acknowledgement")).toBeVisible();
-      const wrap = page.getByRole("group", { name: "Tasks" });
-      expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), "pixels of the table off screen").toBeLessThanOrEqual(1);
-      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-      expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/tasks-layout${tag ? "-phone" : ""}.png`, fullPage: true });
-      await row.getByRole("button", { name: /^Open task/ }).click();
-      await expect(page.getByRole("heading", { level: 2, name: new RegExp(`Task ${id}:`) })).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "pixels of the page off screen with the task open").toBeLessThanOrEqual(1);
-      const now = await (await request.get(`/api/tasks/${id}`, { headers })).json();
-      expect((await request.post(`/api/tasks/${id}/actions`, { headers, data: { action: "cancel", version: now.version, note: "Layout check finished" } })).ok()).toBeTruthy();
+      try {
+        await signIn(page, "admin");
+        if (tag) await page.getByRole("button", { name: "Menu" }).click();
+        await page.getByRole("link", { name: "Tasks", exact: true }).click();
+        const row = page.getByRole("row").filter({ hasText: title });
+        await expect(row.getByText("Waiting for acknowledgement")).toBeVisible();
+        const wrap = page.getByRole("group", { name: "Tasks" });
+        expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), "pixels of the table off screen").toBeLessThanOrEqual(1);
+        if (!tag) {
+          for (const width of [768, 1024]) {                      // tablets and small laptops: the title column must not be squeezed to a few letters
+            await page.setViewportSize({ width, height: 800 });
+            const box = await row.getByRole("button", { name: /^Open task/ }).boundingBox();
+            expect(box!.width, `title width at ${width}px`).toBeGreaterThanOrEqual(200);
+          }
+          await page.setViewportSize({ width: 1440, height: 900 });
+        }
+        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/tasks-layout${tag ? "-phone" : ""}.png`, fullPage: true });
+        await row.getByRole("button", { name: /^Open task/ }).click();
+        await expect(page.getByRole("heading", { level: 2, name: new RegExp(`Task ${id}:`) })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "pixels of the page off screen with the task open").toBeLessThanOrEqual(1);
+      } finally {             // a failed run must not leave an urgent, escalated task at the top of everyone's list
+        const now = await (await request.get(`/api/tasks/${id}`, { headers })).json();
+        expect((await request.post(`/api/tasks/${id}/actions`, { headers, data: { action: "cancel", version: now.version, note: "Layout check finished" } })).ok()).toBeTruthy();
+      }
     });
   }
 
