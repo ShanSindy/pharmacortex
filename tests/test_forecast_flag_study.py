@@ -26,3 +26,16 @@ def test_shares_and_coverage_are_counted_over_scored_forecasts_only():
     got = study.split(low, high, actual, flag)
     assert got["flagged_share"] == round(2 / 3, 4) and got["coverage_flagged"] == 0.0 and got["coverage_unflagged"] == 1.0
     assert got["short_units_in_flagged_share"] == 1.0 and got["misses_in_flagged_share"] == 1.0
+    # a miss above the range is a shortage, one below is an over-forecast; a warning must not confuse them
+    assert got["above_flagged"] == 1.0 and got["below_flagged"] == 0.0 and got["above_unflagged"] == 0.0 and got["below_unflagged"] == 0.0
+
+
+def test_intervals_resample_whole_series_and_are_reproducible():
+    low, high = np.zeros((3, 4)), np.full((3, 4), 10.0)
+    actual = np.tile(np.array([5.0, 15.0, 5.0, 15.0]), (3, 1))
+    flag = np.tile(np.array([True, True, False, False]), (3, 1))
+    got = study.intervals(low, high, actual, flag)
+    assert got == study.intervals(low, high, actual, flag)
+    for name in ("coverage_difference", "catch_minus_flagged_share"):
+        lo, hi = got[name]
+        assert -1.0 <= lo <= hi <= 1.0

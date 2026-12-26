@@ -42,27 +42,47 @@ def split(low: np.ndarray, high: np.ndarray, actual: np.ndarray, flag: np.ndarra
 
     return {"n": int(ok.sum()), "flagged_share": share(f.sum(), ok.sum()), "coverage_flagged": share((~missed & f).sum(), f.sum()),
             "coverage_unflagged": share((~missed & ~f).sum(), (~f).sum()), "misses_in_flagged_share": share((missed & f).sum(), missed.sum()),
+            "above_flagged": share(((y > hi) & f).sum(), f.sum()), "below_flagged": share(((y < lo) & f).sum(), f.sum()),
+            "above_unflagged": share(((y > hi) & ~f).sum(), (~f).sum()), "below_unflagged": share(((y < lo) & ~f).sum(), (~f).sum()),
             "short_units_in_flagged_share": share(short[f].sum(), short.sum())}
+
+
+def intervals(low: np.ndarray, high: np.ndarray, actual: np.ndarray, flag: np.ndarray, draws: int = 2000) -> dict[str, list[float]]:
+    """95 % intervals from resampling whole series (windows of one series overlap, so single forecasts are not independent).
+    coverage_difference: flagged minus not flagged. catch_minus_flagged_share: misses caught minus what a random flag of the same size would catch."""
+    ok = np.isfinite(low) & np.isfinite(actual)
+    missed = ok & ((actual < low) | (actual > high))
+    counts = np.stack([ok.sum(0), (ok & flag).sum(0), missed.sum(0), (missed & flag).sum(0)])        # [4, series]
+    rng = np.random.default_rng(0)
+    pick = rng.integers(0, ok.shape[1], (draws, ok.shape[1]))
+    n, f, miss, both = counts[:, pick].sum(2).astype(float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        found = {"coverage_difference": (f - both) / f - ((n - f) - (miss - both)) / (n - f), "catch_minus_flagged_share": both / miss - f / n}
+    return {k: [round(float(x), 4) for x in np.nanquantile(v, [0.025, 0.975])] for k, v in found.items()}
 
 
 def run() -> dict:
     origins = list(range(study.change.TEST_FROM, study.change.DAYS - study.H, study.STEP))
-    out: dict = {"horizon_days": study.H, "nominal": study.NOMINAL, "seeds": list(study.change.SEEDS), "recent_days": RECENT, "base_days": BASE, "scenarios": {}}
+    out: dict = {"horizon_days": study.H, "nominal": study.NOMINAL, "seeds": list(study.change.SEEDS), "recent_days": RECENT, "base_days": BASE, "scenarios": {}, "by_timing": {}}
     for scenario in study.SCENARIOS:
-        actuals, flags = [], {r: [] for r in RATIOS}
+        actuals, flags, changes = [], {r: [] for r in RATIOS}, []
         parts: dict[str, list] = {m: [] for m in METHODS}
         for seed in study.change.SEEDS:
             records, truth = study.series_of(seed, scenario)
             forecast = study.change.forecasts(pd.DataFrame(records, index=study.change.DATES), study.H)["served_fallback"]
             actuals.append(study.change.totals(truth, study.H)[origins])
+            changes.append(study.change.world(seed, "stable" if scenario == "censored" else scenario)["changed_from"])
             for r in RATIOS:
                 flags[r].append(flagged(records, origins, r))
             for m in METHODS:
                 parts[m].append(study.ranges(records, forecast, m, origins))
         actual = np.concatenate(actuals, axis=1)
-        out["scenarios"][scenario] = {
-            str(r): {m: split(np.concatenate([p[0] for p in parts[m]], axis=1), np.concatenate([p[1] for p in parts[m]], axis=1), actual, np.concatenate(flags[r], axis=1))
-                     for m in METHODS} for r in RATIOS}
+        both = {m: tuple(np.concatenate([p[end] for p in parts[m]], axis=1) for end in (0, 1)) for m in METHODS}
+        flag = {r: np.concatenate(flags[r], axis=1) for r in RATIOS}
+        out["scenarios"][scenario] = {str(r): {m: {**split(*both[m], actual, flag[r]), **intervals(*both[m], actual, flag[r])} for m in METHODS} for r in RATIOS}
+        if changes[0] is not None:
+            when = study.phase(np.array(origins), np.concatenate(changes))
+            out["by_timing"][scenario] = {name: split(*both["frozen"], np.where(when == name, actual, np.nan), flag[RATIOS[0]]) for name in study.PHASES}
     return out
 
 
