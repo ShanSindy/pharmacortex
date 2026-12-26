@@ -19,7 +19,7 @@ log = logging.getLogger("pharmacortex.db")
 @lru_cache
 def engine() -> Engine:
     built = create_engine(settings.database_url(), pool_size=5, max_overflow=5, pool_pre_ping=True, pool_timeout=10,
-                          connect_args={"options": "-c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000"})
+                          connect_args={"options": "-c timezone=UTC -c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000"})      # the pages label times "UTC"
     watch_holds(built)
     return built
 
