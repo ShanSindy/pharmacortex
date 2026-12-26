@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.engine import URL
 
 from .api import audit, db, handoffs, security, tasks
 from .api import models as m
@@ -35,14 +36,15 @@ def _accounts(session: Any) -> list[str]:
     return list(session.scalars(select(m.User.username)))
 
 
-def _database_host() -> str:
-    return db.engine().url.host or "127.0.0.1"
+def _is_local(url: URL) -> bool:
+    """The address itself must name this machine: a missing host or a host given as a parameter could be anywhere. (A tunnel cannot be told apart.)"""
+    return url.host in ("127.0.0.1", "localhost", "::1") and not {"host", "hostaddr", "service"} & set(url.query)
 
 
 def _check(session: Any) -> list[str]:
     if os.environ.get("PHARMACORTEX_SECRETS_DIR"):
         raise Refused("secrets are mounted, as in a deployment; the demonstration is for local development only")
-    if _database_host() not in ("127.0.0.1", "localhost", "::1"):
+    if os.environ.get("PGHOSTADDR") or not _is_local(db.engine().url):
         raise Refused("the database is not on this machine; the demonstration is for local development only")
     if _accounts(session):
         raise Refused("this database already has an account; the demonstration is only for a freshly seeded database")
@@ -100,10 +102,8 @@ def load(secrets_dir: Path) -> dict[str, Any]:
         made = _work(meds)
         audit.record(None, "demo.load", accounts=len(accounts), tasks=made)
     except BaseException:          # an interrupt too: half a demonstration could not be run again
-        try:
-            _remove(accounts)
-        finally:
-            target.unlink(missing_ok=True)
+        _remove(accounts)
+        target.unlink(missing_ok=True)      # only once the accounts are gone: while they may exist, this is their only password
         raise
     return {"passwords": target, "tasks": made}
 

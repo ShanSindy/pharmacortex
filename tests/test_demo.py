@@ -96,7 +96,7 @@ def test_it_refuses_a_database_that_has_any_account_even_without_recorded_work(c
 
 def test_it_refuses_a_database_on_another_machine(client, clean, no_other_accounts, tmp_path, monkeypatch):
     from pharmacortex import demo
-    monkeypatch.setattr(demo, "_database_host", lambda: "db.example.internal")
+    monkeypatch.setattr(demo, "_is_local", lambda url: False)
     with pytest.raises(demo.Refused, match="this machine"):
         demo.load(tmp_path)
     assert not list(tmp_path.iterdir())
@@ -137,3 +137,28 @@ def test_loading_is_audited_as_an_operator_action(client, clean, no_other_accoun
     with db.session() as s:
         entry = s.scalars(select(m.AuditLog).where(m.AuditLog.action == "demo.load").order_by(m.AuditLog.id.desc())).first()
     assert entry is not None and entry.username is None
+
+
+def test_the_passwords_are_kept_when_the_cleanup_itself_fails(client, clean, no_other_accounts, tmp_path, monkeypatch):
+    from pharmacortex import demo
+    from pharmacortex.api import handoffs
+
+    def broken(*a, **k):
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(handoffs, "create", broken)
+    monkeypatch.setattr(demo, "_remove", broken)
+    with pytest.raises(RuntimeError):
+        demo.load(tmp_path)
+    assert (tmp_path / demo.PASSWORD_FILE).is_file()      # the accounts may still exist
+
+
+@pytest.mark.parametrize("url, local", [
+    ("postgresql://u:p@127.0.0.1:5/d", True), ("postgresql://u:p@localhost/d", True), ("postgresql://u:p@[::1]/d", True),
+    ("postgresql://u:p@db.example/d", False), ("postgresql://u:p@/d?host=db.example", False), ("postgresql://u:p@127.0.0.1/d?hostaddr=10.0.0.5", False),
+    ("postgresql://u:p@127.0.0.1/d?host=db.example", False), ("postgresql://u:p@/d", False)])
+def test_only_an_address_that_names_this_machine_counts_as_local(url, local):
+    from sqlalchemy.engine import make_url
+
+    from pharmacortex import demo
+    assert demo._is_local(make_url(url)) is local

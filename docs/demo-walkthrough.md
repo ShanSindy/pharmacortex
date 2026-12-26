@@ -16,7 +16,7 @@ shell where secrets are mounted as in a deployment. It never overwrites an earli
 system anyone relies on; there, create named users and grant each the locations they need. Outside this command nothing is granted by default: a new
 non-administrator account sees no tasks. On Windows the password file is protected only by the permissions of the folder it is in.
 
-If a run is interrupted it removes what it made and can be run again. If the process is killed outright, drop and recreate that demonstration database and delete the
+If a run is interrupted it removes what it made and can be run again. If the process is killed outright, or the removal itself fails, drop and recreate that demonstration database and delete the
 password file.
 
 ## What was actually executed (2026-12-21, main at 7c756fe)
