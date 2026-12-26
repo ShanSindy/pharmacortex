@@ -1,8 +1,8 @@
 """A synthetic pharmacy operation to look around in: four accounts, their location teams and some work in each state (`python -m pharmacortex.cli demo`).
 
-For demonstration on a local, seeded database only. It refuses a database that already has any task, handoff, team membership or demo account, so it cannot be
-mixed into recorded work. Passwords are generated for each account and written to a git-ignored file, never printed. Tasks and the handoff are created through
-the same services as the pages, so membership checks, history and audit are the ordinary ones. All text is invented and nonclinical."""
+For demonstration on a freshly seeded database on this machine only: it refuses one that has any account or recorded work, or that is somewhere else, so it cannot
+add an administrator to a system in use. Passwords are generated for each account and written to a new git-ignored file, never printed. Tasks and the handoff are
+created through the same services as the pages, so membership checks, history and audit are the ordinary ones. All text is invented and nonclinical."""
 from __future__ import annotations
 
 import datetime as dt
@@ -12,7 +12,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from .api import audit, db, handoffs, security, tasks
 from .api import models as m
@@ -31,42 +31,80 @@ class Refused(Exception):
     pass
 
 
+def _accounts(session: Any) -> list[str]:
+    return list(session.scalars(select(m.User.username)))
+
+
+def _database_host() -> str:
+    return db.engine().url.host or "127.0.0.1"
+
+
 def _check(session: Any) -> list[str]:
+    if os.environ.get("PHARMACORTEX_SECRETS_DIR"):
+        raise Refused("secrets are mounted, as in a deployment; the demonstration is for local development only")
+    if _database_host() not in ("127.0.0.1", "localhost", "::1"):
+        raise Refused("the database is not on this machine; the demonstration is for local development only")
+    if _accounts(session):
+        raise Refused("this database already has an account; the demonstration is only for a freshly seeded database")
     for model, what in ((m.Task, "tasks"), (m.Handoff, "handoffs"), (m.TaskGrant, "team memberships")):
         if session.scalar(select(func.count()).select_from(model)):
             raise Refused(f"this database already has {what}; the demonstration is only for a database without recorded work")
-    if session.scalar(select(func.count()).select_from(m.User).where(m.User.username.in_(PEOPLE))):
-        raise Refused("a demo account already exists; it will not be changed")
     meds = list(session.scalars(select(m.Medication.med_id).order_by(m.Medication.med_id).limit(6)))
     if len(meds) < 6 or any(session.get(m.Location, loc) is None for loc in ("LOC-A", "LOC-B")):
         raise Refused("seed the synthetic data first (python -m pharmacortex.cli seed)")
     return meds
 
 
-def _write_private(path: Path, text: str) -> None:
+def _claim_password_file(path: Path, text: str) -> None:
+    """A new file only: passwords written for another database, or by a run still going, are never replaced."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if os.name == "posix":
+        path.parent.chmod(0o700)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise Refused(f"{path} already exists, from an earlier demonstration; move or delete it first") from None
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
 
 
+def _remove(accounts: list[int]) -> None:
+    """Take out what an unfinished run made. The database had no account or work before it, and only these accounts are touched."""
+    with db.session() as s:
+        s.execute(delete(m.Handoff).where(m.Handoff.created_by.in_(accounts)))
+        s.execute(delete(m.Task).where(m.Task.created_by.in_(accounts)))
+        s.execute(delete(m.TaskGrant).where(m.TaskGrant.user_id.in_(accounts)))
+        s.execute(delete(m.User).where(m.User.id.in_(accounts)))
+        audit.add(s, None, "demo.load", outcome="error", removed=len(accounts))
+        s.commit()
+
+
 def load(secrets_dir: Path) -> dict[str, Any]:
-    if os.environ.get("PHARMACORTEX_SECRETS_DIR"):
-        raise Refused("secrets are mounted, as in a deployment; the demonstration is for local development only")
     passwords = {name: secrets.token_urlsafe(18) for name in PEOPLE}
     target = secrets_dir / PASSWORD_FILE
+    accounts: list[int] = []
     with db.session() as s:
         meds = _check(s)
-        _write_private(target, json.dumps(passwords, indent=1) + "\n")      # before the accounts exist, so there is never an account nobody can use
-        for name, (role, teams) in PEOPLE.items():
-            user = m.User(username=name, password_hash=security.hash_password(passwords[name]), role=role)
-            s.add(user)
-            s.flush()
-            for location, supervisor in teams.items():
-                s.add(m.TaskGrant(user_id=user.id, location_id=location, supervisor=supervisor))
-                audit.add(s, None, "task.grant", entity="user", entity_id=name, location=location, supervisor="yes" if supervisor else "no")
-        s.commit()
-    made = _work(meds)
+        _claim_password_file(target, json.dumps(passwords, indent=1) + "\n")      # before the accounts exist, so there is never an account nobody can use
+    try:
+        with db.session() as s:
+            for name, (role, teams) in PEOPLE.items():
+                user = m.User(username=name, password_hash=security.hash_password(passwords[name]), role=role)
+                s.add(user)
+                s.flush()
+                accounts.append(user.id)
+                for location, supervisor in teams.items():
+                    s.add(m.TaskGrant(user_id=user.id, location_id=location, supervisor=supervisor))
+                    audit.add(s, None, "task.grant", entity="user", entity_id=name, location=location, supervisor="yes" if supervisor else "no")
+            s.commit()
+        made = _work(meds)
+        audit.record(None, "demo.load", accounts=len(accounts), tasks=made)
+    except BaseException:          # an interrupt too: half a demonstration could not be run again
+        try:
+            _remove(accounts)
+        finally:
+            target.unlink(missing_ok=True)
+        raise
     return {"passwords": target, "tasks": made}
 
 
