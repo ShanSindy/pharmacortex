@@ -99,7 +99,7 @@ describe("huddle page", () => {
       carried: { total: 1, changed: 0, items: [{ id: 1, title: "Same", state: "open", priority: "normal", owner: null, due_date: null, was: {} }] },
     } } : undefined));
     const card = await screen.findByRole("region", { name: "Since the last handoff at LOC-A" });
-    await waitFor(() => expect(card).toHaveTextContent("none changed in owner, priority, state, due date or escalation"));
+    await waitFor(() => expect(card).toHaveTextContent("None differs now from the handoff in owner, priority, state, due date or waiting escalation"));
   });
 
   it("says what changed since the latest handoff and who owns what is left", async () => {

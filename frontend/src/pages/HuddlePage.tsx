@@ -75,7 +75,7 @@ function SinceHandoff({ location, who }: { location: string; who: Membership }) 
           {GROUPS.filter(([key]) => key !== "unlisted" || data[key].total > 0).map(([key, label]) => (
             <div key={key}>
               <h3>{label} ({data[key].total}){key === "carried" && !!data.carried.changed && `, ${data.carried.changed} changed`}</h3>
-              {key === "carried" && data.carried.changed === 0 && data.carried.total > 0 && <p className="muted small">On record, none changed in owner, priority, state, due date or escalation.</p>}
+              {key === "carried" && data.carried.changed === 0 && data.carried.total > 0 && <p className="muted small">None differs now from the handoff in owner, priority, state, due date or waiting escalation.</p>}
               {key === "unlisted" && <p className="muted small">The handoff holds no copy of these, so how they changed is not known.</p>}
               {data[key].total > 0 && (
                 <ul>
