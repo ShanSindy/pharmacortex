@@ -112,3 +112,52 @@ def test_handoff_questions_keep_to_the_readers_locations(client, world, work):
     out = answer(client, world, "Which handoffs require follow-up?")
     assert "LOC-B" not in out["answer"] and "1 handoff not yet" in out["answer"]
     assert ask(client, world, "Which handoffs require follow-up at LOC-B?").status_code == 403
+
+
+@pytest.mark.parametrize("question", ["discrepancies with outstanding follow-ups", "Which discrepancies have outstanding follow-ups?", "open discrepancy tasks at LOC-A"])
+def test_discrepancy_follow_ups_are_tasks_not_findings(client, world, work, question):
+    found = ok(make(client, world, title="PRIVATE-TITLE count", kind="inventory_discrepancy"))
+    out = answer(client, world, question)
+    assert out["status"] == "answered" and out["sources"] == [f"task:{found['id']}"]
+    assert "follow-up task" in out["answer"] and "does not count a discrepancy nobody raised a task for" in out["answer"]
+    assert "PRIVATE" not in str(out)
+
+
+def test_overdue_assigned_tasks_leave_out_the_ones_nobody_has(client, world, work):
+    taken = ok(make(client, world, title="late and taken", due_date="2001-01-01"))
+    ok(act(client, world, taken, "claim"))
+    out = answer(client, world, "which assigned tasks are overdue")
+    assert out["sources"] == [f"task:{taken['id']}"] and "1 overdue task with an owner" in out["answer"]
+
+
+def test_missing_information_names_what_is_missing(client, world, work):
+    complete = ok(make(client, world, title="has both", due_date="2030-01-01"))
+    ok(act(client, world, complete, "claim"))
+    out = answer(client, world, "tasks missing an owner or a due date")
+    assert f"task:{complete['id']}" not in out["sources"] and f"task:{work['quiet']}" in out["sources"]      # owned, but no due date
+    assert "no owner or no due date" in out["answer"]
+
+
+def test_what_changed_since_the_last_handoff(client, world, work):
+    ok(act(client, world, ok(client.get(f"/tasks/{work['restock']}", headers=world["vera"])), "claim"))
+    added = ok(make(client, world, title="PRIVATE-TITLE added"))
+    out = answer(client, world, "what changed since the last handoff at LOC-A")
+    assert out["status"] == "answered" and f"task:{added['id']}" in out["sources"] and f"task:{work['restock']}" in out["sources"]
+    assert "1 raised since" in out["answer"] and "1 of which differs" in out["answer"]
+    assert "Stock is not compared" in out["answer"] and "PRIVATE" not in str(out)
+
+
+def test_without_a_handoff_there_is_nothing_to_compare_with(client, world, work):
+    out = answer(client, world, "what changed since the last handoff at LOC-B", who="ana")
+    assert out["status"] == "cannot_answer" and "nothing to compare with" in out["answer"] and out["sources"] == []
+
+
+def test_what_changed_needs_one_location_the_reader_belongs_to(client, world, work):
+    assert answer(client, world, "what changed since the last handoff", who="adam")["status"] == "needs_clarification"
+    assert answer(client, world, "what changed since the last handoff")["status"] == "answered"      # vera belongs to one location only
+    assert ask(client, world, "what changed since the last handoff at LOC-B").status_code == 403
+
+
+@pytest.mark.parametrize("question", ["what changed", "what changed since my last shift", "what information is incomplete"])
+def test_questions_with_no_single_meaning_are_not_guessed_at(client, world, work, question):
+    assert f"task {work['late']}" not in ok(ask(client, world, question))["answer"]

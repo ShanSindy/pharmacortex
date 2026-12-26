@@ -184,6 +184,16 @@ def changes(session: Session, location_id: str) -> dict[str, Any]:
     return {"location_id": location_id, "handoff": reference, **out}
 
 
+def since_latest(session: Session, user: m.User, location_id: str) -> dict[str, Any]:
+    """`changes` for a location the reader must belong to; refused and audited otherwise. Read as one moment."""
+    scope = tasks.granted_locations(session, user)
+    if location_id not in scope:
+        raise _refuse(session, user, None, location_id)
+    session.commit()
+    session.execute(text("set transaction isolation level repeatable read, read only"))     # the groups must not disagree about a task finished meanwhile
+    return {**changes(session, location_id), "locations": scope}
+
+
 def register_routes(app: FastAPI, viewer: Any) -> None:
     Session_ = Annotated[Session, Depends(db.get_session)]
 
@@ -200,13 +210,7 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
     def since(p: Annotated[Any, Depends(viewer)], session: Session_, location: Annotated[str, Query(max_length=16, pattern=tasks.IDENTIFIER)]) -> dict:
         if session.get(m.Location, location) is None:
             raise HTTPException(404, "location not found")
-        user = user_of(session, p.username)
-        scope = tasks.granted_locations(session, user)
-        if location not in scope:
-            raise _refuse(session, user, None, location)
-        session.commit()
-        session.execute(text("set transaction isolation level repeatable read, read only"))     # the groups must not disagree about a task finished meanwhile
-        return {**changes(session, location), "locations": scope}
+        return since_latest(session, user_of(session, p.username), location)
 
     @app.get("/handoffs/{handoff_id}")
     def one(handoff_id: int, p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:

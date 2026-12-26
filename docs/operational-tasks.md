@@ -91,3 +91,8 @@ The assistant page's guided lookup "Unfinished operational tasks" lists one loca
 The assistant also answers a few exact typed forms without a model: overdue tasks, unresolved tasks or issues, restocking tasks needing attention, and handoffs requiring
 follow-up, each optionally "at LOC-A". The whole question must match; one word more and it is not answered from tasks. It reads through the same functions as the Tasks and
 Daily huddle pages, returns only numbers, types and counts, and an answered one is audited like any question (a refused location leaves the usual refusal entry).
+
+Further forms: discrepancies with outstanding follow-ups (unfinished discrepancy **tasks**, not discrepancies found); overdue assigned tasks; tasks missing an
+owner or a due date; and what changed since the last handoff at one location. The last is the comparison the huddle page makes, needs a single location (asked
+for when the reader has several), shows at most ten tasks per group and compares no stock. With no handoff recorded it says there is nothing to compare with,
+not that nothing changed. "Since my last shift" is not answered: shifts are not recorded.
