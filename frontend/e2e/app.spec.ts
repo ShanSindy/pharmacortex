@@ -329,7 +329,7 @@ test.describe("huddle", () => {
   test("a handoff is recorded, not acknowledgeable by its author, and hidden from someone outside the team", async ({ page }) => {
     const note = `Handoff check ${Date.now()}`;
     await signIn(page, "admin");
-    await page.getByRole("link", { name: "Daily huddle" }).click();
+    await page.getByRole("link", { name: "Daily huddle", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Daily huddle" })).toBeVisible();      // the page before has its own "location" labels
     await page.getByLabel("Location").selectOption({ index: 1 });
     await page.getByLabel("Note (optional)").fill(note);
@@ -341,7 +341,7 @@ test.describe("huddle", () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/huddle.png`, fullPage: true });
     await page.getByRole("button", { name: "Sign out" }).click();
     await signIn(page, "viewer");
-    await page.getByRole("link", { name: "Daily huddle" }).click();
+    await page.getByRole("link", { name: "Daily huddle", exact: true }).click();
     await expect(page.getByText(/not a member of any location's task team/)).toBeVisible();
     await expect(page.getByText(note)).toHaveCount(0);
   });
