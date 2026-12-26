@@ -150,6 +150,14 @@ describe("overview recorded work", () => {
     expect(card.querySelector('a[href="/huddle"]')).not.toBeNull();
   });
 
+  it("puts recorded work ahead of the review queue, so what is waiting on a person is read first", async () => {
+    const queued = { status: 200, body: { ...overview.body, review_queue: { pending: 0, truncated: false, by_readiness: {} } } };
+    await signInAs("viewer", "/", (url, init) => url.endsWith("/overview") ? queued : overviewServer(["LOC-A"], totals)(url, init));
+    const work = await screen.findByRole("region", { name: "Recorded work" });
+    const queue = screen.getByRole("region", { name: "Recommendations waiting for review" });
+    expect(work.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("says a count is unavailable rather than showing zero", async () => {
     await signInAs("viewer", "/", overviewServer(["LOC-A"], () => ({ status: 500, body: { error: { code: 500, message: "boom" } } })));
     const card = await screen.findByRole("region", { name: "Recorded work" });

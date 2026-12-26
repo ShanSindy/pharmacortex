@@ -302,6 +302,30 @@ test.describe("real server", () => {
     expect(found).toEqual([]);
   });
 
+  for (const tag of ["", " @mobile"]) {
+    test(`a long task title and a waiting escalation stay readable without scrolling the task table sideways${tag}`, async ({ page, request }) => {
+      const login = await request.post("/api/auth/login", { data: { username: "demo_admin", password: creds().demo_admin } });
+      expect(login.ok()).toBeTruthy();
+      const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
+      const title = `Ask the supplier when the late refill order for the dispensing shelf will arrive ${Date.now()}`;
+      const made = await request.post("/api/tasks", { headers, data: { request_id: `layout-${Date.now()}`, location_id: "LOC-A", kind: "equipment", priority: "normal", title } });
+      expect(made.ok()).toBeTruthy();
+      const { id, version } = await made.json();
+      expect((await request.post(`/api/tasks/${id}/actions`, { headers, data: { action: "escalate", version, note: "Waiting on the supplier" } })).ok()).toBeTruthy();
+
+      await signIn(page, "admin");
+      if (tag) await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("link", { name: "Tasks", exact: true }).click();
+      const row = page.getByRole("row").filter({ hasText: title });
+      await expect(row.getByText("Waiting for acknowledgement")).toBeVisible();
+      const wrap = page.getByRole("group", { name: "Tasks" });
+      expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), "pixels of the table off screen").toBeLessThanOrEqual(1);
+      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/tasks-layout${tag ? "-phone" : ""}.png`, fullPage: true });
+    });
+  }
+
   test("an operational task is created, claimed and completed; someone outside the location's team cannot see it", async ({ page }) => {
     const title = `Check refill shelf ${Date.now()}`;
     await signIn(page, "admin");

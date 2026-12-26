@@ -101,6 +101,16 @@ th.num .th-sort { justify-content: flex-end; }
 .sort-mark { color: var(--text-muted); font-size: 0.75em; }
 .empty-cell { text-align: left !important; color: var(--text-muted); padding: var(--s5) !important; }
 .empty-text { display: inline-block; position: sticky; left: var(--s3); max-width: calc(100vw - 6rem); }   /* stays readable when the headers are wider than a phone */
+.table-stack .btn { white-space: normal; text-align: left; }   /* a long title wraps instead of pushing later columns off screen */
+@media (max-width: 600px) {
+  .table-wrap:has(.table-stack) { max-height: none; }                /* the page scrolls, not a box inside it */
+  .table-stack, .table-stack caption, .table-stack thead, .table-stack tbody, .table-stack td { display: block; }
+  .table-stack thead tr { display: flex; flex-wrap: wrap; }          /* the sort buttons stay usable above the rows */
+  .table-stack tbody tr { display: block; padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
+  .table-stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--s2); justify-items: start; border: 0; padding: var(--s1) var(--s3); overflow-wrap: anywhere; }
+  .table-stack td[data-label]::before { content: attr(data-label); font-weight: 600; color: var(--text-muted); }
+  .table-stack td.empty-cell { display: block; }
+}
 .detail { display: inline-block; max-width: 48ch; white-space: pre-wrap; word-break: break-word; }
 .barcell { display: inline-flex; align-items: center; gap: var(--s2); justify-content: flex-end; }
 .bar-track { fill: var(--surface-2); stroke: var(--border); stroke-width: 0.5; } .bar-fill { fill: var(--series-observed); } .bar-alert { fill: var(--critical); }
