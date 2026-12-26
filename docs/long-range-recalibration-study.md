@@ -46,8 +46,9 @@ The table above averages every forecast, including those made before the change.
 | 56 days or more after | 651 | 69 % | 77 % | 82 % | 35.8 / 48.3 |
 
 ## Answers
-1. **Recalibration does not help where it is needed first.** Averaged over all forecasts, coverage after a step up rises from 66 % to at most 72 %. That average hides two
-   things. Forecasts made just before the change or in the four weeks after it cover only 52 % to 60 % with any method, because a 28-day outcome arrives 28 days late.
+1. **Recalibration helps little where it is needed first.** Averaged over all forecasts, coverage after a step up rises from 66 % to at most 72 %. That average hides two
+   things. Forecasts made just before the change or in the four weeks after it cover only 52 % to 60 % with any method: the change could not be
+   foreseen, the forecast's own trailing average is still catching up, and a 28-day outcome arrives 28 days late.
    From eight weeks after the change the adaptive range covers 82 % again (frozen 69 %), at a width of 48.3 against 35.8 units.
 2. **The repair is bought with width.** Over all forecasts the interval score improves by about 5 % on a step up and 1-2 % on a gradual rise, while mean excess at the
    upper end grows by up to 31 %.
@@ -55,7 +56,8 @@ The table above averages every forecast, including those made before the change.
 4. **No recalibration repairs censoring.** Coverage of true demand stays near 73-74 %, while the same ranges cover 80 to 81 % of what was recorded: they look right
    against the records because the records themselves are low. That needs a correction of the records or an explicit statement that the range describes sales, not demand.
 5. **Busier items are covered worse than the average.** For the third of series with the highest base demand, the adaptive range covers 73 % on unchanged demand,
-   64 % on a step up, 65 % on a gradual rise and 63 % with sales limited by stock, all below the nominal 80 %.
+   64 % on a step up, 74 % on a step down, 65 % on a gradual rise, 71 % on seasonal demand and 63 %
+   with sales limited by stock: below the nominal 80 % in every situation tested.
 
 ## Consequence
 No change is proposed. Neither the expanding nor the adaptive range is materially worse than the frozen one in any situation tested; the adaptive one gains more after a
