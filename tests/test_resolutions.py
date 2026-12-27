@@ -73,6 +73,16 @@ def test_a_revoked_supervisor_can_no_longer_record_or_read(client, team):
     assert client.get(f"/tasks/{task['id']}", headers=team["otto"]).status_code == 404
 
 
+def test_a_supervisor_made_an_ordinary_member_may_read_but_not_confirm(client, team):
+    from pharmacortex.api import db
+    task = investigated(client, team)
+    with db.session() as s:
+        s.execute(text("update task_grants set supervisor = false where user_id = (select id from users where username = 'otto')"))
+        s.commit()
+    assert resolve(client, team, task).status_code == 403
+    assert ok(client.get(f"/tasks/{task['id']}", headers=team["otto"]))["may_resolve"] is False
+
+
 @pytest.mark.parametrize("over, status", [
     ({"note": "  "}, 422), ({"outcome": "corrected"}, 422), ({"outcome": "correction_attested"}, 422), ({"task_version": 1}, 409), ({"evidence_ref": "x" * 121}, 422)])
 def test_what_is_missing_or_stale_is_refused(client, team, over, status):
