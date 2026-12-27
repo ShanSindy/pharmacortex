@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { GuidedQuery } from "../components/GuidedQuery";
@@ -16,6 +16,12 @@ export default function AssistantPage() {
   const [err, setErr] = useState<string | null>(null);
   const [history, setHistory] = useState<{ q: string; r: AssistantResult }[]>([]);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const latest = useRef<HTMLHeadingElement>(null);
+  // The pressed Ask button is disabled while waiting, which drops keyboard focus: take the reader to the outcome, unless they have since gone to something else.
+  const asked = useRef<HTMLButtonElement>(null);
+  const idle = () => document.activeElement === document.body || document.activeElement === asked.current;
+  useEffect(() => { if (history.length && idle()) latest.current?.focus(); }, [history]);
+  useEffect(() => { if (err && idle()) ref.current?.focus(); }, [err]);
 
   async function ask(e: FormEvent) {
     e.preventDefault();
@@ -45,7 +51,7 @@ export default function AssistantPage() {
         <p id="q-help" className="muted small">{q.length}/500 characters. Answers can take several seconds when the language model is enabled.</p>
         <div className="toolbar">
           <LocationSelect value={loc} onChange={setLoc} id="aloc" />
-          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Working…" : "Ask"}</button>
+          <button type="submit" ref={asked} className="btn btn-primary" disabled={busy}>{busy ? "Working…" : "Ask"}</button>
         </div>
         <div className="examples"><span className="muted small">Examples:</span>{EXAMPLES.map((x) => <button key={x} type="button" className="chip" onClick={() => { setQ(x); ref.current?.focus(); }}>{x}</button>)}</div>
       </form>
@@ -53,7 +59,7 @@ export default function AssistantPage() {
       <div aria-live="polite">{busy && <p className="state state-loading" role="status"><span className="spinner" aria-hidden="true" />Checking tools and verifying the answer…</p>}</div>
       {history.map((h, i) => (
         <article key={history.length - i} className="qa">
-          <h2 className="h-small">Q: {h.q}</h2>
+          <h2 className="h-small" tabIndex={-1} ref={i === 0 ? latest : undefined}>Q: {h.q}</h2>
           <AssistantAnswer result={h.r} />
           {h.r.disclaimer && <p className="muted small">{h.r.disclaimer}</p>}
         </article>
