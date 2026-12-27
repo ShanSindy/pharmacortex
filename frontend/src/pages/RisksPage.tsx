@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { useApi } from "../useApi";
 import type { ExpiryRisk, StockoutRisk, Unassessed } from "../types";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
@@ -7,6 +7,7 @@ import { DataTable, type Column } from "../components/DataTable";
 import { BarCell } from "../components/BarCell";
 import { Badge, ErrorBanner, Loading } from "../components/States";
 import { NotAssessedNotice } from "../components/NotAssessedNotice";
+import { FollowUps, type FollowUp } from "../components/FollowUps";
 
 export default function RisksPage() {
   const [loc, setLoc] = useState("");
@@ -18,11 +19,16 @@ export default function RisksPage() {
   const ex = useApi<{ as_of: string; items: ExpiryRisk[]; unassessed?: Unassessed[]; series?: number }>(`/risks/expiry${qs({ location: loc })}`);
   const access = useApi<{ locations: string[] }>("/tasks/access");
   const mine = access.error ? [] : access.data?.locations ?? [];
+  const followed = useApi<{ items: FollowUp[] }>("/tasks/follow-ups");
   /** Only for members of that location's task team; the server enforces it either way. Raising a task changes no stock figure and orders nothing. */
   function followUp<T>(kind: string, at: (r: T) => [string, string]): Column<T>[] {
     if (!mine.length) return [];
-    return [{ key: "task", header: "Follow-up", render: (r) => { const [location, med] = at(r); return mine.includes(location)
-      ? <Link to={`/tasks${qs({ location, med, kind })}`} aria-label={`Raise task for ${med} at ${location}`}>Raise task</Link> : "—"; } }];
+    return [{ key: "task", header: "Follow-up", render: (r) => {
+      const [location, med] = at(r);
+      if (!mine.includes(location)) return "—";
+      const found = (followed.data?.items ?? []).filter((f) => f.location_id === location && f.med_id === med && (f.kind === kind || f.kind === "inventory_discrepancy"));
+      return <FollowUps items={found} location={location} med={med} raise={`/tasks${qs({ location, med, kind })}`} />;
+    } }];
   }
   const th = so.data?.threshold ?? 0;
   const rows = (so.data?.items ?? []).filter((r) => !onlyAlerts || r.alert);
@@ -40,6 +46,8 @@ export default function RisksPage() {
         <LocationSelect value={loc} onChange={setLoc} />
         <label className="check"><input type="checkbox" checked={onlyAlerts} onChange={(e) => setOnlyAlerts(e.target.checked)} /> Only alerts</label>
       </div>
+      {mine.length > 0 && <p className="muted small">Follow-up shows the task recorded for an item at your locations. A completed task does not show that the risk or discrepancy has gone.</p>}
+      {mine.length > 0 && followed.error && <ErrorBanner message={`Follow-up status could not be read: ${followed.error}`} onRetry={followed.reload} />}
       <section className="card" aria-labelledby="so-h">
         <h2 id="so-h">Stockout risk, next 7 days</h2>
         {so.error && <ErrorBanner message={so.error} onRetry={so.reload} />}
