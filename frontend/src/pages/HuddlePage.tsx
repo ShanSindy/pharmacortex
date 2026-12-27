@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { useMembership, useScoped, type Access, type Membership } from "../useMembership";
+import { RoleHere } from "../components/TaskAccess";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { ErrorBanner, Loading } from "../components/States";
 import type { Task } from "./TasksPage";
@@ -199,6 +200,7 @@ export default function HuddlePage() {
       {who.data && locations.length > 0 && (
         <>
           <div className="toolbar"><LocationSelect value={location} onChange={setLocation} only={locations} allLabel="All my locations" /></div>
+          <RoleHere access={who.data} location={location} />
           {(location ? [location] : locations).map((l) => <SinceHandoff key={`since:${l}:${who.mine}:${round}`} location={l} who={who} />)}
           <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
           <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />

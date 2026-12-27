@@ -1,0 +1,48 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import { signInAs, type Handler } from "../test/harness";
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const access = (body: () => Record<string, unknown>): Handler => (url) =>
+  url === "/api/tasks/access" ? { status: 200, body: { username: "test", admin: false, locations: [], supervises: [], ...body() } } : undefined;
+const mine = () => screen.findByRole("region", { name: "Your task access" });
+
+describe("role indicator", () => {
+  it("keeps the account role apart from what the reader is at each location", async () => {
+    await signInAs("viewer", "/", access(() => ({ locations: ["LOC-A", "LOC-B"], supervises: ["LOC-A"] })));
+    expect(screen.getByText("viewer account")).toBeInTheDocument();
+    const lines = within(await mine()).getAllByRole("listitem").map((l) => l.textContent);
+    expect(lines).toEqual(["LOC-A: task supervisor", "LOC-B: task team member"]);
+  });
+
+  it.each([
+    [{ admin: true, locations: ["LOC-A"] }, "Every location, as administrator"],
+    [{}, "In no location's task team"],
+  ])("says so for an administrator and for someone in no team", async (over, text) => {
+    await signInAs("viewer", "/", access(() => over));
+    expect(await within(await mine()).findByText(text)).toBeInTheDocument();
+  });
+
+  it("reads it again on the next page, so a withdrawn supervisor grant stops being shown", async () => {
+    let supervises = ["LOC-A"];
+    const { user } = await signInAs("viewer", "/", access(() => ({ locations: ["LOC-A"], supervises })));
+    await within(await mine()).findByText("LOC-A: task supervisor");
+    supervises = [];
+    await user.click(screen.getByRole("link", { name: "Daily huddle" }));
+    await waitFor(async () => expect(within(await mine()).getByRole("listitem")).toHaveTextContent("LOC-A: task team member"));
+  });
+
+  it("shows no authority it could not read", async () => {
+    await signInAs("viewer", "/", (url) => (url === "/api/tasks/access" ? { status: 500, body: { error: { code: 500, message: "no" } } } : undefined));
+    await screen.findByText("viewer account");
+    expect(screen.queryByRole("region", { name: "Your task access" })).not.toBeInTheDocument();
+  });
+
+  it("states the role at the location chosen on the task list", async () => {
+    const { user } = await signInAs("viewer", "/tasks", access(() => ({ locations: ["LOC-A"], supervises: ["LOC-A"] })));
+    expect(screen.queryByText(/At LOC-A you are/)).not.toBeInTheDocument();
+    await user.selectOptions(await screen.findByLabelText("Location"), "LOC-A");
+    expect(await screen.findByText("At LOC-A you are the task supervisor.")).toBeInTheDocument();
+  });
+});
