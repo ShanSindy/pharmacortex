@@ -59,6 +59,20 @@ describe("tasks page", () => {
     expect(calls.some((c) => c.url.startsWith("/api/tasks/7"))).toBe(false);
   });
 
+  it("does not bring the reader back when a new task is saved after they have left", async () => {
+    let answer: (reply: unknown) => void = () => {};
+    const { user, calls } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url, init) =>
+      url === "/api/tasks" && init?.method === "POST" ? new Promise((resolve) => { answer = resolve; }) as never : undefined));
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    await user.type(screen.getByLabelText("Title"), "Check the shelf");
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    await user.click(screen.getByRole("link", { name: "Overview" }));
+    answer({ status: 200, body: detail });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getByTestId("address").textContent).toBe("/");
+  });
+
   it("shows both dates and marks overdue work", async () => {
     await signInAs("viewer", "/tasks", server(["LOC-A"]));
     expect(await screen.findByText("Overdue 2026-01-01")).toBeInTheDocument();
