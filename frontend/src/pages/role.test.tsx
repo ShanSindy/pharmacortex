@@ -39,6 +39,19 @@ describe("role indicator", () => {
     expect(screen.queryByRole("region", { name: "Your task access" })).not.toBeInTheDocument();
   });
 
+  it("stops stating a role on the task list once reading it again fails", async () => {
+    let broken = false;
+    const failed = { status: 500, body: { error: { code: 500, message: "no" } } };
+    const { user } = await signInAs("viewer", "/tasks", (url, init) => (broken && url.startsWith("/api/tasks") ? failed
+      : access(() => ({ locations: ["LOC-A"], supervises: ["LOC-A"] }))(url, init)));
+    await waitFor(() => expect([...(screen.getByLabelText("Location") as HTMLSelectElement).options].map((o) => o.value)).toContain("LOC-A"));
+    await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
+    await screen.findByText("At LOC-A you are the task supervisor.");
+    broken = true;
+    await user.click(screen.getByLabelText("Overdue"));      // the list is refused, so the access is read again, and that fails too
+    await waitFor(() => expect(screen.queryByText("At LOC-A you are the task supervisor.")).not.toBeInTheDocument());
+  });
+
   it("states the role at the location chosen on the task list", async () => {
     const { user } = await signInAs("viewer", "/tasks", access(() => ({ locations: ["LOC-A"], supervises: ["LOC-A"] })));
     expect(screen.queryByText(/At LOC-A you are/)).not.toBeInTheDocument();
