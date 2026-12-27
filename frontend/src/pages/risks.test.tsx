@@ -32,7 +32,7 @@ describe("follow-up from a risk", () => {
   });
 
   const found = (over: Record<string, unknown>) => ({ location_id: "LOC-A", med_id: "MED-001", kind: "restock", task_id: 5, state: "open", owner: null,
-    updated_at: "2025-12-30T10:00:00+00:00", resolution: null, data_moved_on: false, more_unfinished: 0, ...over });
+    updated_at: "2025-12-30T10:00:00+00:00", resolution: null, data_moved_on: false, more_unfinished: 0, more_outstanding: 0, reopened: false, ...over });
 
   it.each([
     [{}, "Open, unassigned"],
@@ -43,6 +43,8 @@ describe("follow-up from a risk", () => {
     [{ kind: "inventory_discrepancy", state: "done" }, "Discrepancy: investigated, no resolution recorded"],
     [{ kind: "inventory_discrepancy", state: "done", resolution: "inconclusive" }, "Discrepancy resolution recorded: Inconclusive"],
     [{ more_unfinished: 2 }, "Open, unassigned (2 more unfinished)"],
+    [{ kind: "inventory_discrepancy", reopened: true }, "Discrepancy: Open, unassigned, reopened"],
+    [{ kind: "inventory_discrepancy", more_outstanding: 1 }, "Discrepancy: Open, unassigned (1 more investigation still outstanding)"],
   ])("shows the existing follow-up %j and links to the task", async (over, label) => {
     await signInAs("viewer", "/risks", server(["LOC-A"], [found(over)]));
     const link = await screen.findByRole("link", { name: `${label} (task 5, MED-001 at LOC-A)` });
@@ -64,6 +66,12 @@ describe("follow-up from a risk", () => {
     await signInAs("viewer", "/risks", (url, init) => (url.includes("/tasks/follow-ups") ? new Promise(() => {}) as never : real(url, init)));
     await screen.findByRole("link", { name: "Raise task for MED-001 at LOC-A" });
     expect(screen.getAllByText("Checking for tasks…").length).toBeGreaterThan(0);
+  });
+
+  it("tells apart an item with nothing recorded from one at a location that is not the reader's", async () => {
+    await signInAs("viewer", "/risks", server(["LOC-A"]));
+    expect((await screen.findAllByText("None recorded")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Not your location")).toBeInTheDocument();
   });
 
   it("says when follow-up status could not be read, rather than showing none", async () => {

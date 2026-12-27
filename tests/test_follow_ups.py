@@ -1,7 +1,8 @@
 """The follow-up already recorded beside a risk row: read only, for the caller's own locations, and never a claim that the risk or discrepancy is resolved."""
 import datetime as dt
+import os
 
-from sqlalchemy import event, text
+from sqlalchemy import create_engine, event, text
 
 import test_tasks
 from test_resolutions import investigated, resolve
@@ -121,3 +122,47 @@ def test_the_number_of_queries_does_not_grow_with_the_number_of_rows(client, wor
         task = raise_task(client, world, kind="inventory_discrepancy", med=med)
         ok(act(client, world, ok(act(client, world, task, "claim", "vera")), "complete", "vera"))
     assert len(rows(client, world)) == 7 and count() == one
+
+
+def aged(days=60):
+    from pharmacortex.api import db
+    with db.session() as s:
+        s.execute(text("update tasks set updated_at = :then"), {"then": dt.datetime.now(dt.UTC) - dt.timedelta(days=days)})
+        s.commit()
+
+
+def test_a_record_found_wrong_stays_beside_the_row_until_something_else_is_recorded(client, world):
+    """The team summary counts it at any age, so the row must not drop it."""
+    supervise("otto")
+    task = investigated(client, world)
+    ok(resolve(client, world, task, outcome="record_error_found"))
+    aged()
+    owner = create_engine(os.environ["PHARMACORTEX_MIGRATION_DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://"))
+    with owner.begin() as c:
+        c.execute(text("update discrepancy_resolutions set recorded_at = recorded_at - interval '60 days'"))
+    owner.dispose()
+    assert [(r["task_id"], r["resolution"]) for r in rows(client, world)] == [(task["id"], "record_error_found")]
+
+
+def test_newer_work_does_not_hide_a_finding_that_is_still_outstanding(client, world):
+    supervise("otto")
+    waiting = investigated(client, world)
+    wrong = investigated(client, world)
+    ok(resolve(client, world, wrong, outcome="record_error_found"))
+    newer = raise_task(client, world, kind="inventory_discrepancy")
+    [row] = rows(client, world)
+    assert (row["task_id"], row["more_unfinished"], row["more_outstanding"]) == (newer["id"], 0, 2)
+    assert waiting["id"] != newer["id"]
+
+
+def test_a_single_outstanding_finding_is_not_counted_twice(client, world):
+    investigated(client, world)
+    assert rows(client, world)[0]["more_outstanding"] == 0
+
+
+def test_a_reopened_task_is_said_to_be_reopened(client, world):
+    task = raise_task(client, world)
+    assert rows(client, world)[0]["reopened"] is False
+    task = ok(act(client, world, task, "cancel", "vera", note="Not needed"))
+    ok(act(client, world, task, "reopen", "vera", note="Needed after all"))
+    assert (rows(client, world)[0]["state"], rows(client, world)[0]["reopened"]) == ("open", True)
