@@ -16,9 +16,10 @@ function label(f: FollowUp) {
   return (f.kind === "inventory_discrepancy" ? `Discrepancy: ${state}` : state) + more;
 }
 
-export function FollowUps({ items, location, med, raise }: { items: FollowUp[]; location: string; med: string; raise: string }) {
+export function FollowUps({ items, location, med, raise, checking }: { items: FollowUp[]; location: string; med: string; raise: string; checking: boolean }) {
   return (
     <span className="follow-up">
+      {checking && <span className="muted small">Checking for tasks…</span>}
       {items.map((f) => (
         <span key={f.task_id}>
           <Link to={`/tasks?task=${f.task_id}`} aria-label={`${label(f)} (task ${f.task_id}, ${med} at ${location})`}>{label(f)}</Link>

@@ -27,7 +27,7 @@ export default function RisksPage() {
       const [location, med] = at(r);
       if (!mine.includes(location)) return "—";
       const found = (followed.data?.items ?? []).filter((f) => f.location_id === location && f.med_id === med && (f.kind === kind || f.kind === "inventory_discrepancy"));
-      return <FollowUps items={found} location={location} med={med} raise={`/tasks${qs({ location, med, kind })}`} />;
+      return <FollowUps checking={followed.loading && !followed.data} items={found} location={location} med={med} raise={`/tasks${qs({ location, med, kind })}`} />;
     } }];
   }
   const th = so.data?.threshold ?? 0;

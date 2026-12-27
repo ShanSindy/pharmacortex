@@ -59,6 +59,13 @@ describe("follow-up from a risk", () => {
     expect(screen.queryByRole("link", { name: /task 7,/ })).not.toBeInTheDocument();      // nor a restock an expiry row
   });
 
+  it("does not look like there is no follow-up while it is still being read", async () => {
+    const real = server(["LOC-A"]);
+    await signInAs("viewer", "/risks", (url, init) => (url.includes("/tasks/follow-ups") ? new Promise(() => {}) as never : real(url, init)));
+    await screen.findByRole("link", { name: "Raise task for MED-001 at LOC-A" });
+    expect(screen.getAllByText("Checking for tasks…").length).toBeGreaterThan(0);
+  });
+
   it("says when follow-up status could not be read, rather than showing none", async () => {
     await signInAs("viewer", "/risks", server(["LOC-A"], "fail"));
     expect(await screen.findByText(/Follow-up status could not be read/)).toBeInTheDocument();

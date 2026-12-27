@@ -61,6 +61,24 @@ def test_old_finished_work_drops_off_but_an_unresolved_investigation_stays(clien
     assert [r["task_id"] for r in rows(client, world)] == [stale["id"]]
 
 
+def test_an_old_task_resolved_today_is_shown_as_resolved(client, world):
+    from pharmacortex.api import db
+    supervise("otto")
+    task = investigated(client, world)
+    with db.session() as s:
+        s.execute(text("update tasks set updated_at = :then"), {"then": dt.datetime.now(dt.UTC) - dt.timedelta(days=60)})
+        s.commit()
+    ok(resolve(client, world, task))
+    assert [(r["task_id"], r["resolution"]) for r in rows(client, world)] == [(task["id"], "no_discrepancy")]
+
+
+def test_work_in_progress_is_shown_before_a_newer_unclaimed_task(client, world):
+    claimed = ok(act(client, world, raise_task(client, world), "claim", "vera"))
+    raise_task(client, world)
+    [row] = rows(client, world)
+    assert (row["task_id"], row["state"], row["more_unfinished"]) == (claimed["id"], "in_progress", 1)
+
+
 def test_it_says_when_the_data_has_moved_on_since_the_task_was_raised(client, world):
     from pharmacortex.api import db
     raise_task(client, world)

@@ -23,11 +23,13 @@ def follow_ups(session: Session, user: m.User) -> dict[str, Any]:
     unfinished = t.state.in_(tasks.UNFINISHED)
     # a resolution stands only for the version it was recorded on, so anything else still counts as unresolved
     unresolved = and_(t.kind == resolution_view.KIND, t.state == "done", ~exists().where(r.task_id == t.id, r.task_version == t.version))
+    since = dt.datetime.now(dt.UTC) - RECENT
+    resolved_lately = exists().where(r.task_id == t.id, r.recorded_at >= since)      # recording one does not move the task's own update time
     key = (t.location_id, t.med_id, t.kind)
     rows = session.execute(
         select(t, func.count().filter(unfinished).over(partition_by=key)).distinct(*key)
-        .where(t.location_id.in_(scope), t.med_id.is_not(None), t.kind.in_(KINDS), or_(unfinished, unresolved, t.updated_at >= dt.datetime.now(dt.UTC) - RECENT))
-        .order_by(*key, case((unfinished, 0), (unresolved, 1), else_=2), t.updated_at.desc(), t.id.desc())).all()
+        .where(t.location_id.in_(scope), t.med_id.is_not(None), t.kind.in_(KINDS), or_(unfinished, unresolved, t.updated_at >= since, resolved_lately))
+        .order_by(*key, case((t.state == "in_progress", 0), (unfinished, 1), (unresolved, 2), else_=3), t.updated_at.desc(), t.id.desc())).all()
     done = [x for x, _ in rows if x.kind == resolution_view.KIND and x.state == "done"]
     standing = {(res.task_id, res.task_version): res.outcome
                 for res in session.scalars(select(r).where(r.task_id.in_([x.id for x in done])).order_by(r.id))} if done else {}

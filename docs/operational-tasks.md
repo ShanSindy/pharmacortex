@@ -114,7 +114,7 @@ There is no "needs escalation" outcome: a finished task cannot be escalated, so 
 
 ## Follow-up beside a risk row
 The Risks page shows, for items at your own task locations, the tasks already recorded for them: restock beside stockout risk, expiry review beside expiry risk, and
-an inventory discrepancy beside either. The wording is the task's own state; there is no second status. Unfinished work is preferred; otherwise the latest task
+an inventory discrepancy beside either. The wording is the task's own state; there is no second status. Work in progress is preferred, then other unfinished work; otherwise the latest task
 finished in the last 30 days, and a completed investigation without a resolution stays however old it is. "Newer data since it was raised" means the data date has
 moved past the one the task was raised on. None of this says the risk or discrepancy has gone. `GET /tasks/follow-ups`, read only, in a fixed number of queries.
 
