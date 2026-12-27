@@ -78,7 +78,7 @@ The header shows the account role; the sidebar lists task authority per location
 ```
 
 ## How this was checked (2026-12-27)
-Steps 1 to 15 were driven in Microsoft Edge by an automated script against the candidate's application code, three times in a row from a freshly seeded
+Steps 1 to 15 were driven in Microsoft Edge by an automated script against the candidate's application code, four times in a row from a freshly seeded
 database, with every step passing. Earlier runs did not all pass: some failed because a task seen a moment before showed its old copy while reloading (the
 second row under Known limitations), and some because the script did not wait for a page or task to finish loading. Those waits were added to the script. The script asserts the main expected results, not every phrase in the table. The demonstration's start, reset and password file were exercised this way; the dependency installation commands were not re-run. Axe scans (WCAG 2.2 A and AA rules) of the screens visited reported no violations and no page overflowed sideways. Step 15
 used an emulated 390 px window. A separate keyboard-only script covered sign-in through completion, resolution, acknowledgement, the assistant and a change of
