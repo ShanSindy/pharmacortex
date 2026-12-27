@@ -1,8 +1,9 @@
 """Counts for the resolution workflow in the team summary. A completed investigation and a recorded resolution are counted separately."""
 import datetime as dt
+import os
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 
 import test_tasks
 from test_resolutions import investigated, resolve
@@ -64,3 +65,19 @@ def test_another_locations_discrepancies_are_not_counted(client, team):
     ok(make(client, team, who="ana", location_id="LOC-B", kind="inventory_discrepancy", title="Elsewhere"))
     assert found(client, team) == NOTHING
     assert found(client, team, "adam", "LOC-B")["open"] == 1
+
+
+def test_current_figures_keep_old_work_that_the_period_figures_leave_out(client, team):
+    from pharmacortex.api import db
+    investigated(client, team)                                                    # completed, never resolved
+    ok(resolve(client, team, investigated(client, team), outcome="record_error_found"))
+    then = {"then": dt.datetime.now(dt.UTC) - dt.timedelta(days=60)}
+    with db.session() as s:      # the runtime role may not rewrite history, so only the tasks and their events are aged here
+        s.execute(text("update tasks set created_at = :then"), then)
+        s.commit()
+    migration = create_engine(os.environ["PHARMACORTEX_MIGRATION_DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://"))
+    with migration.begin() as owner:
+        owner.execute(text("update task_events set at = :then"), then)
+        owner.execute(text("update discrepancy_resolutions set recorded_at = :then"), then)
+    migration.dispose()
+    assert found(client, team) == {**NOTHING, "awaiting_resolution": 1, "record_wrong_not_checked": 1}

@@ -57,7 +57,7 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
       {!data && !error && <Loading />}
       {data && !error && (
         <>
-          <p className="muted small">Open work is as recorded now; the rest counts the last {data.days} days. These count records that people made, not work done off the record, and are not a measure of safety or of anyone's performance.</p>
+          <p className="muted small">Tables headed "now" are as recorded now, however old the work; the others count the last {data.days} days. These count records that people made, not work done off the record, and are not a measure of safety or of anyone's performance.</p>
           <DataTable caption="Open work now" rows={data.items} rowKey={(w) => w.location_id} columns={[
             { key: "location_id", header: "Location", render: (w) => w.location_id },
             { key: "unfinished", header: "Unfinished", numeric: true, sortValue: (w: Work) => w.now.unfinished, render: (w) => w.now.unfinished },
@@ -85,7 +85,7 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
             { key: "location_id", header: "Location", render: (w) => w.location_id },
             found("investigations_completed", "Investigation completions"), found("resolutions_recorded", "Standing resolutions recorded"),
             found("resolutions_inconclusive", "Of those, inconclusive"), found("reopenings", "Reopenings"),
-            { key: "resolved_after", header: "Median days from raising to resolution", numeric: true, sortValue: (w: Work) => w.discrepancy.median_days_to_resolution,
+            { key: "resolved_after", header: "Median days from raising to the standing resolution", numeric: true, sortValue: (w: Work) => w.discrepancy.median_days_to_resolution,
               render: (w) => w.discrepancy.median_days_to_resolution === 0 ? "less than 0.1" : w.discrepancy.median_days_to_resolution ?? "No resolution to measure" },
           ]} />
         </>
