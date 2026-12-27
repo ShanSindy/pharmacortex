@@ -26,10 +26,66 @@ function server(locations: string[], extra?: Handler, supervises: string[] = [])
 const posts = (calls: { url: string; init?: RequestInit }[]) => calls.filter((c) => c.init?.method === "POST" && c.url.startsWith("/api/tasks")).map((c) => ({ url: c.url, body: JSON.parse(String(c.init?.body)) }));
 
 describe("tasks page", () => {
+  it("opens the task named in the address, and closing it removes the name", async () => {
+    const { user, calls } = await signInAs("viewer", "/tasks?task=7", server(["LOC-A"]));
+    const close = await screen.findByRole("button", { name: /Close/ });
+    expect(calls.some((c) => c.url === "/api/tasks/7")).toBe(true);
+    await user.click(close);
+    expect(screen.queryByRole("button", { name: /Close/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the address on the task that is open", async () => {
+    const { user } = await signInAs("viewer", "/tasks?task=8", server(["LOC-A"], (url) =>
+      url === "/api/tasks/8" ? { status: 404, body: { error: { code: 404, message: "task not found" } } } : undefined));
+    await screen.findByText(/task not found/);
+    await user.click(await screen.findByRole("button", { name: /Open task 7/ }));
+    expect(screen.getByTestId("address")).toHaveTextContent("/tasks?task=7");
+    await user.click(await screen.findByRole("button", { name: /Close/ }));
+    expect(screen.getByTestId("address").textContent).toBe("/tasks");
+  });
+
+  it("lets a task that cannot be read be dismissed", async () => {
+    const { user } = await signInAs("viewer", "/tasks?task=8", server(["LOC-A"], (url) =>
+      url === "/api/tasks/8" ? { status: 404, body: { error: { code: 404, message: "task not found" } } } : undefined));
+    await screen.findByText(/task not found/);
+    await user.click(screen.getByRole("button", { name: "Close task" }));
+    expect(screen.queryByText(/task not found/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("address").textContent).toBe("/tasks");
+  });
+
+  it("ignores a task name that is not a number", async () => {
+    const { calls } = await signInAs("viewer", "/tasks?task=7abc", server(["LOC-A"]));
+    await screen.findByRole("button", { name: /Open task 7/ });
+    expect(calls.some((c) => c.url.startsWith("/api/tasks/7"))).toBe(false);
+  });
+
+  it("does not bring the reader back when a new task is saved after they have left", async () => {
+    let answer: (reply: unknown) => void = () => {};
+    const { user, calls } = await signInAs("viewer", "/tasks", server(["LOC-A"], (url, init) =>
+      url === "/api/tasks" && init?.method === "POST" ? new Promise((resolve) => { answer = resolve; }) as never : undefined));
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    await user.type(screen.getByLabelText("Title"), "Check the shelf");
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    await user.click(screen.getByRole("link", { name: "Overview" }));
+    answer({ status: 200, body: detail });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getByTestId("address").textContent).toBe("/");
+  });
+
   it("shows both dates and marks overdue work", async () => {
     await signInAs("viewer", "/tasks", server(["LOC-A"]));
     expect(await screen.findByText("Overdue 2026-01-01")).toBeInTheDocument();
     expect(screen.getByText(/judged against today, 2026-02-01/)).toHaveTextContent("data date, 2025-12-31");
+  });
+
+  it("labels every task cell with its column, so the table can stack on a phone without losing what a value means", async () => {
+    await signInAs("viewer", "/tasks", server(["LOC-A"]));
+    await screen.findByRole("button", { name: /Open task 7/ });
+    expect(screen.getByRole("table")).toHaveClass("table-stack");
+    const [, row] = screen.getAllByRole("row");
+    const cells = [...row.querySelectorAll("td")];
+    expect(cells.map((c) => c.dataset.label)).toEqual(["Priority", "Task", "Location", "Type", "State", "Owner", "Due", "Escalation"]);
   });
 
   it("tells someone without a location that nothing is visible to them, never that there are no tasks", async () => {
