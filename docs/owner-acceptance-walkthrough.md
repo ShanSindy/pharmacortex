@@ -1,10 +1,116 @@
-# Owner acceptance walkthrough: isolated synthetic demonstration (Windows PowerShell)
+# Owner acceptance walkthrough (Windows PowerShell, synthetic data only)
 
-Everything here uses generated synthetic data in a **new, disposable database** (`pharmacortex_demo`) inside the project-local PostgreSQL cluster. The existing development database `pharmacortex` is never reset, reseeded or written to. No real patient or pharmacy data is involved. Nothing is sent off the machine. Run from the repository root; `<choose-a-demo-password>` is yours to pick and exists only in that shell.
+Everything runs on this machine, on generated synthetic data, in a database of its own (`pharmacortex_demo_scenario`). The server listens on `127.0.0.1` only.
+Do not expose it to a network. Nothing here orders, receives or adjusts stock, and nothing is sent anywhere.
+
+## The candidate
+Application code: **`main` at `e77a02e45387b9526dc4469d413860dd7201d829`** (after #144, #146, #149 and #145). Later merges (#148, #147) change tests and
+documentation only. To confirm what you have, this must print nothing:
+
+```powershell
+git diff --stat e77a02e45387b9526dc4469d413860dd7201d829 HEAD -- src frontend/src migrations tools
+```
+
+## Prerequisites
+* Windows 11, Git, Python 3.14 and Node.js 26 (the versions CI uses), about 2 GB of free memory, and ports 8012 and 54329 free.
+* Only one checkout's project database can use port 54329 at a time. If another PharmaCortex checkout has its database running, stop it there first.
+* No Docker, language model or paid service is needed.
+
+## Build and start
+```powershell
+Set-Location <path to the pharmacortex checkout>
+git switch main; git pull --ff-only
+if (-not (Test-Path .venv)) { py -3.14 -m venv .venv }
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install --require-hashes -r requirements-lock.txt
+& $py -m pip install --no-deps -e .
+Push-Location frontend; npm ci; npm run build; Pop-Location
+& $py tools\demo.py start          # first start creates and seeds the database; keeps running until Ctrl+C
+```
+
+Open **http://127.0.0.1:8012/**. In a second PowerShell window, from the same folder, read the generated passwords (they exist only on this machine and are
+ignored by Git; do not paste them anywhere else):
+
+```powershell
+Get-Content .local\demo\demo_scenario_users.json
+Invoke-RestMethod http://127.0.0.1:8012/api/health        # status: ok
+```
+
+Sessions are held in the page's memory, so reloading the page signs you out. To have several roles open at once, use separate browser windows.
+
+## The four roles
+| Account | Account role | Task authority |
+|---|---|---|
+| `demo_admin` | admin | every location; manages team access |
+| `demo_supervisor` | viewer | supervisor at LOC-A |
+| `demo_technician` | viewer | member at LOC-A |
+| `demo_coordinator` | analyst | member at LOC-A and LOC-B |
+
+The header shows the account role; the sidebar lists task authority per location. They are different things.
+
+## Walkthrough
+| # | Step (who) | Do | Expected result, which is the acceptance criterion |
+|---|---|---|---|
+| 1 | Administrator setup (`demo_admin`) | **Team access** | `demo_technician` shows Member at LOC-A |
+| 2 | Location access (`demo_admin`) | Set `demo_technician` at LOC-C to Member, **Save** | Saved, and listed under recent access changes |
+| 3 | Technician sign-in (`demo_technician`) | Sign in | Header says viewer account; sidebar says member at LOC-A and LOC-C |
+| 4 | Risk investigation (technician) | **Risks**; note a medication offering **Raise task** at LOC-A | Raise task appears only at the reader's locations; other rows say "Not your location" |
+| 5 | Follow-up task (technician) | Follow **Raise task** (or **Tasks**, **New task**): LOC-A, inventory discrepancy, that medication, a title | The new task opens |
+| 6 | Assignment (`demo_supervisor`) | **Tasks**, open it, **Assign to** `demo_technician`, **Assign** | The task shows the technician as owner |
+| 7 | Shift handoff (technician) | **Daily huddle**, LOC-A, **Record handoff** | The handoff is listed with its writer |
+| 8 | Completion (technician) | Open the task, let it finish loading, **Claim**, **Complete** | Done, and it says no resolution is recorded |
+| 9 | Discrepancy confirmation (supervisor) | Open it, choose an outcome, say what was checked, **Record resolution** | Recorded with name and time, labelled not verified; no stock figure changes. The technician is offered no such form |
+| 10 | Supervisor review (supervisor) | **Daily huddle**, LOC-A, acknowledge the handoff; then **Risks** | The task is under finished work; the risk row shows the recorded resolution and opens the task |
+| 11 | Audit history (`demo_admin`) | **Audit log** | `task.assign` and `discrepancy.resolve` are listed, without the note |
+| 12 | Team summaries (supervisor) | **Daily huddle**, *Recorded work by location* | LOC-A counts, including the two discrepancy tables (now, and the period); no figure per person |
+| 13 | Deterministic assistant (supervisor) | **Assistant**: `overdue tasks at LOC-A` | An answer from recorded tasks, without a model |
+| 14 | Permission revocation (`demo_admin`, then technician) | Set the technician to No access at LOC-A and LOC-C; the technician opens **Overview**, then **Tasks** | "In no location's task team"; no task titles and no follow-up links. A change of access shows from the next page or refused action, not instantly |
+| 15 | Phone width | Narrow the window to about 390 px: Overview, Risks, Tasks, Daily huddle, Assistant, an open task | Readable without sideways page scrolling; follow-up visible in each risk row |
+| 16 | Keyboard only | Sign out and repeat steps 3 to 10 using Tab, Shift+Tab, Enter, Space and arrow keys | Every control is reachable and shows where focus is; the first Tab stop after sign-in is **Skip to content** |
+
+## Shut down and clean up
+```powershell
+# Ctrl+C in the window running demo.py, then:
+& $py tools\demo.py reset          # drops the demonstration database and its password file
+& $py tools\dev_db.py stop         # only if nothing else of yours is using this checkout's database server
+```
+
+## How this was checked (2026-12-27)
+Steps 1 to 15 were driven in Microsoft Edge by an automated script against the candidate's application code, three times in a row from a freshly seeded
+database, with every step passing. The script asserts the main expected results, not every phrase in the table. The demonstration's start, reset and password file were exercised this way; the dependency installation commands were not re-run. Axe scans (WCAG 2.2 A and AA rules) of the screens visited reported no violations and no page overflowed sideways. Step 15
+used an emulated 390 px window. A separate keyboard-only script covered sign-in through completion, resolution, acknowledgement, the assistant and a change of
+access, using no mouse.
+
+This is **not** your own walkthrough, a physical phone, or a screen reader. Announcements were checked only by reading the text of the page's live regions.
+Automated checks find only part of the accessibility problems.
+
+## Known limitations of the candidate
+| Behaviour | Status |
+|---|---|
+| A task save that answers while the next page is still loading brings you back to the task | Fixed in #150, open for review |
+| Opening a task seen a moment ago shows its earlier copy while it reloads; a button pressed then is refused ("the task changed since you read it"). Press it again | Fixed in #151, open for review |
+| With the keyboard, asking the assistant or saving team access drops focus to the top of the document | Fixed in #152, open for review |
+| In the new-task form at desktop width, the Title box sits beside the Note label | Cosmetic, not fixed |
+| Recording a resolution says what a person concluded. It may be inconclusive, or a record found wrong and not yet corrected | By design |
+
+## Screens
+![Risk rows with follow-up](screenshots/acc-risks.png)
+![A recorded resolution](screenshots/acc-resolution.png)
+![Daily huddle](screenshots/acc-huddle.png)
+![Recorded work by location](screenshots/acc-summary.png)
+![Deterministic assistant](screenshots/acc-assistant.png)
+![Risk rows at phone width](screenshots/acc-mobile-risks.png)
+
+## What this demonstration does not show
+Real data, real performance, clinical validity, regulatory compliance, TLS or deployment. The numbers are synthetic.
+
+# Appendix: earlier checks of the overview, forecast, replenishment and assistant
+
+These use a different disposable database (`pharmacortex_demo`) and port 8001, and are not needed for the walkthrough above.
 
 **Verification status.** Parts A, C and E were executed on 2026-12-23 (Windows 11, main `9c315e9`) through PowerShell and the HTTP API: health ok, 78,840 demand rows seeded, three users created, forecast and overview returned, 5 recommendations generated, a viewer's review refused (403), the analyst's review accepted (200), a second review refused (409), 6 audit rows (login, forbidden, recommendations.generate, recommendation.review), the assistant answering with the labelled deterministic fallback while no model was reachable, then the demo database dropped. Part B (browser screens) is covered by the CI browser suite and was **not** clicked through on this machine. Part D (model) was not run for this document.
 
-## A. Start (application, database, users)
+### A. Start (application, database, users)
 ```powershell
 Set-Location <path to the pharmacortex checkout>
 $py = ".\.venv\Scripts\python.exe"
@@ -26,7 +132,7 @@ Invoke-RestMethod http://127.0.0.1:8001/api/health                     # status:
 ```
 Open `http://127.0.0.1:8001/`. (The frontend build in `frontend\dist` is served by the same process; build it once with `cd frontend; npm ci; npm run build` if it is missing.)
 
-## B. Browser walkthrough (what to click and what you should see)
+### B. Browser walkthrough (what to click and what you should see)
 | # | Topic | Do | Expect |
 |---|---|---|---|
 | 1 | Authentication | Sign in as `demo_analyst`. A wrong password shows the same message as an unknown user. | The overview opens; sign-out clears the session |
@@ -38,9 +144,9 @@ Open `http://127.0.0.1:8001/`. (The frontend build in `frontend\dist` is served 
 | 7 | Human review | Enter a note (3 characters or more) and **Accept** | The row leaves the pending list; the decision and your name are stored; no order is placed |
 | 8 | Audit history | Sign out; sign in as `demo_admin`; **Audit** | `login`, `recommendations.generate`, `recommendation.review` (a refusal shows as `forbidden`) |
 | 9 | Roles | Sign in as `demo_viewer` | No Review button; the server also refuses the request |
-| 10 | AI assistant without a model | **Assistant** (labelled *Experimental* once PR #90 is merged); ask "Which medications at LOC-C are most likely to stock out this week?" | A region labelled "Deterministic summary" with the reason (model unavailable); a replenishment or readiness question gets a fixed text with no figures |
+| 10 | AI assistant without a model | **Assistant** (labelled *Experimental*); ask "Which medications at LOC-C are most likely to stock out this week?" | A region labelled "Deterministic summary" with the reason (model unavailable); a replenishment or readiness question gets a fixed text with no figures |
 
-## C. The same checks through the API (no browser)
+### C. The same checks through the API (no browser)
 ```powershell
 $base = "http://127.0.0.1:8001/api"; $pw = "<choose-a-demo-password>"
 function Login($u) { (Invoke-RestMethod -Method Post -Uri "$base/auth/login" -ContentType "application/json" -Body (@{username=$u; password=$pw} | ConvertTo-Json)).access_token }
@@ -56,7 +162,7 @@ try { Invoke-RestMethod -Method Post "$base/recommendations/$id/review" -Headers
 Invoke-RestMethod -Method Post "$base/assistant/ask" -Headers $ha -ContentType "application/json" -Body '{"question":"Which medications at LOC-C are most likely to stock out this week?"}' | Select-Object ai_generated, fallback_reason
 ```
 
-## D. Optional: the assistant with the local model
+### D. Optional: the assistant with the local model
 Only **after** the other application has confirmed it is finished with the shared runtime, and without stopping, restarting or reconfiguring that runtime or downloading any model. Stop the server (part E, first line), then restart it with the model variables set in the same shell:
 ```powershell
 $env:PHARMACORTEX_ASSISTANT_LLM = "on"; $env:PHARMACORTEX_OLLAMA_URL = "http://127.0.0.1:11434"; $env:PHARMACORTEX_MODEL = "qwen3:8b"; $env:PHARMACORTEX_THINK = "false"   # or remove PHARMACORTEX_THINK for the model's default
@@ -64,7 +170,7 @@ $server = Start-Process -FilePath $py -ArgumentList "-m","uvicorn","pharmacortex
 ```
 The first request after a runtime restart can take over a minute; later ones take seconds. Expect an AI-labelled answer whose figures carry source ids, or the labelled fallback. Treat it as experimental. The model is off unless `PHARMACORTEX_ASSISTANT_LLM=on` is set; without it every answer is the deterministic summary with the reason "language model switched off". To demonstrate the runtime-unavailable fallback, set it to `on` without the other variables (nothing listens on the default address `127.0.0.1:11437`).
 
-## E. Safe shutdown and cleanup
+### E. Safe shutdown and cleanup
 ```powershell
 Stop-Process -Id $server.Id                                            # only the server you started
 & $py -c "import sys; sys.path.insert(0, 'tools'); import dev_db; dev_db.drop_database('pharmacortex_demo')"
@@ -72,50 +178,3 @@ if (-not $clusterWasRunning) { & $py tools\dev_db.py stop }            # stop th
 Remove-Item Env:PHARMACORTEX_DATABASE_URL, Env:PHARMACORTEX_MIGRATION_DATABASE_URL
 ```
 Do not stop the shared Ollama runtime from this walkthrough. `drop_database` refuses the protected `pharmacortex` database.
-
-## F. Operational workflow acceptance (four demonstration roles)
-
-Needs the discrepancy resolution, role indicator and risk follow-up changes (#144, #145, #146). It uses a
-database of its own, `pharmacortex_demo_scenario`, served on this machine only.
-
-```powershell
-Set-Location <path to the pharmacortex checkout>
-$py = ".\.venv\Scripts\python.exe"
-cd frontend; npm ci; npm run build; cd ..
-& $py tools\demo.py start          # http://127.0.0.1:8012/ and keeps running; Ctrl+C stops it
-# in a second PowerShell window, for the generated passwords (do not copy them elsewhere):
-Get-Content .local\demo\demo_scenario_users.json
-# afterwards, with the server stopped:
-& $py tools\demo.py reset          # drops the demonstration database and its password file
-& $py tools\dev_db.py stop         # only if nothing else of yours uses this checkout's database server
-```
-
-| # | Step (who) | Do | Expected result, which is the acceptance criterion |
-|---|---|---|---|
-| 1 | Administrator setup (`demo_admin`) | **Team access** | `demo_technician` shows Member at LOC-A |
-| 2 | Location access (`demo_admin`) | Set `demo_technician` at LOC-C to Member, **Save** | Saved, and listed under recent access changes |
-| 3 | Technician sign-in (`demo_technician`) | Sign in | Header says viewer account; sidebar says member at LOC-A and LOC-C |
-| 4 | Risk investigation (technician) | **Risks**; note a medication offering **Raise task** at LOC-A | Raise task appears only at the reader's locations |
-| 5 | Follow-up task (technician) | **Tasks**, **New task**: LOC-A, inventory discrepancy, that medication, a title | The new task opens |
-| 6 | Assignment (`demo_supervisor`) | Open it, **Assign to** `demo_technician`, **Assign** | The task shows the technician as owner |
-| 7 | Shift handoff (technician) | **Daily huddle**, LOC-A, **Record handoff** | The handoff is listed with its writer |
-| 8 | Completion (technician) | Open the task, **Claim** if offered, **Complete** | Done, and it says no resolution is recorded |
-| 9 | Resolution (supervisor) | Choose an outcome, say what was checked, **Record resolution** | Recorded with name and time, labelled not verified; no stock figure changes |
-| 10 | Supervisor review (supervisor) | **Daily huddle**, LOC-A, acknowledge the handoff; then **Risks** | The task is under finished work; the risk row shows the recorded resolution and opens the task |
-| 11 | Audit (`demo_admin`) | **Audit log** | `task.assign` and `discrepancy.resolve` are listed, without the note |
-| 12 | Reporting (supervisor) | **Daily huddle**, *Recorded work by location* | LOC-A counts; no figure per person |
-| 13 | Assistant (supervisor) | **Assistant**: `overdue tasks at LOC-A` | An answer from recorded tasks, without a model |
-| 14 | Revocation (`demo_admin`, then technician) | Set the technician to No access at LOC-A and LOC-C; the technician moves to another page and back to **Tasks** | No team, no task titles, no follow-up links |
-| 15 | Phone width | Narrow the window to about 390 px: Risks, Tasks, Daily huddle, Assistant, an open task | Readable without sideways page scrolling; follow-up visible in each risk row |
-
-**How this was checked (2026-12-26).** All fifteen steps were driven in Microsoft Edge by an automated script against a local, unmerged combination of those
-branches, with an axe scan (WCAG 2.2 A and AA rules) on the screens visited: no violations and no horizontal page overflow. Step 15 used an emulated 390 px window.
-That is not an owner's own walkthrough, a physical device, a screen reader or a keyboard-only review, and automated checks find only part of the accessibility problems.
-
-![Risk rows with follow-up](screenshots/acc-risks.png)
-![A recorded resolution](screenshots/acc-resolution.png)
-![Daily huddle](screenshots/acc-huddle.png)
-![Risk rows at phone width](screenshots/acc-mobile-risks.png)
-
-## What this demonstration does not show
-Real data, real performance, clinical validity, regulatory compliance, TLS or deployment. The numbers are synthetic.
