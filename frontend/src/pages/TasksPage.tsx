@@ -6,6 +6,7 @@ import { useApi } from "../useApi";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { Badge, ErrorBanner, Loading } from "../components/States";
+import { OUTCOMES, Resolutions, type Resolution } from "../components/Resolutions";
 
 export const KINDS: Record<string, string> = {
   restock: "Restocking", supply_shortage: "Supply shortage", inventory_discrepancy: "Inventory discrepancy", equipment: "Equipment or operations",
@@ -15,7 +16,7 @@ const STATES: Record<string, string> = { open: "Open", in_progress: "In progress
 const PRIORITIES: Record<string, string> = { urgent: "Urgent", high: "High", normal: "Normal" };
 const DID: Record<string, string> = {
   create: "created the task", claim: "claimed it", assign: "assigned it", release: "released it", complete: "completed it", cancel: "cancelled it",
-  reopen: "reopened it", comment: "commented", escalate: "escalated it", acknowledge: "acknowledged the escalation", update: "changed its priority or due date",
+  reopen: "reopened it", resolve: "recorded a resolution", comment: "commented", escalate: "escalated it", acknowledge: "acknowledged the escalation", update: "changed its priority or due date",
 };
 
 export interface Task {
@@ -25,6 +26,7 @@ export interface Task {
 }
 interface Detail extends Task {
   data_as_of: string | null;
+  resolutions?: Resolution[]; may_resolve?: boolean; stock_record?: { on_hand: number; as_of: string } | null;
   source: { kind: string; id: string | number; status?: string; as_of?: string; advised_qty?: number; order_date?: string; expected_date?: string; receipt_date?: string | null } | null;
   history: { at: string; by: string; action: string; from_state: string | null; to_state: string; owner: string | null; note: string | null; changes: string | null }[];
 }
@@ -196,11 +198,13 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
       </dl>
       {t.escalation && <p><Badge tone={t.escalation.acknowledged_by ? "info" : "warning"}>Escalated</Badge> by {t.escalation.by} on {when(t.escalation.at)}: {t.escalation.reason}. {escalationText(t)}.</p>}
       <SourceRecord t={t} />
+      {t.kind === "inventory_discrepancy" && <Resolutions task={t} resolutions={t.resolutions ?? []} stockNow={t.stock_record ?? null} mayResolve={!!t.may_resolve}
+        onChanged={() => { reload(); onChanged(); }} onRefused={onRefused} />}
       <h3>History</h3>
       <ol>
         {t.history.map((e, i) => (
           <li key={i}>{when(e.at)}: {e.by} {DID[e.action] ?? e.action}{e.from_state && e.from_state !== e.to_state ? ` (${STATES[e.from_state]} to ${STATES[e.to_state]})` : ""}
-            {e.action === "assign" && ` to ${e.owner}`}{e.changes && ` (${e.changes})`}{e.note && `: ${e.note}`}</li>
+            {e.action === "assign" && ` to ${e.owner}`}{e.changes && ` (${e.action === "resolve" ? OUTCOMES[e.changes] ?? e.changes : e.changes})`}{e.note && `: ${e.note}`}</li>
         ))}
       </ol>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
@@ -214,7 +218,7 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
         {open && (!t.escalation || t.escalation.acknowledged_by) && button("escalate", "Escalate")}
         {open && t.escalation && !t.escalation.acknowledged_by && t.escalation.by !== access.username && button("acknowledge", "Acknowledge escalation")}
         {open && involved && button("cancel", "Cancel task")}
-        {!open && involved && button("reopen", "Reopen")}
+        {!open && involved && (t.may_resolve || !t.resolutions?.some((r) => r.current)) && button("reopen", "Reopen")}
         <button type="button" className="btn btn-ghost" onClick={onClose}>Close panel</button>
       </div>
       {open && involved && assignees.data && (
