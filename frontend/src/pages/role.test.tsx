@@ -58,4 +58,27 @@ describe("role indicator", () => {
     await user.selectOptions(await screen.findByLabelText("Location"), "LOC-A");
     expect(await screen.findByText("At LOC-A you are the task supervisor.")).toBeInTheDocument();
   });
+
+  it("states different authority at different locations", async () => {
+    const { user } = await signInAs("viewer", "/tasks", access(() => ({ locations: ["LOC-A", "LOC-B"], supervises: ["LOC-A"] })));
+    const lines = within(await mine()).getAllByRole("listitem").map((l) => l.textContent);
+    expect(lines).toEqual(["LOC-A: task supervisor", "LOC-B: task team member"]);
+    await waitFor(() => expect([...(screen.getByLabelText("Location") as HTMLSelectElement).options].map((o) => o.value)).toContain("LOC-A"));
+    await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
+    expect(await screen.findByText("At LOC-A you are the task supervisor.")).toBeInTheDocument();
+    expect(screen.queryByText(/At LOC-B you are/)).not.toBeInTheDocument();
+  });
+
+  it("drops withdrawn authority from the sidebar as soon as a page reads the change, without navigating", async () => {
+    let supervises = ["LOC-A"];
+    let refuse = false;
+    const { user } = await signInAs("viewer", "/tasks", (url, init) => (refuse && url.startsWith("/api/tasks?")
+      ? { status: 403, body: { error: { code: 403, message: "no task access for this location" } } } : access(() => ({ locations: ["LOC-A"], supervises }))(url, init)));
+    await within(await mine()).findByText("LOC-A: task supervisor");
+    supervises = [];
+    refuse = true;
+    await user.click(screen.getByLabelText("Overdue"));      // the list is refused, so the page reads the access again
+    await waitFor(async () => expect(within(await mine()).getByRole("listitem")).toHaveTextContent("LOC-A: task team member"));
+  });
 });
+

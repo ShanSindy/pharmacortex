@@ -5,7 +5,7 @@ import { navFor } from "../nav";
 import { applyTheme, initialTheme, type Theme } from "../theme";
 import { Icon } from "./States";
 import { TaskAccess } from "./TaskAccess";
-import { useApi } from "../useApi";
+import { ACCESS_READ, useApi } from "../useApi";
 import type { Access } from "../useMembership";
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -16,6 +16,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const mainRef = useRef<HTMLElement>(null);
   const access = useApi<Access>(user ? "/tasks/access" : null);
   const readAgain = access.reload;
+  const [latest, setLatest] = useState<Access | null>(null);      // the newest answer, including one a page asked for
+  useEffect(() => {
+    const read = (e: Event) => setLatest((e as CustomEvent<Access>).detail);
+    window.addEventListener(ACCESS_READ, read);
+    return () => window.removeEventListener(ACCESS_READ, read);
+  }, []);
   useEffect(() => applyTheme(theme), [theme]);
   // Move focus to the page on navigation so keyboard and screen-reader users land on the new content.
   // Not on first mount, so the skip link stays the first Tab stop after sign-in.
@@ -44,7 +50,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <button type="button" className="btn btn-small" onClick={() => signOut()}>Sign out</button>
       </header>
       <nav id="side-nav" className={menuOpen ? "sidenav open" : "sidenav"} aria-label="Main">
-        {access.data && !access.error && <TaskAccess access={access.data} />}
+        {access.data && !access.error && <TaskAccess access={latest ?? access.data} />}
         <ul>
           {navFor(user.role).map((n) => (
             <li key={n.path}><NavLink to={n.path} end={n.path === "/"} className={({ isActive }) => (isActive ? "navlink active" : "navlink")}>{n.label}</NavLink></li>
