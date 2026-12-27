@@ -45,29 +45,30 @@ def step(client, world, t, action, who="vera", **over):
     return ok(act(client, world, t, action, who, **over))
 
 
-def done(client, world, t):
-    return step(client, world, step(client, world, t, "claim"), "complete")
+def done(client, world, t, who="vera"):
+    return step(client, world, step(client, world, t, "claim", who), "complete", who)
 
 
 def grow(client, world, round_, size):
     """One shift: work, a handoff acknowledged by a colleague, then changes of every kind the pages report."""
     open_ = [task(client, world, title=f"Waiting {round_}-{i}", med_id=f"MED-{i % MEDS + 1:03d}") for i in range(2 * size)]
-    claimed = [step(client, world, task(client, world, title=f"Held {round_}-{i}"), "claim", "otto") for i in range(size)]
-    finished = [done(client, world, task(client, world, title=f"Closed {round_}-{i}")) for i in range(size)]
+    # a colleague owns some of everything: the reader's own name is already loaded, so only someone else's shows a lookup per row
+    claimed = [step(client, world, task(client, world, title=f"Held {round_}-{i}"), "claim", "otto") for i in range(2 * size)]
+    finished = [done(client, world, task(client, world, title=f"Closed {round_}-{i}"), "otto") for i in range(2 * size)]
     for t in open_[:size]:
         step(client, world, t, "escalate", note="Needs a second look")
     for i in range(size):
         found = done(client, world, task(client, world, kind="inventory_discrepancy", title=f"Count {round_}-{i}", med_id=f"MED-{(round_ + i) % MEDS + 1:03d}"))
         ok(resolve(client, world, found, outcome="inconclusive"))
-        done(client, world, task(client, world, kind="expiry_review", title=f"Shelf {round_}-{i}", med_id=f"MED-{(round_ + i) % MEDS + 1:03d}"))
+        done(client, world, task(client, world, kind="expiry_review", title=f"Shelf {round_}-{i}", med_id=f"MED-{(round_ + i) % MEDS + 1:03d}"), "otto")
     for i in range(size):
         handoff = ok(client.post("/handoffs", headers=world["vera"], json={"request_id": f"query-count-{round_}-{i}", "location_id": "LOC-A"}))
         ok(client.post(f"/handoffs/{handoff['id']}/acknowledge", headers=world["otto"]))
-    for t in claimed:
-        step(client, world, t, "release", "otto")                       # carried over, and changed
+    for t in claimed[:size]:
+        step(client, world, t, "release", "otto")                       # carried over and changed; the rest stay his
     for i in range(size):
-        done(client, world, task(client, world, title=f"New and closed {round_}-{i}"))
-        task(client, world, title=f"New {round_}-{i}")
+        done(client, world, task(client, world, title=f"New and closed {round_}-{i}"), "otto")
+        step(client, world, task(client, world, title=f"New {round_}-{i}"), "claim", "otto")
         step(client, world, finished[i], "reopen", "otto", note="Count differs again")      # neither listed nor new
 
 
@@ -98,6 +99,8 @@ def test_statements_do_not_grow_with_recorded_work(client, world, path):
     grow(client, world, 1, 4)
     after, large = statements(client, world["vera"], path)
     assert sizes(large) > sizes(small)
+    if path != "/handoffs?page_size=50":
+        assert "otto" in str(small) and str(large).count("otto") > str(small).count("otto")
     assert after == before
 
 
@@ -111,6 +114,8 @@ def test_every_group_of_changes_since_a_handoff_grows(client, world):
     large = statements(client, world["vera"], path)[1]
     for group in ("finished", "added", "carried", "unlisted"):
         assert 0 < small[group]["total"] < large[group]["total"], group
+    for group in ("finished", "carried"):
+        assert any(t["owner"] == "otto" for t in small[group]["items"]), group
 
 
 @pytest.mark.parametrize("path", ["/tasks/access", "/tasks/summary", "/tasks/follow-ups"])
