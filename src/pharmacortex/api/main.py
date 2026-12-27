@@ -24,6 +24,7 @@ from . import (
     audit,
     db,
     evaluation,
+    follow_ups,
     handoffs,
     repo,
     resolutions,
@@ -457,6 +458,7 @@ def create_app() -> FastAPI:
         return {"passed": all(checks.values()), "checks": checks}
 
     work_summary.register_routes(app, viewer)
+    follow_ups.register_routes(app, viewer)      # before /tasks/{task_id}
     tasks.register_routes(app, viewer)
     resolutions.register_routes(app, viewer)
     access.register_routes(app, admin)

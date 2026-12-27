@@ -132,6 +132,15 @@ There is no "needs escalation" outcome: a finished task cannot be escalated, so 
 
 `POST /tasks/{id}/resolutions`; resolutions are returned with the task.
 
+## Follow-up beside a risk row
+The Risks page shows, for items at your own task locations, the tasks already recorded for them: restock beside stockout risk, expiry review beside expiry risk, and
+an inventory discrepancy beside either. The wording is the task's own state; there is no second status. Work in progress is preferred, then other unfinished work; otherwise the latest task
+completed in the last 30 days, or failing that the latest cancelled one. A completed investigation that is still outstanding (no standing resolution, or the record was found wrong) stays however old it is,
+and is counted beside the task shown if that is another one. The team summary counts the same two states per task; a discrepancy task that names no medication has no
+risk row, so the summary can count more than the rows show. "Reopened" marks unfinished work that was finished before. An inconclusive finding is a recorded resolution, so after 30 days it leaves the row like other finished work although the difference
+may never have been explained. "None in the last 30 days" means no unfinished, outstanding or recently finished task, which is not the same as nothing to do; rows of other locations say "Not your location" and carry no information. "Newer data since it was raised" means the data date has
+moved past the one the task was raised on. None of this says the risk or discrepancy has gone. `GET /tasks/follow-ups`, read only, in a fixed number of queries.
+
 ## Guided lookup
 The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). 
 The assistant also answers a few exact typed forms without a model: overdue tasks, unresolved tasks or issues, restocking tasks needing attention, and handoffs requiring
