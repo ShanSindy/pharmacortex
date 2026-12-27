@@ -45,7 +45,8 @@ def summary(session: Session, user: m.User, location: str | None, days: int) -> 
                           .join(m.TaskEvent, m.TaskEvent.task_id == m.Task.id)
                           .where(m.Task.location_id.in_(places), m.TaskEvent.at > since))
     # days from raising to the latest completion, for tasks that are complete now and were completed in the period
-    finished = (select(m.TaskEvent.task_id, func.max(m.TaskEvent.at).label("at")).where(m.TaskEvent.action == "complete", m.TaskEvent.at > since).group_by(m.TaskEvent.task_id)).subquery()
+    finished = (select(m.TaskEvent.task_id, func.max(m.TaskEvent.at).label("at")).join(m.Task, m.Task.id == m.TaskEvent.task_id)
+                .where(m.Task.location_id.in_(places), m.TaskEvent.action == "complete", m.TaskEvent.at > since).group_by(m.TaskEvent.task_id)).subquery()      # own locations only
     median = per_location(select(m.Task.location_id,
                                  func.percentile_cont(0.5).within_group(func.extract("epoch", finished.c.at - m.Task.created_at) / 86400))
                           .join(finished, finished.c.task_id == m.Task.id)

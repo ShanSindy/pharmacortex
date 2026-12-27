@@ -87,6 +87,19 @@ def test_work_with_no_owner_can_be_listed(client, world):
     assert [t["title"] for t in out["items"]] == ["Nobody has it"] and out["total"] == 1
 
 
+def test_another_locations_work_is_in_no_figure_and_no_list(client, world):
+    ok(make(client, world, title="Here, unowned"))
+    elsewhere = ok(make(client, world, who="ana", location_id="LOC-B", title="There, unowned"))
+    finished = ok(make(client, world, who="ana", location_id="LOC-B", title="There, finished"))
+    ok(act(client, world, ok(act(client, world, finished, "claim", "ana")), "complete", "ana"))
+    listed = ok(client.get("/tasks", headers=world["otto"], params={"unowned": "true"}))
+    assert [t["title"] for t in listed["items"]] == ["Here, unowned"] and listed["total"] == 1
+    assert client.get("/tasks", headers=world["otto"], params={"unowned": "true", "location": elsewhere["location_id"]}).status_code == 403
+    by_place = {r["location_id"]: r for r in ok(summary(client, world, who="adam"))["items"]}
+    assert (by_place["LOC-A"]["now"]["unowned"], by_place["LOC-A"]["period"]["completed"], by_place["LOC-A"]["period"]["median_days_to_complete"]) == (1, 0, None)
+    assert (by_place["LOC-B"]["now"]["unowned"], by_place["LOC-B"]["period"]["completed"]) == (1, 1)
+
+
 def test_a_withdrawn_member_gets_no_counts_on_the_next_read(client, world):
     from pharmacortex.api import db
     ok(make(client, world, title="Before withdrawal"))
