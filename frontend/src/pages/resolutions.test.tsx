@@ -90,4 +90,34 @@ describe("discrepancy resolution", () => {
     await screen.findByRole("button", { name: "Close panel" });
     expect(screen.queryByRole("region", { name: "Investigation resolution" })).not.toBeInTheDocument();
   });
+
+  it("resends the same submission when the answer was lost, so it is recorded once", async () => {
+    let recorded = false;
+    let lost = true;
+    const { user, calls, panel } = await open(server(() => detail({ may_resolve: true, version: recorded ? 4 : 3, resolutions: recorded ? [entry] : [] }), (url, init) => {
+      if (!url.endsWith("/tasks/7/resolutions") || init?.method !== "POST") return undefined;
+      recorded = true;
+      if (lost) { lost = false; return { status: 500, body: { error: { code: 500, message: "connection lost" } } }; }
+      return { status: 200, body: detail({ may_resolve: true, version: 4, resolutions: [entry] }) };
+    }));
+    const form = within(panel);
+    await user.selectOptions(form.getByLabelText("What was found"), "no_discrepancy");
+    await user.type(form.getByLabelText("What was checked"), "Counted twice");
+    await user.click(form.getByRole("button", { name: "Record resolution" }));
+    await user.click(await form.findByRole("button", { name: "Replace resolution" }));
+    await waitFor(() => expect(sent(calls)).toHaveLength(2));
+    expect(sent(calls)[1]).toEqual(sent(calls)[0]);
+  });
+
+  it("does not offer reopening to someone the server would refuse once a resolution stands", async () => {
+    const { panel } = await open(server(() => detail({ resolutions: [entry] })));
+    expect(panel).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reopen" })).not.toBeInTheDocument();
+    expect(panel).toHaveTextContent("reopen");
+  });
+
+  it("says when no stock record was read because no medication is named", async () => {
+    const { panel } = await open(server(() => detail({ med_id: null, stock_record: null, resolutions: [{ ...entry, stock_record: null }] })));
+    expect(panel).toHaveTextContent("No stock record was read");
+  });
 });

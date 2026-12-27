@@ -218,7 +218,7 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
         {open && (!t.escalation || t.escalation.acknowledged_by) && button("escalate", "Escalate")}
         {open && t.escalation && !t.escalation.acknowledged_by && t.escalation.by !== access.username && button("acknowledge", "Acknowledge escalation")}
         {open && involved && button("cancel", "Cancel task")}
-        {!open && involved && button("reopen", "Reopen")}
+        {!open && involved && (t.may_resolve || !t.resolutions?.some((r) => r.current)) && button("reopen", "Reopen")}
         <button type="button" className="btn btn-ghost" onClick={onClose}>Close panel</button>
       </div>
       {open && involved && assignees.data && (

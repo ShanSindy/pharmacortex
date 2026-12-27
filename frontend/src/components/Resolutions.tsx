@@ -32,27 +32,31 @@ export function Resolutions({ task, resolutions, stockNow, mayResolve, onChanged
   const [note, setNote] = useState("");
   const [reference, setReference] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState("");
+  const [recordedAt, setRecordedAt] = useState<number | null>(null);      // the version it was recorded on: a later change hides the message
   const [busy, setBusy] = useState(false);
-  const form = useRef(requestId());      // one id per filled form, so sending it twice records once
+  // a submission whose answer was lost is kept and sent again unchanged, so the server can tell it from a second one
+  const unanswered = useRef<{ content: string; body: Record<string, unknown> } | null>(null);
   const standing = resolutions.find((r) => r.current);
   const changed = standing?.stock_record && stockNow && (standing.stock_record.on_hand !== stockNow.on_hand || standing.stock_record.as_of !== stockNow.as_of);
 
   async function record(e: FormEvent) {
     e.preventDefault();
-    setDone("");
+    setRecordedAt(null);
     if (!outcome) return setErr("Choose what was found.");
     if (note.trim().length < 3) return setErr("Say what was checked, in at least 3 characters.");
     if (outcome === "correction_attested" && reference.trim().length < 3) return setErr("Say where the correction can be checked.");
     setBusy(true); setErr(null);
+    const content = JSON.stringify([outcome, note.trim(), reference.trim()]);
+    const body = unanswered.current?.content === content ? unanswered.current.body : {
+      request_id: requestId(), task_version: task.version, outcome, note: note.trim(),
+      ...(reference.trim() ? { evidence_ref: reference.trim() } : {}), ...(standing ? { supersedes: standing.id } : {}),
+    };
     try {
-      await client.post(`/tasks/${task.id}/resolutions`, {
-        request_id: form.current, task_version: task.version, outcome, note: note.trim(),
-        ...(reference.trim() ? { evidence_ref: reference.trim() } : {}), ...(standing ? { supersedes: standing.id } : {}),
-      });
-      form.current = requestId();
-      setOutcome(""); setNote(""); setReference(""); setDone("Resolution recorded.");
+      const after = await client.post<{ version: number }>(`/tasks/${task.id}/resolutions`, body);
+      unanswered.current = null;
+      setOutcome(""); setNote(""); setReference(""); setRecordedAt(after.version);
     } catch (x) {
+      unanswered.current = x instanceof ApiError && x.status < 500 ? null : { content, body };      // a refusal is an answer
       setErr(x instanceof ApiError ? x.message : "The resolution could not be saved.");
       if (x instanceof ApiError && (x.status === 403 || x.status === 404)) onRefused();
     } finally { setBusy(false); onChanged(); }
@@ -76,7 +80,9 @@ export function Resolutions({ task, resolutions, stockNow, mayResolve, onChanged
         </ol>
       )}
       {changed && <p role="note" className="small">The stock record has changed since the standing resolution was recorded.</p>}
-      <p role="status" className="muted small">{done}</p>
+      <p role="status" className="muted small">{recordedAt === task.version ? "Resolution recorded." : ""}</p>
+      {standing && !mayResolve && <p className="muted small">Only a supervisor or administrator may reopen a task with a standing resolution.</p>}
+      {task.state === "done" && !stockNow && <p className="small">No stock record was read: the task names no medication with one.</p>}
       {task.state === "done" && !mayResolve && <p className="muted small">Only a supervisor of this location or an administrator can record a resolution.</p>}
       {mayResolve && (
         <form onSubmit={record} noValidate>

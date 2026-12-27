@@ -2,7 +2,8 @@
 
 Append-only for the runtime role: a correction is a new row that names the one it replaces. Rows go only with their task (reseed). Nothing here touches stock.
 
-Downgrade drops the table and everything recorded in it.
+Downgrade drops the table and everything recorded in it. The "resolve" entries in task history and the audit log stay, as history does; after a later upgrade
+they describe resolutions the table no longer holds.
 
 Revision ID: 0008
 Revises: 0007
@@ -28,13 +29,16 @@ def upgrade() -> None:
                     sa.Column("evidence_ref", sa.String(120), nullable=True),
                     sa.Column("recorded_on_hand", sa.Integer, nullable=True),
                     sa.Column("recorded_as_of", sa.Date, nullable=True),
-                    sa.Column("supersedes", sa.Integer, sa.ForeignKey("discrepancy_resolutions.id", ondelete="CASCADE"), nullable=True),
+                    sa.Column("supersedes", sa.Integer, nullable=True),
                     sa.Column("recorded_by", sa.Integer, sa.ForeignKey("users.id"), nullable=False),
                     sa.Column("recorded_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
                     sa.Column("request_id", sa.String(64), nullable=False),
                     sa.Column("request_hash", sa.String(64), nullable=False),
                     sa.UniqueConstraint("recorded_by", "request_id", name="uq_resolution_request"),
                     sa.UniqueConstraint("supersedes", name="uq_resolution_supersedes"),
+                    sa.UniqueConstraint("id", "task_id", name="uq_resolution_task"),       # so that a replacement can only name a resolution of the same task
+                    sa.ForeignKeyConstraint(["supersedes", "task_id"], ["discrepancy_resolutions.id", "discrepancy_resolutions.task_id"],
+                                            name="fk_resolution_supersedes", ondelete="CASCADE"),
                     sa.CheckConstraint("outcome in ('no_discrepancy','record_error_found','correction_attested','inconclusive')", name="ck_resolution_outcome"),
                     sa.CheckConstraint("length(trim(note)) >= 3", name="ck_resolution_note"),
                     sa.CheckConstraint("outcome <> 'correction_attested' or evidence_ref is not null", name="ck_resolution_evidence"))
