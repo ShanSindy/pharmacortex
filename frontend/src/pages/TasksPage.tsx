@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { useApi } from "../useApi";
+import { RoleHere } from "../components/TaskAccess";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { DataTable } from "../components/DataTable";
 import { Badge, ErrorBanner, Loading } from "../components/States";
@@ -296,6 +297,7 @@ export default function TasksPage() {
         <label className="check"><input type="checkbox" checked={escalated} onChange={(e) => set(setEscalated)(e.target.checked)} /> Escalation waiting</label>
         {access.data && access.data.locations.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setMsg(null); setCreating(true); }}>New task</button>}
       </div>
+      <RoleHere access={access.error ? undefined : access.data} location={place} />
       {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An administrator grants membership.</p>}
       {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
