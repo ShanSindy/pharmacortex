@@ -41,7 +41,9 @@ export default function AccessPage() {
   const history = useApi<{ items: Entry[] }>("/admin/task-access/history");
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [round, setRound] = useState(0);        // redraws every control from what the server says after an attempt
+  const [round, setRound] = useState(0);        // counts finished attempts
+  // only the control that was saved is redrawn from the server: redrawing the others would take focus and unsaved choices from someone working on them
+  const [redraws, setRedraws] = useState<Record<string, number>>({});
   const said = useRef<HTMLElement | null>(null);
   const keep = (e: HTMLElement | null) => { said.current = e; };
   // the redraw removes the pressed button: leave keyboard focus on what was said about it, not at the top of the document
@@ -58,6 +60,8 @@ export default function AccessPage() {
       setFailure(e instanceof ApiError ? e.message : "Unexpected error");
     }
     setRound((n) => n + 1);
+    const cell = `${person.username} ${location}`;
+    setRedraws((r) => ({ ...r, [cell]: (r[cell] ?? 0) + 1 }));
     list.reload();
     history.reload();
   }
@@ -67,7 +71,7 @@ export default function AccessPage() {
     { key: "role", header: "Application role", render: (p) => <>{p.role}{!p.active && <> <Badge tone="warning">inactive: no access</Badge></>}</> },
     ...(list.data ? columnsFor(list.data) : []).map((location): Column<Person> => ({
       key: location, header: location, sortValue: (p) => p.grants[location] ?? "none",
-      render: (p) => p.role === "admin" ? <span>All access (administrator)</span> : <Cell key={`${p.username}-${p.grants[location] ?? "none"}-${round}`} person={p} location={location} save={save} />,
+      render: (p) => p.role === "admin" ? <span>All access (administrator)</span> : <Cell key={`${p.username}-${p.grants[location] ?? "none"}-${redraws[`${p.username} ${location}`] ?? 0}`} person={p} location={location} save={save} />,
     })),
   ];
 
