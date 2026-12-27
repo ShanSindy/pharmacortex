@@ -72,6 +72,6 @@ Start the demonstration (`PY tools/demo.py start`) and use the passwords in `.lo
 
 These steps were exercised through the HTTP API against the demonstration, not clicked through in a browser.
 
-**Limits of this walkthrough.** Synthetic data; no clinical validation, hospital use or production deployment is claimed. A completed follow-up leaves no mark on the risk
-row, and the alert stays as long as the data says so. Shifts are not recorded, so "since my last shift" cannot be answered, only "since the last handoff". The role
+**Limits of this walkthrough.** Synthetic data; no clinical validation, hospital use or production deployment is claimed. A completed follow-up is shown beside the risk
+row, but the alert stays as long as the data says so. Shifts are not recorded, so "since my last shift" cannot be answered, only "since the last handoff". The role
 shown beside the user name is the application role (a task-team supervisor still reads VIEWER). The screen reader and touch behaviour was not checked on a physical device.
