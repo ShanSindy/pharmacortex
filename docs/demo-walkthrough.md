@@ -52,3 +52,26 @@ These are synthetic benchmarks. Nothing here shows clinical validity, regulatory
 
 ## 5. Stop
 Stop uvicorn, then `PY tools/dev_db.py stop`.
+
+## 6. One follow-up, from evidence to audit
+
+Start the demonstration (`PY tools/demo.py start`) and use the passwords in `.local/demo/`. Everything is at LOC-A.
+
+1. **Evidence and risk.** Sign in as `demo_supervisor`, open **Risks**. Rows at your locations offer **Raise task**; the page states how often past alerts preceded a real stockout.
+2. **Follow-up and assignment.** Choose **Raise task**, give it a title and due date, **Save task**. In the task, **Assign to** `demo_technician` and press **Assign**.
+3. **Work.** Sign in as `demo_technician`, open the task under **Tasks**, choose **Claim** (it moves to in progress).
+4. **Handoff.** On **Daily huddle**, choose LOC-A and **Record handoff**.
+5. **Acknowledgement.** As `demo_supervisor`, acknowledge the newest handoff (the demonstration already holds an older one). The writer cannot acknowledge their own.
+6. **Resolution.** As `demo_technician`, **Complete** the task. The stock figures do not change.
+7. **What changed.** The huddle's *Since the last handoff* card lists it under *Finished or cancelled since*.
+8. **Audit and reporting.** `demo_admin` sees each step, and attempts refused for lack of access, on **Audit**; a stale or invalid request is not audited. The overview's *Recorded work* counts escalations, overdue tasks and unread handoffs.
+
+![Daily huddle](screenshots/ops-huddle.png)
+![Risks with follow-up](screenshots/ops-risks.png)
+![Task list](screenshots/ops-tasks.png)
+
+These steps were exercised through the HTTP API against the demonstration, not clicked through in a browser.
+
+**Limits of this walkthrough.** Synthetic data; no clinical validation, hospital use or production deployment is claimed. A completed follow-up leaves no mark on the risk
+row, and the alert stays as long as the data says so. Shifts are not recorded, so "since my last shift" cannot be answered, only "since the last handoff". The role
+shown beside the user name is the application role (a task-team supervisor still reads VIEWER). The screen reader and touch behaviour was not checked on a physical device.
