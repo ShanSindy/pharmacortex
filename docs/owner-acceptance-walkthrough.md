@@ -73,5 +73,49 @@ Remove-Item Env:PHARMACORTEX_DATABASE_URL, Env:PHARMACORTEX_MIGRATION_DATABASE_U
 ```
 Do not stop the shared Ollama runtime from this walkthrough. `drop_database` refuses the protected `pharmacortex` database.
 
+## F. Operational workflow acceptance (four demonstration roles)
+
+Needs the discrepancy resolution, follow-up, role indicator, work summary, task link and typed question changes (#138, #140, #141, #144, #145, #146). It uses a
+database of its own, `pharmacortex_demo_scenario`, served on this machine only.
+
+```powershell
+Set-Location <path to the pharmacortex checkout>
+$py = ".\.venv\Scripts\python.exe"
+cd frontend; npm ci; npm run build; cd ..
+& $py tools\demo.py start          # http://127.0.0.1:8012/ and keeps running; Ctrl+C stops it
+# in a second PowerShell window, for the generated passwords (do not copy them elsewhere):
+Get-Content .local\demo\demo_scenario_users.json
+# afterwards, with the server stopped:
+& $py tools\demo.py reset          # drops the demonstration database and its password file
+& $py tools\dev_db.py stop         # only if nothing else of yours uses this checkout's database server
+```
+
+| # | Step (who) | Do | Expected result, which is the acceptance criterion |
+|---|---|---|---|
+| 1 | Administrator setup (`demo_admin`) | **Team access** | `demo_technician` shows Member at LOC-A |
+| 2 | Location access (`demo_admin`) | Set `demo_technician` at LOC-C to Member, **Save** | Saved, and listed under recent access changes |
+| 3 | Technician sign-in (`demo_technician`) | Sign in | Header says viewer account; sidebar says member at LOC-A and LOC-C |
+| 4 | Risk investigation (technician) | **Risks**; note a medication offering **Raise task** at LOC-A | Raise task appears only at the reader's locations |
+| 5 | Follow-up task (technician) | **Tasks**, **New task**: LOC-A, inventory discrepancy, that medication, a title | The new task opens |
+| 6 | Assignment (`demo_supervisor`) | Open it, **Assign to** `demo_technician`, **Assign** | The task shows the technician as owner |
+| 7 | Shift handoff (technician) | **Daily huddle**, LOC-A, **Record handoff** | The handoff is listed with its writer |
+| 8 | Completion (technician) | Open the task, **Claim** if offered, **Complete** | Done, and it says no resolution is recorded |
+| 9 | Resolution (supervisor) | Choose an outcome, say what was checked, **Record resolution** | Recorded with name and time, labelled not verified; no stock figure changes |
+| 10 | Supervisor review (supervisor) | **Daily huddle**, LOC-A, acknowledge the handoff; then **Risks** | The task is under finished work; the risk row shows the recorded resolution and opens the task |
+| 11 | Audit (`demo_admin`) | **Audit log** | `task.assign` and `discrepancy.resolve` are listed, without the note |
+| 12 | Reporting (supervisor) | **Daily huddle**, *Recorded work by location* | LOC-A counts; no figure per person |
+| 13 | Assistant (supervisor) | **Assistant**: `overdue tasks at LOC-A` | An answer from recorded tasks, without a model |
+| 14 | Revocation (`demo_admin`, then technician) | Set the technician to No access at LOC-A and LOC-C; the technician moves to another page and back to **Tasks** | No team, no task titles, no follow-up links |
+| 15 | Phone width | Narrow the window to about 390 px: Risks, Tasks, Daily huddle, Assistant, an open task | Readable without sideways page scrolling; follow-up visible in each risk row |
+
+**How this was checked (2026-12-26).** All fifteen steps were driven in Microsoft Edge by an automated script against a local, unmerged combination of those
+branches, with an axe scan (WCAG 2.2 A and AA rules) on the screens visited: no violations and no horizontal page overflow. Step 15 used an emulated 390 px window.
+That is not an owner's own walkthrough, a physical device, a screen reader or a keyboard-only review, and automated checks find only part of the accessibility problems.
+
+![Risk rows with follow-up](screenshots/acc-risks.png)
+![A recorded resolution](screenshots/acc-resolution.png)
+![Daily huddle](screenshots/acc-huddle.png)
+![Risk rows at phone width](screenshots/acc-mobile-risks.png)
+
 ## What this demonstration does not show
 Real data, real performance, clinical validity, regulatory compliance, TLS or deployment. The numbers are synthetic.
