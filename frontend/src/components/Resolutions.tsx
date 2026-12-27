@@ -52,11 +52,12 @@ export function Resolutions({ task, resolutions, stockNow, mayResolve, onChanged
       ...(reference.trim() ? { evidence_ref: reference.trim() } : {}), ...(standing ? { supersedes: standing.id } : {}),
     };
     try {
-      const after = await client.post<{ version: number }>(`/tasks/${task.id}/resolutions`, body);
+      const after = await client.post<{ version: number; resolutions: Resolution[] }>(`/tasks/${task.id}/resolutions`, body);
       unanswered.current = null;
-      setOutcome(""); setNote(""); setReference(""); setRecordedAt(after.version);
+      setOutcome(""); setNote(""); setReference(""); // a repeat may answer after someone else has replaced it: say "recorded" only of what still stands
+      setRecordedAt(after.resolutions.some((r) => r.current && r.outcome === body.outcome && r.note === body.note) ? after.version : null);
     } catch (x) {
-      unanswered.current = x instanceof ApiError && x.status < 500 ? null : { content, body };      // a refusal is an answer
+      unanswered.current = x instanceof ApiError && x.status >= 400 && x.status < 500 ? null : { content, body };      // a refusal is an answer; status 0 is not
       setErr(x instanceof ApiError ? x.message : "The resolution could not be saved.");
       if (x instanceof ApiError && (x.status === 403 || x.status === 404)) onRefused();
     } finally { setBusy(false); onChanged(); }

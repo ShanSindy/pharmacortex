@@ -2,7 +2,6 @@
 
 It is not an inventory adjustment: nothing here writes stock, orders or any external system, and completing a task records no resolution. Recording one is
 reserved to the location's task supervisor and administrators (see docs/operational-tasks.md)."""
-import datetime as dt
 import hashlib
 import json
 from typing import Annotated, Any, Literal
@@ -71,7 +70,6 @@ def record(session: Session, user: m.User, task_id: int, body: NewResolution) ->
     seen = resolution_view.stock_record(session, location, t.med_id)
     # a resolution is a change to the task that others must have seen: a reopen or a replacement from a page read before it is refused
     t.version += 1
-    t.updated_at = dt.datetime.now(dt.UTC)
     session.add(R(task_id=task_id, task_version=t.version, outcome=body.outcome, note=body.note, evidence_ref=body.evidence_ref, supersedes=body.supersedes,
                   recorded_on_hand=None if seen is None else seen[0], recorded_as_of=None if seen is None else seen[1],
                   recorded_by=user.id, request_id=body.request_id, request_hash=fingerprint))
