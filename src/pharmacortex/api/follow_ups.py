@@ -1,6 +1,6 @@
 """Which tasks already follow up each item, shown beside its risk row. Read only; the task's own state is the only status there is.
 
-Per location, medication and kind: the unfinished task if there is one, otherwise the latest finished one of the last 30 days. A completed discrepancy
+Per location, medication and kind: the unfinished task if there is one, otherwise the latest finished one of the last 30 days, a completed one before a cancelled one. A completed discrepancy
 investigation that is still outstanding (no standing resolution, or the record was found wrong) is kept however old it is, and counted if another task is shown. Finished work never means the risk or the discrepancy is gone."""
 import datetime as dt
 from typing import Annotated, Any
@@ -32,7 +32,7 @@ def follow_ups(session: Session, user: m.User) -> dict[str, Any]:
     rows = session.execute(
         select(t, func.count().filter(unfinished).over(partition_by=key), func.count().filter(outstanding).over(partition_by=key), outstanding, reopened).distinct(*key)
         .where(t.location_id.in_(scope), t.med_id.is_not(None), t.kind.in_(KINDS), or_(unfinished, outstanding, t.updated_at >= since, resolved_lately))
-        .order_by(*key, case((t.state == "in_progress", 0), (unfinished, 1), (outstanding, 2), else_=3), t.updated_at.desc(), t.id.desc())).all()
+        .order_by(*key, case((t.state == "in_progress", 0), (unfinished, 1), (outstanding, 2), (t.state == "done", 3), else_=4), t.updated_at.desc(), t.id.desc())).all()
     done = [x for x, *_ in rows if x.kind == resolution_view.KIND and x.state == "done"]
     standing = {(res.task_id, res.task_version): res.outcome
                 for res in session.scalars(select(r).where(r.task_id.in_([x.id for x in done])).order_by(r.id))} if done else {}

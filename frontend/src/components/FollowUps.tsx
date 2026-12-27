@@ -22,7 +22,7 @@ export function FollowUps({ items, location, med, raise, checking, known }: { it
   return (
     <span className="follow-up">
       {checking && <span className="muted small">Checking for tasks…</span>}
-      {known && items.length === 0 && <span className="muted small">None recorded</span>}
+      {known && items.length === 0 && <span className="muted small">None in the last 30 days</span>}
       {items.map((f) => (
         <span key={f.task_id}>
           <Link to={`/tasks?task=${f.task_id}`} aria-label={`${label(f)} (task ${f.task_id}, ${med} at ${location})`}>{label(f)}</Link>

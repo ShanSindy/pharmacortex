@@ -70,7 +70,7 @@ describe("follow-up from a risk", () => {
 
   it("tells apart an item with nothing recorded from one at a location that is not the reader's", async () => {
     await signInAs("viewer", "/risks", server(["LOC-A"]));
-    expect((await screen.findAllByText("None recorded")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("None in the last 30 days")).length).toBeGreaterThan(0);
     expect(screen.getByText("Not your location")).toBeInTheDocument();
   });
 

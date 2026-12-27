@@ -166,3 +166,12 @@ def test_a_reopened_task_is_said_to_be_reopened(client, world):
     task = ok(act(client, world, task, "cancel", "vera", note="Not needed"))
     ok(act(client, world, task, "reopen", "vera", note="Needed after all"))
     assert (rows(client, world)[0]["state"], rows(client, world)[0]["reopened"]) == ("open", True)
+
+
+def test_a_task_cancelled_later_does_not_hide_a_completed_one_and_its_resolution(client, world):
+    supervise("otto")
+    task = investigated(client, world)
+    duplicate = raise_task(client, world, kind="inventory_discrepancy")
+    ok(act(client, world, duplicate, "cancel", "vera", note="Raised twice"))
+    ok(resolve(client, world, task))
+    assert [(r["task_id"], r["resolution"]) for r in rows(client, world)] == [(task["id"], "no_discrepancy")]
