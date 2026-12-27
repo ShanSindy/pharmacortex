@@ -57,7 +57,7 @@ export default function RisksPage() {
             <NotAssessedNotice items={gone} total={so.data.series} unknown="their stockout risk is unknown, not low" />
             {(so.data.ranked ?? 0) > so.data.items.length && <p role="status">Showing the {so.data.items.length} highest of {so.data.ranked} assessed items. Choose a location to see the rest.</p>}
             <p className="muted small">Alert threshold {(th * 100).toFixed(0)}% (chosen on validation data). The marker on each bar shows the threshold.</p>
-            <DataTable<StockoutRisk> caption="Stockout risk ranking" captionHidden rows={rows} rowKey={(r) => r.source_id} empty={gone.length ? "No assessed item matches. Items that could not be assessed are listed above." : "No series match."} columns={[
+            <DataTable<StockoutRisk> stack caption="Stockout risk ranking" captionHidden rows={rows} rowKey={(r) => r.source_id} empty={gone.length ? "No assessed item matches. Items that could not be assessed are listed above." : "No series match."} columns={[
               { key: "med_id", header: "Medication" }, { key: "location_id", header: "Location" },
               { key: "p_stockout_7d", header: "P(stockout 7d)", numeric: true, render: (r) => <BarCell value={r.p_stockout_7d} threshold={th} /> },
               { key: "alert", header: "Alert", sortValue: (r) => (r.alert ? 1 : 0), render: (r) => (r.alert ? <Badge tone="critical">alert</Badge> : <span className="muted">—</span>) },
@@ -75,8 +75,8 @@ export default function RisksPage() {
         {ex.loading && !ex.data && <Loading />}
         {ex.data && <NotAssessedNotice items={exGone} total={ex.data.series} unknown="their expiry exposure is unknown, not zero" />}
         {ex.data && (
-          <DataTable<ExpiryRisk> caption="Expiry risk" captionHidden rows={ex.data.items} rowKey={(r) => r.source_id} empty={exGone.length ? "No assessed item is expected to waste 5 or more units. Items that could not be assessed are listed above." : "No series expected to waste 5 or more units in the next 30 days."} columns={[
-            { key: "med", header: "Medication" }, { key: "loc", header: "Location" }, { key: "expiring_units_30d", header: "Units likely to expire", numeric: true, render: (r) => <>{r.expiring_units_30d}{r.partial && <span className="muted small"> (some stock has no lot record)</span>}</> }, { key: "lots_within_30d", header: "Lots expiring", numeric: true },
+          <DataTable<ExpiryRisk> stack caption="Expiry risk" captionHidden rows={ex.data.items} rowKey={(r) => r.source_id} empty={exGone.length ? "No assessed item is expected to waste 5 or more units. Items that could not be assessed are listed above." : "No series expected to waste 5 or more units in the next 30 days."} columns={[
+            { key: "med", header: "Medication" }, { key: "loc", header: "Location" }, { key: "expiring_units_30d", header: "Units likely to expire", numeric: true, render: (r) => <span>{r.expiring_units_30d}{r.partial && <span className="muted small"> (some stock has no lot record)</span>}</span> }, { key: "lots_within_30d", header: "Lots expiring", numeric: true },
             ...followUp<ExpiryRisk>("expiry_review", (r) => [r.loc, r.med]),
           ]} />
         )}
