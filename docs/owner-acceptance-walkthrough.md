@@ -4,11 +4,13 @@ Everything runs on this machine, on generated synthetic data, in a database of i
 Do not expose it to a network. Nothing here orders, receives or adjusts stock, and nothing is sent anywhere.
 
 ## The candidate
-Application code: **`main` at `e77a02e45387b9526dc4469d413860dd7201d829`** (after #144, #146, #149 and #145). Later merges (#148, #147) change tests and
-documentation only. To confirm what you have, this must print nothing:
+Application code: **`main` at `e77a02e45387b9526dc4469d413860dd7201d829`** (after #144, #146, #149 and #145). What merged after it (#148, #147) is tests and
+documentation only. To confirm what you have, both commands must print nothing:
 
 ```powershell
-git diff --stat e77a02e45387b9526dc4469d413860dd7201d829 HEAD -- src frontend/src migrations tools
+git diff --stat e77a02e45387b9526dc4469d413860dd7201d829 HEAD -- src migrations tools alembic.ini pyproject.toml requirements-lock.txt `
+  frontend/src frontend/public frontend/index.html frontend/vite.config.ts frontend/package.json frontend/package-lock.json
+git status --short
 ```
 
 ## Prerequisites
@@ -59,14 +61,14 @@ The header shows the account role; the sidebar lists task authority per location
 | 6 | Assignment (`demo_supervisor`) | **Tasks**, open it, **Assign to** `demo_technician`, **Assign** | The task shows the technician as owner |
 | 7 | Shift handoff (technician) | **Daily huddle**, LOC-A, **Record handoff** | The handoff is listed with its writer |
 | 8 | Completion (technician) | Open the task, let it finish loading, **Claim**, **Complete** | Done, and it says no resolution is recorded |
-| 9 | Discrepancy confirmation (supervisor) | Open it, choose an outcome, say what was checked, **Record resolution** | Recorded with name and time, labelled not verified; no stock figure changes. The technician is offered no such form |
+| 9 | Discrepancy confirmation (supervisor) | **Tasks**, set **Show** to All, open it, choose an outcome, say what was checked, **Record resolution** | Recorded with name and time, labelled not verified; no stock figure changes. The technician is offered no such form |
 | 10 | Supervisor review (supervisor) | **Daily huddle**, LOC-A, acknowledge the handoff; then **Risks** | The task is under finished work; the risk row shows the recorded resolution and opens the task |
 | 11 | Audit history (`demo_admin`) | **Audit log** | `task.assign` and `discrepancy.resolve` are listed, without the note |
 | 12 | Team summaries (supervisor) | **Daily huddle**, *Recorded work by location* | LOC-A counts, including the two discrepancy tables (now, and the period); no figure per person |
 | 13 | Deterministic assistant (supervisor) | **Assistant**: `overdue tasks at LOC-A` | An answer from recorded tasks, without a model |
 | 14 | Permission revocation (`demo_admin`, then technician) | Set the technician to No access at LOC-A and LOC-C; the technician opens **Overview**, then **Tasks** | "In no location's task team"; no task titles and no follow-up links. A change of access shows from the next page or refused action, not instantly |
-| 15 | Phone width | Narrow the window to about 390 px: Overview, Risks, Tasks, Daily huddle, Assistant, an open task | Readable without sideways page scrolling; follow-up visible in each risk row |
-| 16 | Keyboard only | Sign out and repeat steps 3 to 10 using Tab, Shift+Tab, Enter, Space and arrow keys | Every control is reachable and shows where focus is; the first Tab stop after sign-in is **Skip to content** |
+| 15 | Phone width (`demo_supervisor`) | Narrow the window to about 390 px: Overview, Risks, Tasks, Daily huddle, Assistant, an open task | Readable without sideways page scrolling; follow-up visible in each risk row |
+| 16 | Keyboard only | First, as `demo_admin`, give `demo_technician` Member at LOC-A and LOC-C again. Then sign out and repeat steps 3 to 10 using Tab, Shift+Tab, Enter, Space and arrow keys | Every control is reachable and shows where focus is; the first Tab stop after sign-in is **Skip to content** |
 
 ## Shut down and clean up
 ```powershell
@@ -77,7 +79,8 @@ The header shows the account role; the sidebar lists task authority per location
 
 ## How this was checked (2026-12-27)
 Steps 1 to 15 were driven in Microsoft Edge by an automated script against the candidate's application code, three times in a row from a freshly seeded
-database, with every step passing. The script asserts the main expected results, not every phrase in the table. The demonstration's start, reset and password file were exercised this way; the dependency installation commands were not re-run. Axe scans (WCAG 2.2 A and AA rules) of the screens visited reported no violations and no page overflowed sideways. Step 15
+database, with every step passing. Earlier runs did not all pass: some failed because a task seen a moment before showed its old copy while reloading (the
+second row under Known limitations), and some because the script did not wait for a page or task to finish loading. Those waits were added to the script. The script asserts the main expected results, not every phrase in the table. The demonstration's start, reset and password file were exercised this way; the dependency installation commands were not re-run. Axe scans (WCAG 2.2 A and AA rules) of the screens visited reported no violations and no page overflowed sideways. Step 15
 used an emulated 390 px window. A separate keyboard-only script covered sign-in through completion, resolution, acknowledgement, the assistant and a change of
 access, using no mouse.
 
