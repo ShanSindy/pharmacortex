@@ -227,7 +227,7 @@ def test_simultaneous_sign_ins_are_answered_and_leave_no_connection_behind(clien
 
 @pytest.mark.parametrize("path, params", [
     ("/auth/me", {}), ("/locations", {}), ("/medications", {}), ("/suppliers", {}), ("/inventory/balances", {}), ("/recommendations", {}), ("/models", {}), ("/audit", {}),
-    ("/tasks/access", {}), ("/tasks", {}), ("/handoffs", {}), ("/health", {}),
+    ("/tasks/access", {}), ("/tasks", {}), ("/tasks/summary", {}), ("/handoffs", {}), ("/health", {}),
 ])
 def test_no_connection_is_held_when_the_result_leaves_the_endpoint(client, tokens, monkeypatch, path, params):
     """The result of a plain endpoint is validated on another worker thread. A request that still holds its connection then waits for a thread, while the threads may

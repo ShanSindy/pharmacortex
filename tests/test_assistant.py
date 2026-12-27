@@ -177,14 +177,30 @@ def test_repair_still_runs_when_time_remains(snap):
 
 
 def test_the_default_repair_call_is_limited_to_the_remaining_deadline(snap, monkeypatch):
+    """The repair gets what is left of the one deadline after waiting for the gate and after the run. The clock is controlled, so the figure is exact:
+    with the real clock the gate wait was a few microseconds on some machines and more than the tolerance on others."""
+    from types import SimpleNamespace
+
     from pharmacortex import llm
+    clock = [0.0]
+
+    class Gate:
+        def acquire(self, timeout):
+            clock[0] += 3.0       # three seconds queued
+            return True
+
+        def release(self):
+            pass
+
     seen = {}
+    monkeypatch.setattr(assistant, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
+    monkeypatch.setattr(assistant, "_GATE", Gate())
     monkeypatch.setattr(llm, "repair_answer", lambda *a, **k: seen.update(k) or None)
     run = scripted(bad_final)
     # a custom runner with the default repairer: ask() builds the default repairer only when runner is None, so exercise it through run_agent's module hook
     monkeypatch.setattr(llm, "run_agent", lambda q, tb, sch, d, system=None: {**run(q, tb, sch, d), "latency_s": 40.0})
     assistant.ask("stock?", snap, deadline_s=90.0, llm_enabled=True)
-    assert seen["timeout"] == pytest.approx(50.0)
+    assert seen["timeout"] == 47.0       # 90 - 3 - 40
 
 
 def test_a_deadline_failure_releases_the_gate_and_the_next_question_proceeds(snap):
