@@ -13,6 +13,7 @@ const summaryRow = (location_id: string, median: number | null = null) => ({
   location_id,
   now: { unfinished: 4, unowned: 3, overdue: 1, escalations_waiting: 0, discrepancies_unfinished: 2 },
   period: { raised: 6, completed: 2, cancelled: 1, reopened: 1, median_days_to_complete: median, handoffs_written: 1, handoffs_unacknowledged: 1 },
+  discrepancy: { open: 2, in_progress: 1, awaiting_resolution: 3, record_wrong_not_checked: 1, investigations_completed: 4, resolutions_recorded: 1, resolutions_inconclusive: 0, reopenings: 0, median_days_to_resolution: median },
 });
 
 const nothing = { finished: { total: 0, items: [] }, added: { total: 0, items: [] }, carried: { total: 0, items: [] }, unlisted: { total: 0, items: [] } };
@@ -71,6 +72,8 @@ describe("huddle page", () => {
     const card = await screen.findByRole("region", { name: "Recorded work by location" });
     await waitFor(() => expect(card).toHaveTextContent("LOC-A"));
     expect(card).toHaveTextContent("No completed task to measure");
+    expect(card).toHaveTextContent("No resolution to measure");
+    expect(within(card).getByRole("group", { name: "Discrepancy investigations now" })).toHaveTextContent("Completed, no resolution recorded");
     expect(card).toHaveTextContent("last 30 days");
     expect(card).toHaveTextContent(/not a measure of safety/i);
   });
