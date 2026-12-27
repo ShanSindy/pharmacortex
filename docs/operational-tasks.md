@@ -121,8 +121,8 @@ application: nothing here writes a stock figure or talks to another system.
 
 There is no "needs escalation" outcome: a finished task cannot be escalated, so reopen it and escalate, which the huddle then shows.
 
-- **Who.** Members of the location read resolutions. Only the location's **task supervisor or an administrator** records or replaces one. This is an assumption for
-  the maintainer to confirm: the existing model did not say who may confirm. The same person may have done the work and confirm it; both names are shown.
+- **Who.** Members of the location read resolutions. Only the location's **task supervisor or an administrator** records or replaces one, which is what confirms it (approved by
+  the maintainer). What the investigator found before that is in the task's notes and is not a resolution. The same person may have done the work and confirm it; both names are shown.
 - **Against what.** A resolution is recorded against the task version that was read, so a stale page is refused. Recording changes that version too, so a
   reopen or replacement from a page that had not seen the latest resolution is also refused. It also stores what the stock record showed at that
   moment (read by the system). The note and reference are the person's own report and are **not verified**.

@@ -62,7 +62,8 @@ Start the demonstration (`PY tools/demo.py start`) and use the passwords in `.lo
 3. **Work.** Sign in as `demo_technician`, open the task under **Tasks**, choose **Claim** (it moves to in progress).
 4. **Handoff.** On **Daily huddle**, choose LOC-A and **Record handoff**.
 5. **Acknowledgement.** As `demo_supervisor`, acknowledge the newest handoff (the demonstration already holds an older one). The writer cannot acknowledge their own.
-6. **Resolution.** As `demo_technician`, **Complete** the task. The stock figures do not change.
+6. **Completion.** As `demo_technician`, **Complete** the task. The stock figures do not change. (Only an inventory discrepancy task then takes a resolution, which the
+   supervisor records under *Investigation resolution*.)
 7. **What changed.** The huddle's *Since the last handoff* card lists it under *Finished or cancelled since*.
 8. **Audit and reporting.** `demo_admin` sees each step, and attempts refused for lack of access, on **Audit**; a stale or invalid request is not audited. The overview's *Recorded work* counts escalations, overdue tasks and unread handoffs.
 
