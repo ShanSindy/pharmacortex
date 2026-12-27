@@ -5,7 +5,7 @@ export interface Column<T> {
   header: string;
   numeric?: boolean;
   render?: (row: T) => ReactNode;
-  sortValue?: (row: T) => number | string;
+  sortValue?: (row: T) => number | string | null;
 }
 
 interface Props<T> {
