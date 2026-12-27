@@ -181,3 +181,6 @@ th.num .th-sort { justify-content: flex-end; }
   .table-stack .th-sort { min-height: 44px; }
 }
 .plain { list-style: none; padding: 0; margin: 0 0 var(--s2); }
+
+/* follow-ups beside a risk row: one per line */
+.follow-up { display: flex; flex-direction: column; gap: 4px; }
