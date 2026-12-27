@@ -32,6 +32,7 @@ from . import (
     task_questions,
     tasks,
     throttle,
+    work_summary,
 )
 from . import models as m
 from .routing import ReleasingRoute
@@ -454,6 +455,7 @@ def create_app() -> FastAPI:
         checks["no_regression_vs_active"] = True if active is None else mt.get("test_WAPE", 9) <= (active.metrics or {}).get("test_WAPE", 9) * 1.02
         return {"passed": all(checks.values()), "checks": checks}
 
+    work_summary.register_routes(app, viewer)
     tasks.register_routes(app, viewer)
     access.register_routes(app, admin)
     handoffs.register_routes(app, viewer)
