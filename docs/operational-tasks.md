@@ -86,6 +86,31 @@ no handoff it compares nothing. A task carried over from the handoff also shows 
 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
 
+## Discrepancy resolution
+
+Four different things, kept apart: an **observed discrepancy** (a person raises an `inventory_discrepancy` task), the **investigation** (that task's work), its
+**completion** (the task is done, which says nothing about what was found), and a **recorded resolution**. An actual **inventory correction** happens outside this
+application: nothing here writes a stock figure or talks to another system.
+
+| Outcome | Means |
+|---|---|
+| No discrepancy | A count matched the record. |
+| Record found to be wrong | The record was wrong; it has not been corrected here. |
+| Correction made elsewhere was checked | The person attests to having checked a correction. An evidence reference is required. |
+| Inconclusive | The investigation did not settle it. |
+
+There is no "needs escalation" outcome: a finished task cannot be escalated, so reopen it and escalate, which the huddle then shows.
+
+- **Who.** Members of the location read resolutions. Only the location's **task supervisor or an administrator** records or replaces one. This is an assumption for
+  the maintainer to confirm: the existing model did not say who may confirm. The same person may have done the work and confirm it; both names are shown.
+- **Against what.** A resolution is recorded against the task version that was read, so a stale page is refused. It also stores what the stock record showed at that
+  moment (read by the system). The note and reference are the person's own report and are **not verified**.
+- **History.** Rows are append-only for the application's database role. A replacement names the one it replaces. Reopening the task supersedes the standing
+  resolution without altering it; once one stands, only a supervisor or administrator may reopen. A demonstration reseed deletes resolutions with their tasks.
+- **Audit.** `discrepancy.resolve` records who, where, the outcome and what it replaced, never the note.
+
+`POST /tasks/{id}/resolutions`; resolutions are returned with the task.
+
 ## Guided lookup
 The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). 
 The assistant also answers a few exact typed forms without a model: overdue tasks, unresolved tasks or issues, restocking tasks needing attention, and handoffs requiring

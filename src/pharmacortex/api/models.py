@@ -250,6 +250,29 @@ class TaskEvent(Base):
     changes: Mapped[str | None] = mapped_column(String(200), nullable=True)      # written by the application: what an update changed
 
 
+class DiscrepancyResolution(Base):
+    """A supervisor's attestation about a completed discrepancy investigation. The runtime role may add and read rows, never change or delete them."""
+    __tablename__ = "discrepancy_resolutions"
+    __table_args__ = (UniqueConstraint("recorded_by", "request_id", name="uq_resolution_request"), UniqueConstraint("supersedes", name="uq_resolution_supersedes"),
+                      CheckConstraint("outcome in ('no_discrepancy','record_error_found','correction_attested','inconclusive')", name="ck_resolution_outcome"),
+                      CheckConstraint("length(trim(note)) >= 3", name="ck_resolution_note"),
+                      CheckConstraint("outcome <> 'correction_attested' or evidence_ref is not null", name="ck_resolution_evidence"),
+                      Index("ix_discrepancy_resolutions_task", "task_id", "id"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    task_version: Mapped[int] = mapped_column(Integer)
+    outcome: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str] = mapped_column(String(500))
+    evidence_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    recorded_on_hand: Mapped[int | None] = mapped_column(Integer, nullable=True)       # read from the stock record at the time, not attested by the person
+    recorded_as_of: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+    supersedes: Mapped[int | None] = mapped_column(ForeignKey("discrepancy_resolutions.id", ondelete="CASCADE"), nullable=True)
+    recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    recorded_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    request_id: Mapped[str] = mapped_column(String(64))
+    request_hash: Mapped[str] = mapped_column(String(64))
+
+
 class Handoff(Base):
     """What was unfinished at a location when a shift ended. The runtime role may set only the acknowledgement; a reseed deletes handoffs."""
     __tablename__ = "handoffs"
