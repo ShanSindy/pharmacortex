@@ -21,12 +21,13 @@ interface Props {
   resolutions: Resolution[];
   stockNow: Stock | null;
   mayResolve: boolean;
+  stale: boolean;      // being read again
   onChanged: () => void;
   onRefused: () => void;
 }
 
 /** What a supervisor recorded about an investigation: an attestation, shown apart from what the system itself read. Nothing here changes stock. */
-export function Resolutions({ task, resolutions, stockNow, mayResolve, onChanged, onRefused }: Props) {
+export function Resolutions({ task, resolutions, stockNow, mayResolve, stale, onChanged, onRefused }: Props) {
   const { client } = useSession();
   const [outcome, setOutcome] = useState("");
   const [note, setNote] = useState("");
@@ -97,7 +98,7 @@ export function Resolutions({ task, resolutions, stockNow, mayResolve, onChanged
           <div className="field"><label htmlFor="res-ref">Evidence reference (required for a correction)</label>
             <input id="res-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} /></div>
           <p className="muted small">Do not enter patient information.</p>
-          <div className="actions"><button type="submit" className="btn btn-primary" disabled={busy}>{standing ? "Replace resolution" : "Record resolution"}</button></div>
+          <div className="actions"><button type="submit" className="btn btn-primary" disabled={busy || stale}>{standing ? "Replace resolution" : "Record resolution"}</button></div>
         </form>
       )}
     </section>
