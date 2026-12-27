@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { GuidedQuery } from "../components/GuidedQuery";
@@ -16,6 +16,11 @@ export default function AssistantPage() {
   const [err, setErr] = useState<string | null>(null);
   const [history, setHistory] = useState<{ q: string; r: AssistantResult }[]>([]);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const latest = useRef<HTMLHeadingElement>(null);
+  // The pressed Ask button is disabled while waiting, which drops keyboard focus: take the reader to the outcome, unless they have since gone to something else.
+  const idle = () => document.activeElement === document.body || document.activeElement?.getAttribute("type") === "submit";
+  useEffect(() => { if (history.length && idle()) latest.current?.focus(); }, [history]);
+  useEffect(() => { if (err && idle()) ref.current?.focus(); }, [err]);
 
   async function ask(e: FormEvent) {
     e.preventDefault();
@@ -53,7 +58,7 @@ export default function AssistantPage() {
       <div aria-live="polite">{busy && <p className="state state-loading" role="status"><span className="spinner" aria-hidden="true" />Checking tools and verifying the answer…</p>}</div>
       {history.map((h, i) => (
         <article key={history.length - i} className="qa">
-          <h2 className="h-small">Q: {h.q}</h2>
+          <h2 className="h-small" tabIndex={-1} ref={i === 0 ? latest : undefined}>Q: {h.q}</h2>
           <AssistantAnswer result={h.r} />
           {h.r.disclaimer && <p className="muted small">{h.r.disclaimer}</p>}
         </article>

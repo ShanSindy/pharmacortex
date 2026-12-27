@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../useApi";
 import { useSession } from "../session";
 import { ApiError } from "../api";
@@ -42,6 +42,10 @@ export default function AccessPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [round, setRound] = useState(0);        // redraws every control from what the server says after an attempt
+  const said = useRef<HTMLElement | null>(null);
+  const keep = (e: HTMLElement | null) => { said.current = e; };
+  // the redraw removes the pressed button: leave keyboard focus on what was said about it, not at the top of the document
+  useEffect(() => { if (round && document.activeElement === document.body) said.current?.focus(); }, [round]);
 
   async function save(person: Person, location: string, level: Level, expected: Level) {
     setNotice(null);
@@ -71,8 +75,8 @@ export default function AccessPage() {
     <div className="page">
       <PageHeader title="Team access">Who belongs to each location's task team. Members read and write that location's tasks and handoffs; supervisors can also manage other people's tasks there.
         This does not change anyone's application role, and accounts are not created here.</PageHeader>
-      {notice && <p role="status">{notice}</p>}
-      {failure && <ErrorBanner message={failure} />}
+      {notice && <p role="status" tabIndex={-1} ref={keep}>{notice}</p>}
+      {failure && <div tabIndex={-1} ref={keep}><ErrorBanner message={failure} /></div>}
       {list.error && <ErrorBanner message={list.error} onRetry={list.reload} />}
       {list.loading && !list.data && <Loading />}
       {list.data && <DataTable<Person> caption="Task team access by location" rows={list.data.users} rowKey={(p) => p.username} empty="No users." columns={columns} />}
