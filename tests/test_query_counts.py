@@ -41,7 +41,7 @@ def handed_over(client, world):
     return world
 
 
-@pytest.mark.parametrize("path", ["/tasks?state=all&page_size=100", "/handoffs?page_size=20", "/handoffs/since?location=LOC-A", "/tasks/access"])
+@pytest.mark.parametrize("path", ["/tasks?state=all&page_size=100", "/handoffs?page_size=20", "/handoffs/since?location=LOC-A", "/tasks/access", "/tasks/summary"])
 def test_statements_do_not_grow_with_recorded_work(client, handed_over, path):
     headers = handed_over["vera"]
     add_work(client, handed_over, 6)        # enough that every group of every answer has something in it: an empty group skips its name lookup
