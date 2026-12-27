@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import func, select, text
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,7 @@ from . import audit, db, settings, tasks
 from . import models as m
 
 MAX_ITEMS = 200      # more than a shift can read; the rest are counted, not silently dropped
+SHOWN = 10           # rows of each kind of change; the totals are complete
 
 
 class NewHandoff(BaseModel):
@@ -45,13 +46,17 @@ def views(session: Session, rows: list[m.Handoff]) -> list[dict[str, Any]]:
     return [view(h, who) for h in rows]
 
 
+def _waiting(t: m.Task) -> bool:
+    return t.escalated_at is not None and t.acknowledged_at is None
+
+
 def _snapshot(session: Session, location_id: str) -> tuple[list[dict[str, Any]], int]:
     where = (m.Task.location_id == location_id, m.Task.state.in_(tasks.UNFINISHED))
     rows = list(session.scalars(select(m.Task).where(*where).order_by(tasks.PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id).limit(MAX_ITEMS + 1)))
     total = len(rows) if len(rows) <= MAX_ITEMS else session.scalar(select(func.count()).select_from(m.Task).where(*where)) or len(rows)
     who = tasks.names(session, {t.owner_id for t in rows if t.owner_id})
     items = [{"task_id": t.id, "title": t.title, "kind": t.kind, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
-              "due_date": str(t.due_date) if t.due_date else None, "escalation_waiting": t.escalated_at is not None and t.acknowledged_at is None}
+              "due_date": str(t.due_date) if t.due_date else None, "escalation_waiting": _waiting(t)}
              for t in rows[:MAX_ITEMS]]
     return items, max(total - len(items), 0)
 
@@ -127,6 +132,58 @@ def pending_or_all(session: Session, user: m.User, location: str | None, pending
     return {"items": views(session, rows), "page": page_no, "page_size": page_size, "total": total, "locations": scope}
 
 
+def changes(session: Session, location_id: str) -> dict[str, Any]:
+    """Tasks of a location sorted by what happened since its latest handoff. The caller has checked membership. Derived from the tasks and their history as they
+    are now; nothing is stored and nothing is inferred about work nobody recorded. A task carried over also says how its owner, priority, state, due date or waiting
+    escalation differ from the copy in the handoff; those that changed come first, so the cut to SHOWN never hides a change behind unchanged work."""
+    h = session.scalar(select(m.Handoff).where(m.Handoff.location_id == location_id).order_by(m.Handoff.id.desc()).limit(1))
+    groups: dict[str, tuple[int, list[m.Task]]] = {name: (0, []) for name in ("finished", "added", "carried", "unlisted")}
+    was: dict[int, dict[str, Any]] = {}
+    reopened: set[int] = set()
+    changed = 0
+    if h is not None:
+        then = {i["task_id"]: i for i in h.items}
+        listed = m.Task.id.in_([i["task_id"] for i in h.items])
+        ended = exists().where(m.TaskEvent.task_id == m.Task.id, m.TaskEvent.action.in_(("complete", "cancel")), m.TaskEvent.at > h.created_at)
+        unfinished, since = m.Task.state.in_(tasks.UNFINISHED), m.Task.created_at > h.created_at
+        urgency = (tasks.PRIORITY_RANK, m.Task.due_date.asc().nulls_last(), m.Task.id)
+        # not listed: raised since, or (rarely) reopened, recorded while the handoff was being written, or left out of a full one
+        for name, condition, order in (("finished", m.Task.state.in_(tasks.CLOSED) & (listed | ended), (m.Task.updated_at.desc(), m.Task.id.desc())),
+                                       ("added", unfinished & ~listed & since, urgency), ("carried", unfinished & listed, urgency),
+                                       ("unlisted", unfinished & ~listed & ~since, urgency)):
+            where = (m.Task.location_id == location_id, condition)
+            if name == "carried":                   # only listed tasks, so at most MAX_ITEMS: all are read to find the changed ones
+                rows = list(session.scalars(select(m.Task).where(*where).order_by(*order)))
+                owners = tasks.names(session, {t.owner_id for t in rows if t.owner_id})
+                for t in rows:
+                    current = {"owner": owners.get(t.owner_id or 0), "priority": t.priority, "state": t.state,
+                               "due_date": str(t.due_date) if t.due_date else None, "escalation_waiting": _waiting(t)}
+                    was[t.id] = {k: then[t.id][k] for k, value in current.items() if then[t.id][k] != value}
+                total = len(rows)
+            else:
+                total = session.scalar(select(func.count()).select_from(m.Task).where(*where)) or 0
+                rows = list(session.scalars(select(m.Task).where(*where).order_by(*order).limit(SHOWN))) if total else []
+            groups[name] = (total, rows)
+        reopened = set(session.scalars(select(m.TaskEvent.task_id).join(m.Task, m.Task.id == m.TaskEvent.task_id)
+                                       .where(m.Task.location_id == location_id, m.TaskEvent.action == "reopen", m.TaskEvent.at > h.created_at)))
+        total, rows = groups["carried"]
+        rows.sort(key=lambda t: not (was[t.id] or t.id in reopened))          # stable: urgency order is kept within each half
+        changed = sum(1 for t in rows if was[t.id] or t.id in reopened)
+        groups["carried"] = (total, rows[:SHOWN])
+    who = tasks.names(session, {t.owner_id for _, rows in groups.values() for t in rows if t.owner_id})
+    on = tasks.today()
+    reference = None if h is None else {k: v for k, v in views(session, [h])[0].items() if k in ("id", "created_at", "created_by", "acknowledged_by", "omitted")}
+    def item(t: m.Task) -> dict[str, Any]:
+        return {"id": t.id, "title": t.title, "state": t.state, "priority": t.priority, "owner": who.get(t.owner_id or 0),
+                "due_date": str(t.due_date) if t.due_date else None, "overdue": t.state in tasks.UNFINISHED and t.due_date is not None and t.due_date < on,
+                "escalation_waiting": _waiting(t), "reopened": t.id in reopened, "was": was.get(t.id, {})}
+
+    out = {name: {"total": total, "items": [item(t) for t in rows]} for name, (total, rows) in groups.items()}
+    if h is not None:
+        out["carried"]["changed"] = changed
+    return {"location_id": location_id, "handoff": reference, **out}
+
+
 def register_routes(app: FastAPI, viewer: Any) -> None:
     Session_ = Annotated[Session, Depends(db.get_session)]
 
@@ -138,6 +195,18 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
                 pending: bool = False, page_no: Annotated[int, Query(alias="page", ge=1, le=100_000)] = 1,
                 page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 10) -> dict:
         return pending_or_all(session, user_of(session, p.username), location, pending, page_no, page_size)
+
+    @app.get("/handoffs/since")
+    def since(p: Annotated[Any, Depends(viewer)], session: Session_, location: Annotated[str, Query(max_length=16, pattern=tasks.IDENTIFIER)]) -> dict:
+        if session.get(m.Location, location) is None:
+            raise HTTPException(404, "location not found")
+        user = user_of(session, p.username)
+        scope = tasks.granted_locations(session, user)
+        if location not in scope:
+            raise _refuse(session, user, None, location)
+        session.commit()
+        session.execute(text("set transaction isolation level repeatable read, read only"))     # the groups must not disagree about a task finished meanwhile
+        return {**changes(session, location), "locations": scope}
 
     @app.get("/handoffs/{handoff_id}")
     def one(handoff_id: int, p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:

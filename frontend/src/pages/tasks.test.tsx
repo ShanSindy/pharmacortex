@@ -32,6 +32,15 @@ describe("tasks page", () => {
     expect(screen.getByText(/judged against today, 2026-02-01/)).toHaveTextContent("data date, 2025-12-31");
   });
 
+  it("labels every task cell with its column, so the table can stack on a phone without losing what a value means", async () => {
+    await signInAs("viewer", "/tasks", server(["LOC-A"]));
+    await screen.findByRole("button", { name: /Open task 7/ });
+    expect(screen.getByRole("table")).toHaveClass("table-stack");
+    const [, row] = screen.getAllByRole("row");
+    const cells = [...row.querySelectorAll("td")];
+    expect(cells.map((c) => c.dataset.label)).toEqual(["Priority", "Task", "Location", "Type", "State", "Owner", "Due", "Escalation"]);
+  });
+
   it("tells someone without a location that nothing is visible to them, never that there are no tasks", async () => {
     await signInAs("viewer", "/tasks", server([]));
     expect(await screen.findByText(/not a member of any location's task team/)).toBeInTheDocument();
