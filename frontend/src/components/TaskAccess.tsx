@@ -14,6 +14,6 @@ export function TaskAccess({ access }: { access: Access }) {
 
 export function RoleHere({ access, location }: { access: Access | null | undefined; location: string }) {
   if (!access || !location || !access.locations.includes(location)) return null;
-  const role = access.admin ? "an administrator" : access.supervises?.includes(location) ? "the task supervisor" : "a task team member";
+  const role = access.admin ? "an administrator" : access.supervises?.includes(location) ? "a task supervisor" : "a task team member";
   return <p className="muted small">At {location} you are {role}.</p>;
 }

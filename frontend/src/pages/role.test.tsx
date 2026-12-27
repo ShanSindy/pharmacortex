@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { signInAs, type Handler } from "../test/harness";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -29,7 +29,7 @@ describe("role indicator", () => {
     const { user } = await signInAs("viewer", "/", access(() => ({ locations: ["LOC-A"], supervises })));
     await within(await mine()).findByText("LOC-A: task supervisor");
     supervises = [];
-    await user.click(screen.getByRole("link", { name: "Daily huddle" }));
+    await user.click(screen.getByRole("link", { name: "Suppliers" }));      // a page that does not read access itself
     await waitFor(async () => expect(within(await mine()).getByRole("listitem")).toHaveTextContent("LOC-A: task team member"));
   });
 
@@ -46,17 +46,39 @@ describe("role indicator", () => {
       : access(() => ({ locations: ["LOC-A"], supervises: ["LOC-A"] }))(url, init)));
     await waitFor(() => expect([...(screen.getByLabelText("Location") as HTMLSelectElement).options].map((o) => o.value)).toContain("LOC-A"));
     await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
-    await screen.findByText("At LOC-A you are the task supervisor.");
+    await screen.findByText("At LOC-A you are a task supervisor.");
     broken = true;
     await user.click(screen.getByLabelText("Overdue"));      // the list is refused, so the access is read again, and that fails too
-    await waitFor(() => expect(screen.queryByText("At LOC-A you are the task supervisor.")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("At LOC-A you are a task supervisor.")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Your task access" })).not.toBeInTheDocument());
+  });
+
+  it("does not let an older answer that arrives late restore withdrawn authority", async () => {
+    const held: ((supervises: string[]) => void)[] = [];
+    let withdrawn = false;
+    const answer = (supervises: string[]) => ({ status: 200, body: { username: "test", admin: false, locations: ["LOC-A"], supervises } });
+    const { user } = await signInAs("viewer", "/", (url) => {
+      if (url !== "/api/tasks/access") return undefined;
+      return withdrawn ? new Promise((done) => { held.push((s) => done(answer(s))); }) : answer(["LOC-A"]);
+    });
+    await within(await mine()).findByText("LOC-A: task supervisor");
+    withdrawn = true;
+    await user.click(screen.getByRole("link", { name: "Tasks" }));      // the page and the sidebar both ask
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    await settle();
+    expect(held.length).toBeGreaterThan(1);
+    held.pop()!([]);      // the last asked for is answered first
+    await settle();
+    held.reverse().forEach((late) => late(["LOC-A"]));
+    await settle();
+    expect(within(await mine()).getByRole("listitem")).toHaveTextContent("LOC-A: task team member");
   });
 
   it("states the role at the location chosen on the task list", async () => {
     const { user } = await signInAs("viewer", "/tasks", access(() => ({ locations: ["LOC-A"], supervises: ["LOC-A"] })));
     expect(screen.queryByText(/At LOC-A you are/)).not.toBeInTheDocument();
     await user.selectOptions(await screen.findByLabelText("Location"), "LOC-A");
-    expect(await screen.findByText("At LOC-A you are the task supervisor.")).toBeInTheDocument();
+    expect(await screen.findByText("At LOC-A you are a task supervisor.")).toBeInTheDocument();
   });
 
   it("states different authority at different locations", async () => {
@@ -65,7 +87,7 @@ describe("role indicator", () => {
     expect(lines).toEqual(["LOC-A: task supervisor", "LOC-B: task team member"]);
     await waitFor(() => expect([...(screen.getByLabelText("Location") as HTMLSelectElement).options].map((o) => o.value)).toContain("LOC-A"));
     await user.selectOptions(screen.getByLabelText("Location"), "LOC-A");
-    expect(await screen.findByText("At LOC-A you are the task supervisor.")).toBeInTheDocument();
+    expect(await screen.findByText("At LOC-A you are a task supervisor.")).toBeInTheDocument();
     expect(screen.queryByText(/At LOC-B you are/)).not.toBeInTheDocument();
   });
 
