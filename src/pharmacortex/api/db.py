@@ -19,9 +19,20 @@ log = logging.getLogger("pharmacortex.db")
 @lru_cache
 def engine() -> Engine:
     built = create_engine(settings.database_url(), pool_size=5, max_overflow=5, pool_pre_ping=True, pool_timeout=10,
-                          connect_args={"options": "-c timezone=UTC -c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000"})      # the pages label times "UTC"
+                          connect_args={"options": "-c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000"})
+    answer_in_utc(built)
     watch_holds(built)
     return built
+
+
+def answer_in_utc(engine: Engine) -> None:
+    """The pages print "UTC" after the times they are sent. Set on the open connection, because a PGTZ variable in the server's environment would
+    override a start-up option."""
+    @event.listens_for(engine, "connect")
+    def set_zone(connection: Any, record: Any) -> None:
+        with connection.cursor() as cursor:
+            cursor.execute("set timezone to 'UTC'")
+        connection.commit()      # a later rollback must not undo it
 
 
 def watch_holds(engine: Engine) -> None:
