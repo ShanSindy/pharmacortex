@@ -123,9 +123,9 @@ export function OverviewPage() {
             {data.outstanding_orders && <Stat label="Open purchase orders" value={data.outstanding_orders.open_orders} hint={`${data.outstanding_orders.open_units} units; ${data.outstanding_orders.overdue_orders} past expected date`} />}
             <Stat label="Medications · locations" value={`${data.medications} · ${data.locations}`} />
           </section>
+          <RecordedWork />
           {data.review_queue && <ReviewQueueCard q={data.review_queue} />}
           {data.records && <Records r={data.records} />}
-          <RecordedWork />
           <ForecastReliability />
           <div className="grid-2">
             <section className="card" aria-labelledby="top-so">
