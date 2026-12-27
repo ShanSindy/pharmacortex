@@ -61,7 +61,7 @@ flowchart LR
   since --> views
 ```
 
-- **Authorization.** Tasks, handoffs and every count of them are limited to the reader's locations, checked on each request. A supervisor grant is needed to reassign
-  someone else's work. The audit log is for administrators.
+- **Authorization.** Tasks, handoffs and every count of them are limited to the reader's locations, checked on each request. Reassigning, completing or cancelling a task is limited to its owner, its
+  creator, a supervisor of the location or an administrator. The audit log is for administrators.
 - **No inventory effect.** Completing a task records that a person says it was done. An observed discrepancy, its investigation and a confirmed correction remain
   different things; the application records the first two as tasks and has no function that adjusts stock.
