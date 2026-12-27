@@ -74,4 +74,4 @@ These steps were exercised through the HTTP API against the demonstration, not c
 
 **Limits of this walkthrough.** Synthetic data; no clinical validation, hospital use or production deployment is claimed. A completed follow-up leaves no mark on the risk
 row, and the alert stays as long as the data says so. Shifts are not recorded, so "since my last shift" cannot be answered, only "since the last handoff". The role
-shown beside the user name is the application role (a task-team supervisor still reads VIEWER). The screen reader and touch behaviour was not checked on a physical device.
+beside the user name is the account role; task authority at each location is listed separately in the sidebar (a task-team supervisor is a viewer account). The screen reader and touch behaviour was not checked on a physical device.
