@@ -41,3 +41,18 @@ These are figures for one machine, not a capacity promise.
 * The one load of the data after a start builds its in-memory tables while holding its connection.
 * A request refused as busy after its change was committed (the follow-up read timed out) still answers 503; retrying a task creation with the same `request_id` is safe.
 * `/recommendations/generate` still computes inside its write transaction and holds one connection while it does.
+
+## Assessment of the operational surfaces (2026-12-26)
+| Surface | What bounds it | How it was checked |
+|---|---|---|
+| Task list, handoff list, changes since a handoff, task access | Paged or capped lists, names looked up in batches | `tests/test_query_counts.py`: statement count unchanged when recorded work grows |
+| One task with a long history | History read in one query, names in one | Same file |
+| Team work summary (#138) | Five grouped queries, one snapshot | Concurrent run at 1, 12 and 60 on a 6,000-task synthetic database: all answered, peak 10 connections |
+| Follow-up beside risks (#146) | One query over tasks, one over resolutions | Its own statement-count test |
+| Recording a resolution (#144) | Task row lock, then grant: the same order as task changes | Independent review and a two-confirmations-at-once test |
+| Assistant task questions (#140) | Reads through the list functions | Reading only |
+| Risk computation | A lock serialises computation; no database work while holding it | Reading only; `docs/database-connections.md` above |
+
+Not covered: cancellation of an abandoned request (the statement timeout is the bound), lock contention beyond the two-caller tests, and memory or processor
+use under sustained load. None of these figures is a capacity claim.
+
