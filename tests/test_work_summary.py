@@ -117,3 +117,17 @@ def test_the_counts_are_read_from_one_snapshot(client, world):
     with db.session() as s:
         work_summary.summary(s, s.scalar(select(m.User).where(m.User.username == "otto")), None, 30)
         assert s.scalar(text("show transaction_isolation")) == "repeatable read"
+
+
+def test_the_outstanding_figures_match_what_the_risk_rows_show(client, world):
+    """One definition of outstanding, read two ways: the summary counts tasks, the rows name one and count the rest."""
+    from test_resolutions import investigated, resolve
+    from test_tasks import supervise
+    supervise("otto")
+    investigated(client, world)
+    ok(resolve(client, world, investigated(client, world), outcome="record_error_found"))
+    ok(resolve(client, world, investigated(client, world), outcome="no_discrepancy"))
+    counted = next(i for i in ok(summary(client, world))["items"] if i["location_id"] == "LOC-A")["discrepancy"]
+    [row] = [r for r in ok(client.get("/tasks/follow-ups", headers=world["otto"]))["items"] if r["kind"] == "inventory_discrepancy"]
+    assert (counted["awaiting_resolution"], counted["record_wrong_not_checked"]) == (1, 1)
+    assert row["more_outstanding"] + 1 == counted["awaiting_resolution"] + counted["record_wrong_not_checked"]
