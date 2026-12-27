@@ -18,7 +18,8 @@ export default function AssistantPage() {
   const ref = useRef<HTMLTextAreaElement>(null);
   const latest = useRef<HTMLHeadingElement>(null);
   // The pressed Ask button is disabled while waiting, which drops keyboard focus: take the reader to the outcome, unless they have since gone to something else.
-  const idle = () => document.activeElement === document.body || document.activeElement?.getAttribute("type") === "submit";
+  const asked = useRef<HTMLButtonElement>(null);
+  const idle = () => document.activeElement === document.body || document.activeElement === asked.current;
   useEffect(() => { if (history.length && idle()) latest.current?.focus(); }, [history]);
   useEffect(() => { if (err && idle()) ref.current?.focus(); }, [err]);
 
@@ -50,7 +51,7 @@ export default function AssistantPage() {
         <p id="q-help" className="muted small">{q.length}/500 characters. Answers can take several seconds when the language model is enabled.</p>
         <div className="toolbar">
           <LocationSelect value={loc} onChange={setLoc} id="aloc" />
-          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Working…" : "Ask"}</button>
+          <button type="submit" ref={asked} className="btn btn-primary" disabled={busy}>{busy ? "Working…" : "Ask"}</button>
         </div>
         <div className="examples"><span className="muted small">Examples:</span>{EXAMPLES.map((x) => <button key={x} type="button" className="chip" onClick={() => { setQ(x); ref.current?.focus(); }}>{x}</button>)}</div>
       </form>

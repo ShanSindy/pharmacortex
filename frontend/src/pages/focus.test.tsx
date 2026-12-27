@@ -15,6 +15,18 @@ describe("focus after an action whose control goes away or is disabled", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Q: overdue tasks at LOC-A" })).toHaveFocus());
   });
 
+  it("leaves focus where the reader has gone while the answer was awaited", async () => {
+    let reply: (r: { body: unknown }) => void = () => {};
+    const { user } = await signInAs("viewer", "/assistant", (url) => (url.startsWith("/api/assistant/ask") ? new Promise((r) => { reply = r; }) : undefined));
+    await user.type(await screen.findByLabelText("Question"), "overdue tasks at LOC-A");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    const elsewhere = screen.getByRole("button", { name: "Show" });      // another form's submit button
+    elsewhere.focus();
+    reply({ body: answer });
+    await screen.findByRole("heading", { name: "Q: overdue tasks at LOC-A" });
+    expect(elsewhere).toHaveFocus();
+  });
+
   it("moves to the message saying what was saved in team access", async () => {
     let level = "member";
     const handler: Handler = (url, init) => {
