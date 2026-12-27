@@ -47,11 +47,15 @@ These are figures for one machine, not a capacity promise.
 |---|---|---|
 | Task list, handoff list, changes since a handoff, task access | Paged or capped lists, names looked up in batches | `tests/test_query_counts.py`: statement count unchanged when recorded work grows |
 | One task with a long history | History read in one query, names in one | Same file |
-| Team work summary (#138) | Five grouped queries, one snapshot | `tests/test_query_counts.py`; concurrent run at 1, 12 and 60 on a 6,000-task synthetic database: all answered, peak 10 connections |
-| Follow-up beside risks (#146) | One query over tasks, one over resolutions | Its own statement-count test |
+| Team work summary (#138, #149) | Grouped queries, one snapshot | `tests/test_query_counts.py`; concurrent run at 1, 12 and 60 on a 6,000-task synthetic database: all answered, peak 10 connections |
+| Follow-up beside risks (#146) | One query over tasks, one over resolutions, names in one | `tests/test_query_counts.py` and its own statement-count test |
 | Recording a resolution (#144) | Task row lock, then grant: the same order as task changes | Independent review and a two-confirmations-at-once test |
 | Assistant task questions (#140) | Reads through the list functions | Reading only |
 | Risk computation | A lock serialises computation; no database work while holding it | Reading only; `docs/database-connections.md` above |
+
+Statements per request on 30 synthetic tasks, sign-in check included (2026-12-27): task list 7, handoff list 6, changes since a handoff 14, task access 4,
+team summary 9, follow-ups 7. The tests compare a smaller and a larger set of work rather than pinning these numbers, so an added fixed query passes and a
+query per row fails (checked by planting one in the follow-ups).
 
 Not covered: cancellation of an abandoned request (the statement timeout is the bound), lock contention beyond the two-caller tests, and memory or processor
 use under sustained load. None of these figures is a capacity claim.

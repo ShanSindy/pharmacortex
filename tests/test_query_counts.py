@@ -25,9 +25,9 @@ def statements(client, headers, path):
 
 
 def add_work(client, world, n):
-    """Tasks of several states and owners, so that lookups done per row would show."""
+    """Tasks of several states, owners, kinds and medications, so that lookups done per row would show."""
     for i in range(n):
-        task = ok(make(client, world, "vera", title=f"Synthetic work {i}"))
+        task = ok(make(client, world, "vera", title=f"Synthetic work {i}", kind=("restock", "expiry_review", "inventory_discrepancy")[i // 3 % 3], med_id=f"MED-{i % 8 + 1:03d}"))      # the test data has eight
         if i % 3:
             task = ok(act(client, world, task, "claim", "vera" if i % 3 == 1 else "otto"))
         if i % 3 == 2:
@@ -41,10 +41,10 @@ def handed_over(client, world):
     return world
 
 
-@pytest.mark.parametrize("path", ["/tasks?state=all&page_size=100", "/handoffs?page_size=20", "/handoffs/since?location=LOC-A", "/tasks/access", "/tasks/summary"])
+@pytest.mark.parametrize("path", ["/tasks?state=all&page_size=100", "/handoffs?page_size=20", "/handoffs/since?location=LOC-A", "/tasks/access", "/tasks/summary", "/tasks/follow-ups"])
 def test_statements_do_not_grow_with_recorded_work(client, handed_over, path):
     headers = handed_over["vera"]
-    add_work(client, handed_over, 6)        # enough that every group of every answer has something in it: an empty group skips its name lookup
+    add_work(client, handed_over, 9)        # enough that every group of every answer has something in it: an empty group skips its name lookup
     before = statements(client, headers, path)
     add_work(client, handed_over, 24)
     assert statements(client, headers, path) == before
