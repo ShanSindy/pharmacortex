@@ -86,6 +86,26 @@ no handoff it compares nothing. A task carried over from the handoff also shows 
 
 Not built: reminders, a required handoff per shift, shift definitions, or detection of a handoff nobody wrote.
 
+## Team work summary and unowned work
+
+`GET /tasks?unowned=true` lists unfinished tasks with no owner. Reopening a task clears its owner, so a reopened task appears there until someone takes it.
+The huddle page shows them, and the task list has a **No owner** filter.
+
+`GET /tasks/summary?location=&days=` (30 days by default, at most 90) counts recorded work per location, for the reader's locations only. It names nobody and
+counts nothing per person. The huddle page shows it.
+
+| Figure | Definition |
+|---|---|
+| Unfinished, no owner, overdue | Tasks open or in progress now. No owner and overdue (due date before today, UTC) are each counted among all of these. |
+| Escalations waiting | Unfinished, escalated and not yet acknowledged. |
+| Discrepancy follow-ups | Unfinished tasks of type inventory discrepancy. It does not count discrepancies that nobody raised a task for. |
+| Raised | Tasks created in the period. |
+| Completions, reopenings, cancellations | Such actions recorded in the period. A task completed twice counts twice. |
+| Median days to completion | From creation to the latest completion, over tasks that are complete now and were completed in the period. **Unknown** (not zero) when there is none; under about an hour shows as less than 0.1. |
+| Handoffs written (not acknowledged) | Handoffs created in the period, and how many of those nobody has acknowledged. A shift that wrote none is not detected. |
+
+None of these measures safety, readiness or anyone's performance. A demonstration reseed deletes tasks and handoffs, and the counts with them.
+
 ## Discrepancy resolution
 
 Four different things, kept apart: an **observed discrepancy** (a person raises an `inventory_discrepancy` task), the **investigation** (that task's work), its
@@ -123,3 +143,8 @@ The assistant page's guided lookup "Unfinished operational tasks" lists one loca
 The assistant also answers a few exact typed forms without a model: overdue tasks, unresolved tasks or issues, restocking tasks needing attention, and handoffs requiring
 follow-up, each optionally "at LOC-A". The whole question must match; one word more and it is not answered from tasks. It reads through the same functions as the Tasks and
 Daily huddle pages, returns only numbers, types and counts, and an answered one is audited like any question (a refused location leaves the usual refusal entry).
+
+Further forms: discrepancies with outstanding follow-ups (unfinished discrepancy **tasks**, not discrepancies found); overdue assigned tasks; tasks missing an
+owner or a due date; and what changed since the last handoff at one location. The last is the comparison the huddle page makes, needs a single location (asked
+for when the reader has several), shows at most ten tasks per group and compares no stock. With no handoff recorded it says there is nothing to compare with,
+not that nothing changed. "Since my last shift" is not answered: shifts are not recorded.
