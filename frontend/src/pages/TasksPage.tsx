@@ -41,7 +41,7 @@ export function escalationText(t: Task) {
   return unfinished(t) ? "Waiting for acknowledgement" : "Closed without acknowledgement";
 }
 
-function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefused: () => void; access: Access; initial: URLSearchParams; onDone: (msg: string, id: number) => void; onCancel: () => void }) {
+function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefused: () => void; access: Access; initial: URLSearchParams; onDone: (msg: string, id: number, from: string) => void; onCancel: () => void }) {
   const { client } = useSession();
   // read once: navigating while the form is open must not change or drop the link it was opened with
   const [from] = useState(() => {
@@ -74,6 +74,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
     if (title.trim().length < 3) { setErr("Give the task a title of at least 3 characters."); return; }
     if (note.trim() && note.trim().length < 3) { setErr("A note needs at least 3 characters."); return; }
     setBusy(true); setErr(null);
+    const sentFrom = window.location.href;      // the browser's address moves as soon as the reader navigates, before the next page has loaded
     try {
       const body: Record<string, unknown> = { request_id: rid, location_id: location, kind, priority, title: title.trim() };
       if (med.trim()) body.med_id = med.trim().toUpperCase();
@@ -82,7 +83,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
       if (linked) body.recommendation_id = Number(linked);
       if (note.trim()) body.note = note.trim();
       const t = await client.post<Task & { duplicate?: boolean }>("/tasks", body);
-      onDone(`Task ${t.id} ${t.duplicate ? "was already recorded" : "recorded"}. Nothing was ordered and no stock figure changed.`, t.id);
+      onDone(`Task ${t.id} ${t.duplicate ? "was already recorded" : "recorded"}. Nothing was ordered and no stock figure changed.`, t.id, sentFrom);
     } catch (x) {
       const earlier = x instanceof ApiError ? (x.detail as { task_id?: number; existing?: boolean } | undefined) : undefined;
       if (earlier?.task_id) setSaved({ id: earlier.task_id, existing: !!earlier.existing });
@@ -103,7 +104,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
       <p className="muted small">Synthetic operational information only. Never enter patient names, identifiers or medication orders.</p>
       {linked && <p>Linked to recommendation {linked}. The task records who is following it up; it does not accept the recommendation or order anything.</p>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
-      {saved && <button type="button" className="btn" onClick={() => onDone(saved.existing ? `Task ${saved.id} was already following this up; nothing new was recorded.` : `Task ${saved.id} is the one recorded earlier; your later edits were not saved to it.`, saved.id)}>Open task {saved.id}</button>}
+      {saved && <button type="button" className="btn" onClick={() => onDone(saved.existing ? `Task ${saved.id} was already following this up; nothing new was recorded.` : `Task ${saved.id} is the one recorded earlier; your later edits were not saved to it.`, saved.id, window.location.href)}>Open task {saved.id}</button>}
       {/* only an answer about exactly this item and location: an earlier answer stays in state while another is asked for */}
       {/^MED-\d{3}$/.test(item) && !open.loading && !open.error && !!open.data?.total && open.data.items.every((t) => t.location_id === location && t.med_id === item) && (
         <p role="status">Unfinished at {location} for {item}: {open.data.items.map((t) => `task ${t.id} (${KINDS[t.kind as keyof typeof KINDS] ?? t.kind})`).join(", ")}{open.data.total > open.data.items.length ? ` and ${open.data.total - open.data.items.length} more` : ""}. Add to one of these if it is the same work.</p>
@@ -295,7 +296,7 @@ export default function TasksPage() {
       {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An administrator grants membership.</p>}
       {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
-      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id) => { setCreating(false); show(id, ["recommendation", "kind"]); setMsg(m); reload(); }} />}
+      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id, from) => { setCreating(false); if (window.location.href === from) show(id, ["recommendation", "kind"]); setMsg(m); reload(); }} />}
       {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onRefused={reloadAccess} onClose={() => show(null)} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
