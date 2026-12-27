@@ -328,7 +328,8 @@ def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[s
 
 
 def listing(session: Session, user: m.User, *, location: str | None, state: str, kind: str | None, priority: str | None, mine: bool, overdue: bool,
-            escalated: bool, page: int, size: int, med_id: str | None = None) -> dict[str, Any]:
+            escalated: bool, page: int, size: int, med_id: str | None = None,
+            unowned: bool = False) -> dict[str, Any]:
     if location is not None and session.get(m.Location, location) is None:
         raise HTTPException(404, "location not found")       # an empty list would read as "no tasks there"
     scope = granted_locations(session, user)
@@ -351,6 +352,8 @@ def listing(session: Session, user: m.User, *, location: str | None, state: str,
         where.append(m.Task.priority == priority)
     if mine:
         where.append(m.Task.owner_id == user.id)
+    if unowned:
+        where += [m.Task.state.in_(UNFINISHED), m.Task.owner_id.is_(None)]
     if overdue:
         where += [m.Task.state.in_(UNFINISHED), m.Task.due_date < on]
     if escalated:
@@ -387,9 +390,10 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
               state: Annotated[Literal["unfinished", "all", "open", "in_progress", "done", "cancelled"], Query()] = "unfinished",
               kind: Kind | None = None, priority: Priority | None = None, mine: bool = False, overdue: bool = False, escalated: bool = False,
               page_no: Annotated[int, Query(alias="page", ge=1, le=100_000)] = 1, page_size: Annotated[int, Query(ge=1, le=settings.MAX_PAGE_SIZE)] = 25,
-              med: Annotated[str | None, Query(max_length=16, pattern=IDENTIFIER)] = None) -> dict:
+              med: Annotated[str | None, Query(max_length=16, pattern=IDENTIFIER)] = None,
+              unowned: bool = False) -> dict:
         return listing(session, user_of(session, p.username), location=location, state=state, kind=kind, priority=priority, mine=mine, overdue=overdue,
-                       escalated=escalated, page=page_no, size=page_size, med_id=med)
+                       escalated=escalated, page=page_no, size=page_size, med_id=med, unowned=unowned)
 
     @app.get("/tasks/access")
     def access(p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:
