@@ -283,7 +283,7 @@ test.describe("real server", () => {
 
   test("touch targets are at least 44 px tall on a touch screen @mobile", async ({ page }) => {
     const small = async (where: string) => page.evaluate((w) => [...document.querySelectorAll<HTMLElement>("button, a[href], select, input:not([type=checkbox]), summary, .check")]
-      .filter((el) => el.offsetParent !== null && !el.closest(".table-wrap thead")   // visible; sort headers are dense table cells, not standalone targets
+      .filter((el) => el.offsetParent !== null && !el.closest(".table:not(.table-stack) thead")   // visible; sort headers of a sideways table are dense cells, those of a stacked one are a toolbar
         && getComputedStyle(el).display !== "inline"                                   // links inside running text are exempt (WCAG 2.5.8 inline exception)
         && el.getBoundingClientRect().bottom > 0)                                      // the skip link waits off-screen until focused
       .map((el) => ({ el, h: el.getBoundingClientRect().height }))
@@ -299,8 +299,52 @@ test.describe("real server", () => {
     await page.getByRole("link", { name: "Medications", exact: true }).click();
     await expect(page.getByRole("navigation", { name: "Pagination" })).toBeVisible({ timeout: 30_000 });
     found.push(...(await small("medications")));
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("link", { name: "Tasks", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Tasks" })).toBeVisible({ timeout: 30_000 });
+    found.push(...(await small("tasks")));
     expect(found).toEqual([]);
   });
+
+  for (const tag of ["", " @mobile"]) {
+    test(`a long task title and a waiting escalation stay readable without scrolling the task table sideways${tag}`, async ({ page, request }) => {
+      const login = await request.post("/api/auth/login", { data: { username: "demo_admin", password: creds().demo_admin } });
+      expect(login.ok()).toBeTruthy();
+      const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
+      const title = `Ask the supplier when the late refill order will arrive, reference-${"x".repeat(38)}${Date.now()}`;     // ends in one long word
+      const made = await request.post("/api/tasks", { headers, data: { request_id: `layout-${Date.now()}`, location_id: "LOC-A", kind: "equipment", priority: "urgent", due_date: "2000-01-01", title } });
+      expect(made.ok()).toBeTruthy();
+      const { id, version } = await made.json();
+      expect((await request.post(`/api/tasks/${id}/actions`, { headers, data: { action: "escalate", version, note: "Waiting on the supplier" } })).ok()).toBeTruthy();
+
+      try {
+        await signIn(page, "admin");
+        if (tag) await page.getByRole("button", { name: "Menu" }).click();
+        await page.getByRole("link", { name: "Tasks", exact: true }).click();
+        const row = page.getByRole("row").filter({ hasText: title });
+        await expect(row.getByText("Waiting for acknowledgement")).toBeVisible();
+        const wrap = page.getByRole("group", { name: "Tasks" });
+        expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), "pixels of the table off screen").toBeLessThanOrEqual(1);
+        if (!tag) {
+          for (const width of [768, 1024]) {                      // tablets and small laptops: the title column must not be squeezed to a few letters
+            await page.setViewportSize({ width, height: 800 });
+            const box = await row.getByRole("button", { name: /^Open task/ }).boundingBox();
+            expect(box!.width, `title width at ${width}px`).toBeGreaterThanOrEqual(200);
+          }
+          await page.setViewportSize({ width: 1440, height: 900 });
+        }
+        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/tasks-layout${tag ? "-phone" : ""}.png`, fullPage: true });
+        await row.getByRole("button", { name: /^Open task/ }).click();
+        await expect(page.getByRole("heading", { level: 2, name: new RegExp(`Task ${id}:`) })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "pixels of the page off screen with the task open").toBeLessThanOrEqual(1);
+      } finally {             // a failed run must not leave an urgent, escalated task at the top of everyone's list
+        const now = await (await request.get(`/api/tasks/${id}`, { headers })).json();
+        expect((await request.post(`/api/tasks/${id}/actions`, { headers, data: { action: "cancel", version: now.version, note: "Layout check finished" } })).ok()).toBeTruthy();
+      }
+    });
+  }
 
   test("an operational task is created, claimed and completed; someone outside the location's team cannot see it", async ({ page }) => {
     const title = `Check refill shelf ${Date.now()}`;
