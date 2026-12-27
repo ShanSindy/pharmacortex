@@ -62,7 +62,8 @@ Start the demonstration (`PY tools/demo.py start`) and use the passwords in `.lo
 3. **Work.** Sign in as `demo_technician`, open the task under **Tasks**, choose **Claim** (it moves to in progress).
 4. **Handoff.** On **Daily huddle**, choose LOC-A and **Record handoff**.
 5. **Acknowledgement.** As `demo_supervisor`, acknowledge the newest handoff (the demonstration already holds an older one). The writer cannot acknowledge their own.
-6. **Resolution.** As `demo_technician`, **Complete** the task. The stock figures do not change.
+6. **Completion.** As `demo_technician`, **Complete** the task. The stock figures do not change. (Only an inventory discrepancy task then takes a resolution, which the
+   supervisor records under *Investigation resolution*.)
 7. **What changed.** The huddle's *Since the last handoff* card lists it under *Finished or cancelled since*.
 8. **Audit and reporting.** `demo_admin` sees each step, and attempts refused for lack of access, on **Audit**; a stale or invalid request is not audited. The overview's *Recorded work* counts escalations, overdue tasks and unread handoffs.
 
@@ -72,6 +73,6 @@ Start the demonstration (`PY tools/demo.py start`) and use the passwords in `.lo
 
 These steps were exercised through the HTTP API against the demonstration, not clicked through in a browser.
 
-**Limits of this walkthrough.** Synthetic data; no clinical validation, hospital use or production deployment is claimed. A completed follow-up leaves no mark on the risk
-row, and the alert stays as long as the data says so. Shifts are not recorded, so "since my last shift" cannot be answered, only "since the last handoff". The role
+**Limits of this walkthrough.** Synthetic data; no clinical validation, hospital use or production deployment is claimed. A completed follow-up is shown beside the risk
+row, but the alert stays as long as the data says so. Shifts are not recorded, so "since my last shift" cannot be answered, only "since the last handoff". The role
 beside the user name is the account role; task authority at each location is listed separately in the sidebar (a task-team supervisor is a viewer account). The screen reader and touch behaviour was not checked on a physical device.

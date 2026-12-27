@@ -17,7 +17,7 @@ from sqlalchemy import text as sql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import audit, db, repo, settings
+from . import audit, db, repo, resolution_view, settings
 from . import models as m
 
 UNFINISHED = ("open", "in_progress")
@@ -151,11 +151,12 @@ def source(session: Session, t: m.Task) -> dict[str, Any] | None:
     return None
 
 
-def _detail(session: Session, t: m.Task) -> dict[str, Any]:
+def _detail(session: Session, t: m.Task, user: m.User) -> dict[str, Any]:
     events = list(session.scalars(select(m.TaskEvent).where(m.TaskEvent.task_id == t.id).order_by(m.TaskEvent.id)))
     who = names(session, {i for e in events for i in (e.actor_id, e.owner_id) if i})
     as_of = repo.data_as_of(session)
-    return {**views(session, [t], today())[0], "source": source(session, t), "data_as_of": str(as_of) if as_of else None,
+    may_resolve = t.kind == resolution_view.KIND and t.state == "done" and t.location_id in supervised_locations(session, user)
+    return {**views(session, [t], today())[0], **resolution_view.views(session, t), "may_resolve": may_resolve, "source": source(session, t), "data_as_of": str(as_of) if as_of else None,
             "history": [{"at": e.at.isoformat(), "by": who.get(e.actor_id), "action": e.action, "from_state": e.from_state, "to_state": e.to_state,
                          "owner": who.get(e.owner_id or 0), "note": e.note, "changes": e.changes} for e in events]}
 
@@ -205,7 +206,7 @@ def create(session: Session, user: m.User, body: NewTask) -> dict[str, Any]:
             raise HTTPException(409, "this form was already used; reload and try again")
         if t.request_hash != fingerprint:      # never answer "recorded" for details that were not recorded
             raise HTTPException(409, {"message": f"task {t.id} was already recorded from this form with different details", "task_id": t.id})
-        return {**_detail(session, t), "duplicate": True}
+        return {**_detail(session, t, user), "duplicate": True}
 
     if (again := repeated()) is not None:
         return again
@@ -242,7 +243,7 @@ def create(session: Session, user: m.User, body: NewTask) -> dict[str, Any]:
         raise HTTPException(409, "the task could not be created; reload and try again") from None
     _event(session, t, user, "create", None, body.note, kind=t.kind, priority=t.priority)
     session.commit()
-    return {**_detail(session, t), "duplicate": False}
+    return {**_detail(session, t, user), "duplicate": False}
 
 
 def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[str, Any]:
@@ -265,6 +266,9 @@ def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[s
     if action in NEEDS_NOTE and body.note is None:
         raise HTTPException(422, f"the action '{action}' needs a note")
 
+    if (action == "reopen" and t.kind == resolution_view.KIND and resolution_view.current(resolution_view.history(session, t.id), t)
+            and not may_supervise(session, user, location)):
+        raise _refuse(session, user, task_id, location, "a resolution is recorded; only a supervisor of the location or an administrator may reopen it")
     if action == "reopen" and (other := open_follow_up(session, location, t.med_id, t.po_id, t.recommendation_id)) is not None:
         raise _already_followed(other)
 
@@ -324,7 +328,7 @@ def change(session: Session, user: m.User, task_id: int, body: Change) -> dict[s
         t.updated_at = now
     _event(session, t, user, action, before, body.note, **extra)
     session.commit()
-    return _detail(session, t)
+    return _detail(session, t, user)
 
 
 def listing(session: Session, user: m.User, *, location: str | None, state: str, kind: str | None, priority: str | None, mine: bool, overdue: bool,
@@ -416,7 +420,7 @@ def register_routes(app: FastAPI, viewer: Any) -> None:
             t = None
         if t is None:
             raise HTTPException(404, "task not found")
-        return _detail(session, t)
+        return _detail(session, t, user)
 
     @app.post("/tasks")
     def new_task(body: NewTask, p: Annotated[Any, Depends(viewer)], session: Session_) -> dict:
