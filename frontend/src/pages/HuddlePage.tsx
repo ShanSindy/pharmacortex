@@ -88,6 +88,7 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
             { key: "resolved_after", header: "Median days from raising to the standing resolution", numeric: true, sortValue: (w: Work) => w.discrepancy.median_days_to_resolution,
               render: (w) => w.discrepancy.median_days_to_resolution === 0 ? "less than 0.1" : w.discrepancy.median_days_to_resolution ?? "No resolution to measure" },
           ]} />
+          <p className="muted small">A recorded resolution is what someone concluded. It may be inconclusive, or a record found wrong and not yet corrected.</p>
         </>
       )}
     </section>
