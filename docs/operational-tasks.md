@@ -133,8 +133,8 @@ application: nothing here writes a stock figure or talks to another system.
 
 There is no "needs escalation" outcome: a finished task cannot be escalated, so reopen it and escalate, which the huddle then shows.
 
-- **Who.** Members of the location read resolutions. Only the location's **task supervisor or an administrator** records or replaces one. This is an assumption for
-  the maintainer to confirm: the existing model did not say who may confirm. The same person may have done the work and confirm it; both names are shown.
+- **Who.** Members of the location read resolutions. Only the location's **task supervisor or an administrator** records or replaces one, which is what confirms it (approved by
+  the maintainer). What the investigator found before that is in the task's notes and is not a resolution. The same person may have done the work and confirm it; both names are shown.
 - **Against what.** A resolution is recorded against the task version that was read, so a stale page is refused. Recording changes that version too, so a
   reopen or replacement from a page that had not seen the latest resolution is also refused. It also stores what the stock record showed at that
   moment (read by the system). The note and reference are the person's own report and are **not verified**.
@@ -143,6 +143,15 @@ There is no "needs escalation" outcome: a finished task cannot be escalated, so 
 - **Audit.** `discrepancy.resolve` records who, where, the outcome and what it replaced, never the note.
 
 `POST /tasks/{id}/resolutions`; resolutions are returned with the task.
+
+## Follow-up beside a risk row
+The Risks page shows, for items at your own task locations, the tasks already recorded for them: restock beside stockout risk, expiry review beside expiry risk, and
+an inventory discrepancy beside either. The wording is the task's own state; there is no second status. Work in progress is preferred, then other unfinished work; otherwise the latest task
+completed in the last 30 days, or failing that the latest cancelled one. A completed investigation that is still outstanding (no standing resolution, or the record was found wrong) stays however old it is,
+and is counted beside the task shown if that is another one. The team summary counts the same two states per task; a discrepancy task that names no medication has no
+risk row, so the summary can count more than the rows show. "Reopened" marks unfinished work that was finished before. An inconclusive finding is a recorded resolution, so after 30 days it leaves the row like other finished work although the difference
+may never have been explained. "None in the last 30 days" means no unfinished, outstanding or recently finished task, which is not the same as nothing to do; rows of other locations say "Not your location" and carry no information. "Newer data since it was raised" means the data date has
+moved past the one the task was raised on. None of this says the risk or discrepancy has gone. `GET /tasks/follow-ups`, read only, in a fixed number of queries.
 
 ## Guided lookup
 The assistant page's guided lookup "Unfinished operational tasks" lists one location's unfinished tasks as recorded now: no titles or notes, no model, read only, and only for that location's team and administrators (the same rule as the task list). 
