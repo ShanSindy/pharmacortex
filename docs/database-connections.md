@@ -45,17 +45,19 @@ These are figures for one machine, not a capacity promise.
 ## Assessment of the operational surfaces (2026-12-26)
 | Surface | What bounds it | How it was checked |
 |---|---|---|
-| Task list, handoff list, changes since a handoff, task access | Paged or capped lists, names looked up in batches | `tests/test_query_counts.py`: statement count unchanged when recorded work grows |
-| One task with a long history | History read in one query, names in one | Same file |
-| Team work summary (#138, #149) | Grouped queries, one snapshot | `tests/test_query_counts.py`; concurrent run at 1, 12 and 60 on a 6,000-task synthetic database: all answered, peak 10 connections |
-| Follow-up beside risks (#146) | One query over tasks, one over resolutions, names in one | `tests/test_query_counts.py` and its own statement-count test |
+| Task list, handoff list | Paged; names looked up in batches | `tests/test_query_counts.py`: statement count unchanged as the listed rows grow |
+| Changes since a handoff | Groups capped (carried-over tasks: all read, at most the handoff's limit); names in batches | Same file, with each of the four groups shown to grow |
+| Task access | Depends on the reader's grants, not on recorded work | Same file: unchanged from one location to three |
+| One task with a long history | History read in one query; names looked up in batches | Same file, for comments; many resolutions on one task are not covered |
+| Team work summary (#138, #149) | Grouped queries, one snapshot | Same file, as work and as the reader's locations grow; concurrent run at 1, 12 and 60 on a 6,000-task synthetic database: all answered, peak 10 connections |
+| Follow-up beside risks (#146) | One query over tasks, one over resolutions, names in one | Same file and its own statement-count test (completed investigations from one to four) |
 | Recording a resolution (#144) | Task row lock, then grant: the same order as task changes | Independent review and a two-confirmations-at-once test |
 | Assistant task questions (#140) | Reads through the list functions | Reading only |
 | Risk computation | A lock serialises computation; no database work while holding it | Reading only; `docs/database-connections.md` above |
 
-Statements per request on 30 synthetic tasks, sign-in check included (2026-12-27): task list 7, handoff list 6, changes since a handoff 14, task access 4,
-team summary 9, follow-ups 7. The tests compare a smaller and a larger set of work rather than pinning these numbers, so an added fixed query passes and a
-query per row fails (checked by planting one in the follow-ups).
+The query-count tests compare a smaller and a larger set of records rather than pinning numbers, so an added fixed query passes and a query per row fails
+(checked by planting one in the follow-ups, the handoff list, the carried-over tasks and task access). A future lazy-loaded relationship to a small shared table
+could still pass, since the same owners and medications appear at both sizes; there are no such relationships today.
 
 Not covered: cancellation of an abandoned request (the statement timeout is the bound), lock contention beyond the two-caller tests, and memory or processor
 use under sustained load. None of these figures is a capacity claim.
