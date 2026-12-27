@@ -34,6 +34,20 @@ All services use `restart: "no"`, project name `pharmacortex`, and project-prefi
 7. `docker compose -f deploy/compose.yaml down` (keeps volumes) and `down -v` only when the data may be discarded.
 Record results in docs/progress.md.
 
+## Migration 0008 (discrepancy resolutions): upgrade and rollback
+Back up first. 0008 only adds a table, so upgrading changes no existing row, and a failed upgrade leaves the database at 0007. Migrate before starting the new
+application: it cannot open a discrepancy task without the table. Rolling back:
+- **Application only, keeping schema 0008:** the previous application works against it and the resolutions stay, but its `alembic upgrade head` **fails**, because
+  that release does not know revision 0008. Both documented start-ups run it first (Compose's `migrate` service and `tools/demo.py`), so start the previous `api`
+  without the migration step (Compose: `up -d --no-deps api` with `db` already healthy; not drilled). That release does not know resolutions: an owner or creator
+  who is not a supervisor can again reopen a resolved task.
+- **`alembic downgrade 0007`:** run it with the **new** release, after stopping the application (the old release lacks the file). It drops the table **and every
+  resolution**; tasks, history and audit entries remain.
+- **Restoring a backup** taken before the upgrade returns schema 0007 and also discards everything recorded since it was taken.
+
+Drilled on throwaway local databases on 2026-12-27 (forced failure part way, `pg_dump -Fc` and restore with `--no-owner --role=pharmacortex_owner`, restore of a 0007
+backup then upgrade, downgrade and upgrade): data and the append-only privileges were as expected each time. Not drilled on a container deployment.
+
 ## Verification results (macOS, 2026-12-14)
 Host: MacBook Pro, Apple M6, 32 GB, macOS 27.2.1. Engine: Colima 0.10.3 (Lima 2.3.1, Apple Virtualization.framework, 4 CPU / 6 GB / 40 GB VM)
 running Docker Engine 29.5.2 (arm64); Docker CLI 29.10.2 and Compose 5.8.1, all project-local under `.local/` (`tools/docker_mac.sh`).

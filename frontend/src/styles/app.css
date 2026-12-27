@@ -26,6 +26,8 @@ code, .mono { font-family: var(--mono); font-size: 0.85em; }
 .who { font-size: 0.875rem; } .role { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); font-weight: 600; }
 .topbar .menu-btn { display: none; }
 .sidenav { background: var(--surface); border-right: 1px solid var(--border); padding: var(--s3) var(--s2); }
+.my-access { padding: 0 var(--s3) var(--s3); border-bottom: 1px solid var(--border); margin-bottom: var(--s2); }
+.my-access p { margin: 0; } .sidenav .my-access ul { position: static; padding: 0; }
 .sidenav ul { list-style: none; margin: 0; padding: 0; position: sticky; top: 64px; }
 .navlink { display: block; padding: var(--s2) var(--s3); border-radius: var(--radius); color: var(--text); text-decoration: none; min-height: 40px; }
 .navlink:hover { background: var(--surface-2); }
@@ -181,3 +183,6 @@ th.num .th-sort { justify-content: flex-end; }
   .table-stack .th-sort { min-height: 44px; }
 }
 .plain { list-style: none; padding: 0; margin: 0 0 var(--s2); }
+
+/* follow-ups beside a risk row: one per line */
+.follow-up { display: flex; flex-direction: column; gap: 4px; }

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { useMembership, useScoped, type Access, type Membership } from "../useMembership";
+import { RoleHere } from "../components/TaskAccess";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
 import { ErrorBanner, Loading } from "../components/States";
 import { DataTable } from "../components/DataTable";
@@ -39,7 +40,13 @@ interface Work {
   location_id: string;
   now: { unfinished: number; unowned: number; overdue: number; escalations_waiting: number; discrepancies_unfinished: number };
   period: { raised: number; completed: number; cancelled: number; reopened: number; median_days_to_complete: number | null; handoffs_written: number; handoffs_unacknowledged: number };
+  discrepancy: { open: number; in_progress: number; awaiting_resolution: number; record_wrong_not_checked: number; investigations_completed: number; resolutions_recorded: number;
+    resolutions_inconclusive: number; reopenings: number; median_days_to_resolution: number | null };
 }
+
+/** One sortable numeric column of the discrepancy counts. */
+const found = (key: Exclude<keyof Work["discrepancy"], "median_days_to_resolution">, header: string) =>
+  ({ key, header, numeric: true, sortValue: (w: Work) => w.discrepancy[key], render: (w: Work) => w.discrepancy[key] });
 
 /** Counts per location, never per person. */
 function TeamWork({ location, who }: { location: string; who: Membership }) {
@@ -51,7 +58,7 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
       {!data && !error && <Loading />}
       {data && !error && (
         <>
-          <p className="muted small">Open work is as recorded now; the rest counts the last {data.days} days. These count records that people made, not work done off the record, and are not a measure of safety or of anyone's performance.</p>
+          <p className="muted small">Tables headed "now" are as recorded now, however old the work; the others count the last {data.days} days. These count records that people made, not work done off the record, and are not a measure of safety or of anyone's performance.</p>
           <DataTable caption="Open work now" rows={data.items} rowKey={(w) => w.location_id} columns={[
             { key: "location_id", header: "Location", render: (w) => w.location_id },
             { key: "unfinished", header: "Unfinished", numeric: true, sortValue: (w: Work) => w.now.unfinished, render: (w) => w.now.unfinished },
@@ -70,6 +77,19 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
               render: (w) => w.period.median_days_to_complete === 0 ? "less than 0.1" : w.period.median_days_to_complete ?? "No completed task to measure" },
             { key: "handoffs", header: "Handoffs written (not acknowledged)", numeric: true, sortValue: (w: Work) => w.period.handoffs_written, render: (w) => `${w.period.handoffs_written} (${w.period.handoffs_unacknowledged})` },
           ]} />
+          <DataTable caption="Discrepancy investigations now" rows={data.items} rowKey={(w) => w.location_id} columns={[
+            { key: "location_id", header: "Location", render: (w) => w.location_id },
+            found("open", "Not finished"), found("in_progress", "Of those, in progress"), found("awaiting_resolution", "Completed, no resolution recorded"),
+            found("record_wrong_not_checked", "Record found wrong, no correction checked"),
+          ]} />
+          <DataTable caption={`Discrepancy investigations, last ${data.days} days`} rows={data.items} rowKey={(w) => w.location_id} columns={[
+            { key: "location_id", header: "Location", render: (w) => w.location_id },
+            found("investigations_completed", "Investigation completions"), found("resolutions_recorded", "Standing resolutions recorded"),
+            found("resolutions_inconclusive", "Of those, inconclusive"), found("reopenings", "Reopenings"),
+            { key: "resolved_after", header: "Median days from raising to the standing resolution", numeric: true, sortValue: (w: Work) => w.discrepancy.median_days_to_resolution,
+              render: (w) => w.discrepancy.median_days_to_resolution === 0 ? "less than 0.1" : w.discrepancy.median_days_to_resolution ?? "No resolution to measure" },
+          ]} />
+          <p className="muted small">A recorded resolution is what someone concluded. It may be inconclusive, or a record found wrong and not yet corrected.</p>
         </>
       )}
     </section>
@@ -241,6 +261,7 @@ export default function HuddlePage() {
       {who.data && locations.length > 0 && (
         <>
           <div className="toolbar"><LocationSelect value={location} onChange={setLocation} only={locations} allLabel="All my locations" /></div>
+          <RoleHere access={who.error ? undefined : who.data} location={location} />
           {(location ? [location] : locations).map((l) => <SinceHandoff key={`since:${l}:${who.mine}:${round}`} location={l} who={who} />)}
           <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
           <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />

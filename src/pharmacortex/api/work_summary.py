@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import db, tasks
+from . import db, resolution_view, tasks
 from . import models as m
 
 DAYS_DEFAULT, DAYS_MAX = 30, 90
@@ -55,6 +55,23 @@ def summary(session: Session, user: m.User, location: str | None, days: int) -> 
         select(m.Handoff.location_id, func.count(), func.count().filter(m.Handoff.acknowledged_at.is_(None)))
         .where(m.Handoff.location_id.in_(places), m.Handoff.created_at > since).group_by(m.Handoff.location_id))}
 
+    # discrepancy investigations: completing one and recording what was found are counted apart
+    r, discrepancy = m.DiscrepancyResolution, m.Task.kind == resolution_view.KIND
+    stands = (r.task_id == m.Task.id) & (r.task_version == m.Task.version) & (m.Task.state == "done")      # only the latest can match the current version
+    recent = r.recorded_at > since
+    investigations = per_location(select(m.Task.location_id,
+                                         func.count().filter(unfinished),
+                                         func.count().filter(m.Task.state == "in_progress"),
+                                         func.count().filter(m.Task.state == "done", r.id.is_(None)),
+                                         func.count().filter(r.outcome == "record_error_found"),
+                                         func.count().filter(recent),
+                                         func.count().filter(recent, r.outcome == "inconclusive"))
+                                  .outerjoin(r, stands).where(m.Task.location_id.in_(places), discrepancy))
+    investigated = per_location(select(m.Task.location_id, func.count().filter(m.TaskEvent.action == "complete"), func.count().filter(m.TaskEvent.action == "reopen"))
+                                .join(m.TaskEvent, m.TaskEvent.task_id == m.Task.id).where(m.Task.location_id.in_(places), discrepancy, m.TaskEvent.at > since))
+    resolved_after = per_location(select(m.Task.location_id, func.percentile_cont(0.5).within_group(func.extract("epoch", r.recorded_at - m.Task.created_at) / 86400))
+                                  .join(r, stands).where(m.Task.location_id.in_(places), discrepancy, recent))
+
     def row(rows: dict[str, Any], place: str, names: tuple[str, ...]) -> dict[str, int]:
         found = rows.get(place)
         return {name: int(found[i + 1]) if found else 0 for i, name in enumerate(names)}
@@ -63,7 +80,10 @@ def summary(session: Session, user: m.User, location: str | None, days: int) -> 
               "now": row(now, place, ("unfinished", "unowned", "overdue", "escalations_waiting", "discrepancies_unfinished")),
               "period": {**row(raised, place, ("raised",)), **row(events, place, ("completed", "cancelled", "reopened")),
                          "median_days_to_complete": round(float(median[place][1]), 1) if place in median else None,      # unknown, not zero
-                         **row(handoffs, place, ("handoffs_written", "handoffs_unacknowledged"))}} for place in places]
+                         **row(handoffs, place, ("handoffs_written", "handoffs_unacknowledged"))},
+              "discrepancy": {**row(investigations, place, ("open", "in_progress", "awaiting_resolution", "record_wrong_not_checked", "resolutions_recorded", "resolutions_inconclusive")),
+                              **row(investigated, place, ("investigations_completed", "reopenings")),
+                              "median_days_to_resolution": round(float(resolved_after[place][1]), 1) if place in resolved_after else None}} for place in places]
     return {"days": days, "today": str(today), "locations": scope, "items": items}
 
 
