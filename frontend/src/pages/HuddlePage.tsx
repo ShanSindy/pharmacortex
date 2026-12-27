@@ -39,7 +39,13 @@ interface Work {
   location_id: string;
   now: { unfinished: number; unowned: number; overdue: number; escalations_waiting: number; discrepancies_unfinished: number };
   period: { raised: number; completed: number; cancelled: number; reopened: number; median_days_to_complete: number | null; handoffs_written: number; handoffs_unacknowledged: number };
+  discrepancy: { open: number; in_progress: number; awaiting_resolution: number; record_wrong_not_checked: number; investigations_completed: number; resolutions_recorded: number;
+    resolutions_inconclusive: number; reopenings: number; median_days_to_resolution: number | null };
 }
+
+/** One sortable numeric column of the discrepancy counts. */
+const found = (key: Exclude<keyof Work["discrepancy"], "median_days_to_resolution">, header: string) =>
+  ({ key, header, numeric: true, sortValue: (w: Work) => w.discrepancy[key], render: (w: Work) => w.discrepancy[key] });
 
 /** Counts per location, never per person. */
 function TeamWork({ location, who }: { location: string; who: Membership }) {
@@ -69,6 +75,18 @@ function TeamWork({ location, who }: { location: string; who: Membership }) {
             { key: "median", header: "Median days from raising to completion", numeric: true, sortValue: (w: Work) => w.period.median_days_to_complete,
               render: (w) => w.period.median_days_to_complete === 0 ? "less than 0.1" : w.period.median_days_to_complete ?? "No completed task to measure" },
             { key: "handoffs", header: "Handoffs written (not acknowledged)", numeric: true, sortValue: (w: Work) => w.period.handoffs_written, render: (w) => `${w.period.handoffs_written} (${w.period.handoffs_unacknowledged})` },
+          ]} />
+          <DataTable caption="Discrepancy investigations now" rows={data.items} rowKey={(w) => w.location_id} columns={[
+            { key: "location_id", header: "Location", render: (w) => w.location_id },
+            found("open", "Not finished"), found("in_progress", "Of those, in progress"), found("awaiting_resolution", "Completed, no resolution recorded"),
+            found("record_wrong_not_checked", "Record found wrong, no correction checked"),
+          ]} />
+          <DataTable caption={`Discrepancy investigations, last ${data.days} days`} rows={data.items} rowKey={(w) => w.location_id} columns={[
+            { key: "location_id", header: "Location", render: (w) => w.location_id },
+            found("investigations_completed", "Investigation completions"), found("resolutions_recorded", "Standing resolutions recorded"),
+            found("resolutions_inconclusive", "Of those, inconclusive"), found("reopenings", "Reopenings"),
+            { key: "resolved_after", header: "Median days from raising to resolution", numeric: true, sortValue: (w: Work) => w.discrepancy.median_days_to_resolution,
+              render: (w) => w.discrepancy.median_days_to_resolution === 0 ? "less than 0.1" : w.discrepancy.median_days_to_resolution ?? "No resolution to measure" },
           ]} />
         </>
       )}

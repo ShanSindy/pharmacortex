@@ -104,6 +104,18 @@ counts nothing per person. The huddle page shows it.
 | Median days to completion | From creation to the latest completion, over tasks that are complete now and were completed in the period. **Unknown** (not zero) when there is none; under about an hour shows as less than 0.1. |
 | Handoffs written (not acknowledged) | Handoffs created in the period, and how many of those nobody has acknowledged. A shift that wrote none is not detected. |
 
+
+Discrepancy investigations are counted separately, again per location:
+
+| Figure | Definition |
+|---|---|
+| Not finished / in progress | Inventory discrepancy tasks open or in progress now; in progress is a part of the first. |
+| Completed, no resolution recorded | Done now with no standing resolution, however long ago it was completed. |
+| Record found wrong, no correction checked | Standing outcome "record found to be wrong", of any age. This application cannot correct a record, so these remain to follow up. |
+| Investigation completions, reopenings | Such actions on discrepancy tasks in the period. |
+| Standing resolutions recorded (inconclusive) | Resolutions recorded in the period that still stand. A replaced or reopened one is not counted. |
+| Median days to resolution | From creation to the standing resolution, for those. **Unknown** when there is none. |
+
 None of these measures safety, readiness or anyone's performance. A demonstration reseed deletes tasks and handoffs, and the counts with them.
 
 ## Discrepancy resolution
