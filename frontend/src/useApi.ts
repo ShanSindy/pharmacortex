@@ -25,6 +25,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
     );
     return () => ctl.abort();
   }, [path, tick, client, cache]);
-  const reload = useCallback(() => { if (path) cache.delete(path); setTick((t) => t + 1); }, [path, cache]);
+  // marked as loading at once, not when the effect runs: in between, the old answer would look current
+  const reload = useCallback(() => { if (path) cache.delete(path); setState((s) => ({ ...s, loading: !!path })); setTick((t) => t + 1); }, [path, cache]);
   return { ...state, reload };
 }

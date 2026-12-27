@@ -32,4 +32,33 @@ describe("a task opened again while it is being read again", () => {
     answer({ status: 200, body: { ...detail, version: 2 } });
     await waitFor(() => expect(panel.getByRole("button", { name: "Claim" })).toBeEnabled());
   });
+
+  it("never re-enables a change between an action's answer and the re-read that follows it", async () => {
+    let reads = 0;
+    let saved: (r: { body: unknown }) => void = () => {};
+    let reread: (r: { body: unknown }) => void = () => {};
+    const handler: Handler = (url, init) => {
+      const path = url.replace(/^\/api/, "").split("?")[0];
+      if (path === "/tasks/access") return { body: { username: "test", admin: false, locations: ["LOC-A"], supervises: [] } };
+      if (path === "/tasks/7/actions" && init.method === "POST") return new Promise((r) => { saved = r; });
+      if (path === "/tasks/7") return ++reads === 1 ? { body: detail } : new Promise((r) => { reread = r; });
+      if (path === "/tasks") return { body: { items: [task], total: 1, page: 1, page_size: 25, locations: ["LOC-A"], today: "2026-02-01", data_as_of: null } };
+      return undefined;
+    };
+    const { user } = await signInAs("viewer", "/tasks", handler);
+    await user.click(await screen.findByRole("button", { name: /^Open task 7/ }));
+    const panel = within(await screen.findByRole("region", { name: "Task 7" }));
+    const claim = panel.getByRole("button", { name: "Claim" });
+    await user.click(claim);
+    let enabledMeanwhile = 0;      // records every change, including one that is undone a moment later
+    const watch = new MutationObserver((changes) => { enabledMeanwhile += changes.filter((c) => c.oldValue !== null).length; });
+    watch.observe(claim, { attributes: true, attributeFilter: ["disabled"], attributeOldValue: true });
+    saved({ body: { ...detail, version: 2, state: "in_progress", owner: "test" } });
+    await waitFor(() => expect(reads).toBe(2));
+    expect(enabledMeanwhile).toBe(0);
+    expect(claim).toBeDisabled();
+    watch.disconnect();
+    reread({ body: { ...detail, version: 2, state: "in_progress", owner: "test" } });
+    await waitFor(() => expect(panel.getByRole("button", { name: "Complete" })).toBeEnabled());
+  });
 });
