@@ -24,7 +24,7 @@ export function Layout({ children }: { children: ReactNode }) {
     if (prevPath.current === loc.pathname) return;
     prevPath.current = loc.pathname;
     setMenuOpen(false);
-    mainRef.current?.focus();
+    if (!mainRef.current?.contains(document.activeElement)) mainRef.current?.focus();      // a page that already focused its own content keeps it
     readAgain();      // a grant given or withdrawn since shows from the next page on
   }, [loc.pathname, readAgain]);
   if (!user) return null;
