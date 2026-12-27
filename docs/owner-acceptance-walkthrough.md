@@ -75,7 +75,7 @@ Do not stop the shared Ollama runtime from this walkthrough. `drop_database` ref
 
 ## F. Operational workflow acceptance (four demonstration roles)
 
-Needs the discrepancy resolution, follow-up, role indicator, work summary, task link and typed question changes (#138, #140, #141, #144, #145, #146). It uses a
+Needs the discrepancy resolution, role indicator and risk follow-up changes (#144, #145, #146). It uses a
 database of its own, `pharmacortex_demo_scenario`, served on this machine only.
 
 ```powershell
