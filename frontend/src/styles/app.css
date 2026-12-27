@@ -186,3 +186,4 @@ th.num .th-sort { justify-content: flex-end; }
 
 /* follow-ups beside a risk row: one per line */
 .follow-up { display: flex; flex-direction: column; gap: 4px; }
+form.card > .field { margin-top: var(--s2); }

@@ -27,6 +27,8 @@ describe("new task form", () => {
     expect(note).not.toHaveAttribute("aria-invalid");
 
     await user.type(title, "Check the shelf");
+    expect(title).not.toHaveAttribute("aria-invalid");      // corrected: no longer called wrong
+    expect(screen.queryByRole("alert")).toBeNull();
     await user.type(note, "ab");
     await user.click(screen.getByRole("button", { name: "Save task" }));
     expect(note).toHaveAttribute("aria-invalid", "true");

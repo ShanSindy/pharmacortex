@@ -44,7 +44,10 @@ export function escalationText(t: Task) {
   return unfinished(t) ? "Waiting for acknowledgement" : "Closed without acknowledgement";
 }
 
-function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefused: () => void; access: Access; initial: URLSearchParams; onDone: (msg: string, id: number) => void; onCancel: () => void }) {
+/** The page and choices the reader is on, ignoring a jump within the page. */
+const here = () => window.location.pathname + window.location.search;
+
+function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefused: () => void; access: Access; initial: URLSearchParams; onDone: (msg: string, id: number, from: string) => void; onCancel: () => void }) {
   const { client } = useSession();
   // read once: navigating while the form is open must not change or drop the link it was opened with
   const [from] = useState(() => {
@@ -67,6 +70,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState<"title" | "note" | null>(null);
   const about = (field: "title" | "note") => (invalid === field ? { "aria-invalid": true, "aria-describedby": "nt-error" } : {});
+  const corrected = (field: "title" | "note") => { if (invalid === field) { setInvalid(null); setErr(null); } };
   const blocked = (!!linked || !!from.kind) && asked !== "" && !access.locations.includes(asked);
 
   const [saved, setSaved] = useState<{ id: number; existing: boolean } | null>(null);
@@ -82,6 +86,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
     if (title.trim().length < 3) return wrong("title", "Give the task a title of at least 3 characters.");
     if (note.trim() && note.trim().length < 3) return wrong("note", "A note needs at least 3 characters.");
     setBusy(true); setErr(null);
+    const sentFrom = here();      // the browser's address moves as soon as the reader navigates, before the next page has loaded
     try {
       const body: Record<string, unknown> = { request_id: rid, location_id: location, kind, priority, title: title.trim() };
       if (med.trim()) body.med_id = med.trim().toUpperCase();
@@ -90,7 +95,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
       if (linked) body.recommendation_id = Number(linked);
       if (note.trim()) body.note = note.trim();
       const t = await client.post<Task & { duplicate?: boolean }>("/tasks", body);
-      onDone(`Task ${t.id} ${t.duplicate ? "was already recorded" : "recorded"}. Nothing was ordered and no stock figure changed.`, t.id);
+      onDone(`Task ${t.id} ${t.duplicate ? "was already recorded" : "recorded"}. Nothing was ordered and no stock figure changed.`, t.id, sentFrom);
     } catch (x) {
       const earlier = x instanceof ApiError ? (x.detail as { task_id?: number; existing?: boolean } | undefined) : undefined;
       if (earlier?.task_id) setSaved({ id: earlier.task_id, existing: !!earlier.existing });
@@ -111,7 +116,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
       <p className="muted small">Synthetic operational information only. Never enter patient names, identifiers or medication orders.</p>
       {linked && <p>Linked to recommendation {linked}. The task records who is following it up; it does not accept the recommendation or order anything.</p>}
       {err && <div id="nt-error" className="banner banner-error" role="alert">{err}</div>}
-      {saved && <button type="button" className="btn" onClick={() => onDone(saved.existing ? `Task ${saved.id} was already following this up; nothing new was recorded.` : `Task ${saved.id} is the one recorded earlier; your later edits were not saved to it.`, saved.id)}>Open task {saved.id}</button>}
+      {saved && <button type="button" className="btn" onClick={() => onDone(saved.existing ? `Task ${saved.id} was already following this up; nothing new was recorded.` : `Task ${saved.id} is the one recorded earlier; your later edits were not saved to it.`, saved.id, here())}>Open task {saved.id}</button>}
       {/* only an answer about exactly this item and location: an earlier answer stays in state while another is asked for */}
       {/^MED-\d{3}$/.test(item) && !open.loading && !open.error && !!open.data?.total && open.data.items.every((t) => t.location_id === location && t.med_id === item) && (
         <p role="status">Unfinished at {location} for {item}: {open.data.items.map((t) => `task ${t.id} (${KINDS[t.kind as keyof typeof KINDS] ?? t.kind})`).join(", ")}{open.data.total > open.data.items.length ? ` and ${open.data.total - open.data.items.length} more` : ""}. Add to one of these if it is the same work.</p>
@@ -128,12 +133,12 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
         {!linked && <div className="field"><label htmlFor="nt-po">Order number (optional)</label><input id="nt-po" value={po} onChange={(e) => setPo(e.target.value)} maxLength={16} placeholder="PO-000001" /></div>}
       </div>
       <div className="field"><label htmlFor="nt-title">Title</label>
-        <input id="nt-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} {...about("title")} /></div>
+        <input id="nt-title" value={title} onChange={(e) => { setTitle(e.target.value); corrected("title"); }} maxLength={120} {...about("title")} /></div>
       <div className="field"><label htmlFor="nt-note">Note (optional)</label>
-        <textarea id="nt-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} {...about("note")} /></div>
+        <textarea id="nt-note" value={note} onChange={(e) => { setNote(e.target.value); corrected("note"); }} maxLength={500} rows={2} {...about("note")} /></div>
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>Save task</button>
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </form>
   );
@@ -254,8 +259,10 @@ export default function TasksPage() {
   const active = /^[1-9]\d{0,8}$/.test(params.get("task") ?? "") ? Number(params.get("task")) : null;
   const onPage = useRef(true);      // a save that answers after the reader has left must not bring them back
   useEffect(() => { onPage.current = true; return () => { onPage.current = false; }; }, []);
+  const [path] = useState(() => window.location.pathname);
+  const left = () => !onPage.current || window.location.pathname !== path;      // gone elsewhere, even while the next page is still loading
   const show = (id: number | null, drop: string[] = []) => {
-    if (!onPage.current) return;
+    if (left()) return;
     const next = new URLSearchParams(params);
     for (const key of ["task", ...drop]) next.delete(key);
     if (id !== null) next.set("task", String(id));
@@ -279,7 +286,7 @@ export default function TasksPage() {
   }, [error, scope, mine_, reloadAccess]);
   const known = useRef(mine_);
   useEffect(() => {
-    if (known.current !== undefined && known.current !== mine_) { cache.clear(); setParams((p) => { p.delete("task"); return p; }, { replace: true }); setCreating(false); setPage(1); setMsg("Your task-team access changed, so the page was read again."); reload(); }
+    if (known.current !== undefined && known.current !== mine_) { cache.clear(); if (!left()) setParams((p) => { p.delete("task"); return p; }, { replace: true }); setCreating(false); setPage(1); setMsg("Your task-team access changed, so the page was read again."); reload(); }
     known.current = mine_;
   }, [mine_, cache, reload, setParams]);
   const filtered = !!(place || mine || unowned || overdue || escalated || state !== "unfinished");
@@ -306,7 +313,7 @@ export default function TasksPage() {
       {nowhere && <p className="muted">You are not a member of any location's task team, so no tasks are shown to you. An administrator grants membership.</p>}
       {access.error && <ErrorBanner message={access.error} onRetry={access.reload} />}
       {msg && <div className="banner banner-ok" role="status">{msg}</div>}
-      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id) => { setCreating(false); show(id, ["recommendation", "kind"]); setMsg(m); reload(); }} />}
+      {creating && access.data && access.data.locations.length > 0 && <NewTaskForm access={access.data} initial={params} onRefused={reloadAccess} onCancel={leaveForm} onDone={(m, id, from) => { setCreating(false); if (here() === from) show(id, ["recommendation", "kind"]); setMsg(m); reload(); }} />}
       {active !== null && access.data && <TaskDetail key={active} id={active} access={access.data} onChanged={reload} onRefused={reloadAccess} onClose={() => show(null)} />}
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
