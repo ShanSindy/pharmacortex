@@ -45,6 +45,9 @@ application: it cannot open a discrepancy task without the table. Rolling back:
   resolution**; tasks, history and audit entries remain.
 - **Restoring a backup** taken before the upgrade returns schema 0007 and also discards everything recorded since it was taken.
 
+None of these is a lossless rollback: each keeps an application that cannot run its usual start-up, or discards recorded data. Prefer to fix and roll forward on
+0008, and keep a backup taken before any upgrade.
+
 Drilled on throwaway local databases on 2026-12-27 (forced failure part way, `pg_dump -Fc` and restore with `--no-owner --role=pharmacortex_owner`, restore of a 0007
 backup then upgrade, downgrade and upgrade): data and the append-only privileges were as expected each time. Not drilled on a container deployment.
 

@@ -4,11 +4,11 @@ Everything runs on this machine, on generated synthetic data, in a database of i
 Do not expose it to a network. Nothing here orders, receives or adjusts stock, and nothing is sent anywhere.
 
 ## The candidate
-Application code: **`main` at `e77a02e45387b9526dc4469d413860dd7201d829`** (after #144, #146, #149 and #145). What merged after it (#148, #147) is tests and
-documentation only. To confirm what you have, both commands must print nothing:
+Application code: **`main` at `0ec72dc09fefdecfb850b9dfa1c7e42dfd1e3127`** (after #150, #152 and #151). Anything merged after it should be tests and documentation
+only. To confirm what you have, both commands must print nothing:
 
 ```powershell
-git diff --stat e77a02e45387b9526dc4469d413860dd7201d829 HEAD -- src migrations tools alembic.ini pyproject.toml requirements-lock.txt `
+git diff --stat 0ec72dc09fefdecfb850b9dfa1c7e42dfd1e3127 HEAD -- src migrations tools alembic.ini pyproject.toml requirements-lock.txt `
   frontend/src frontend/public frontend/index.html frontend/vite.config.ts frontend/package.json frontend/package-lock.json
 git status --short
 ```
@@ -26,9 +26,12 @@ if (-not (Test-Path .venv)) { py -3.14 -m venv .venv }
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install --require-hashes -r requirements-lock.txt
 & $py -m pip install --no-deps -e .
-Push-Location frontend; npm ci; npm run build; Pop-Location
+Push-Location frontend; npm.cmd ci; npm.cmd run build; Pop-Location
 & $py tools\demo.py start          # first start creates and seeds the database; keeps running until Ctrl+C
+# Run it before? `& $py tools\demo.py reset` first gives fresh data.
 ```
+
+Write `npm.cmd`, not `npm`: where PowerShell does not allow script files (the Windows default), `npm` stops with "running scripts is disabled".
 
 Open **http://127.0.0.1:8012/**. In a second PowerShell window, from the same folder, read the generated passwords (they exist only on this machine and are
 ignored by Git; do not paste them anywhere else):
@@ -78,11 +81,10 @@ The header shows the account role; the sidebar lists task authority per location
 ```
 
 ## How this was checked (2026-12-27)
-Steps 1 to 15 were driven in Microsoft Edge by an automated script against the candidate's application code, four times in a row from a freshly seeded
-database, with every step passing. Earlier runs did not all pass: some failed because a task seen a moment before showed its old copy while reloading (the
-second row under Known limitations), and some because the script did not wait for a page or task to finish loading. Those waits were added to the script. The script asserts the main expected results, not every phrase in the table. The demonstration's start, reset and password file were exercised this way; the dependency installation commands were not re-run. Axe scans (WCAG 2.2 A and AA rules) of the screens visited reported no violations and no page overflowed sideways. Step 15
-used an emulated 390 px window. A separate keyboard-only script covered sign-in through completion, resolution, acknowledgement, the assistant and a change of
-access, using no mouse.
+In a new clone of `0ec72dc` the install commands above were run (with `npm.cmd`), and the demonstration was started with `tools/demo.py`, reset and stopped.
+Automated scripts then drove Microsoft Edge: steps 1 to 15; targeted checks of leaving a page during a save, stale task details, access withdrawn or a task changed
+by someone else, and keyboard focus after saving and asking; and a keyboard-only pass. All passed. Axe scans (WCAG 2.2 A and AA rules) of the screens visited in
+steps 1 to 15 reported no violations and no page overflowed sideways. Step 15 used an emulated 390 px window.
 
 This is **not** your own walkthrough, a physical phone, or a screen reader. Announcements were checked only by reading the text of the page's live regions.
 Automated checks find only part of the accessibility problems.
@@ -90,10 +92,12 @@ Automated checks find only part of the accessibility problems.
 ## Known limitations of the candidate
 | Behaviour | Status |
 |---|---|
-| A task save that answers while the next page is still loading brings you back to the task | Fixed in #150, open for review |
-| Opening a task seen a moment ago shows its earlier copy while it reloads; a button pressed then is refused ("the task changed since you read it"). Press it again | Fixed in #151, open for review |
-| With the keyboard, asking the assistant or saving team access drops focus to the top of the document | Fixed in #152, open for review |
-| In the new-task form at desktop width, the Title box sits beside the Note label | Cosmetic, not fixed |
+| In the new-task form at desktop width, the Title box sits beside the Note label | Fixed in #153, open for review |
+| After saving team access, the saved box can show its earlier value for a moment until the list is read again | Minor, not fixed |
+| A new assistant answer is focused but is not itself a live region | Minor, not checked with a screen reader |
+| A task save that answers after the next page has appeared does not show its "recorded" message there | By design of the fix; the task is saved |
+| A change of access shows from the next page or refused action, not instantly | By design |
+| With 60 people reading the work summary at once on the test machine, 95% of answers arrived within 0.8 s (0.6 s before discrepancy counts were added) | Accepted for this candidate |
 | Recording a resolution says what a person concluded. It may be inconclusive, or a record found wrong and not yet corrected | By design |
 
 ## Screens
@@ -133,7 +137,7 @@ Remove-Item Env:PHARMACORTEX_NEW_PASSWORD
 $server = Start-Process -FilePath $py -ArgumentList "-m","uvicorn","pharmacortex.server:app","--host","127.0.0.1","--port","8001" -PassThru -WindowStyle Hidden
 Invoke-RestMethod http://127.0.0.1:8001/api/health                     # status: ok
 ```
-Open `http://127.0.0.1:8001/`. (The frontend build in `frontend\dist` is served by the same process; build it once with `cd frontend; npm ci; npm run build` if it is missing.)
+Open `http://127.0.0.1:8001/`. (The frontend build in `frontend\dist` is served by the same process; build it once with `cd frontend; npm.cmd ci; npm.cmd run build` if it is missing.)
 
 ### B. Browser walkthrough (what to click and what you should see)
 | # | Topic | Do | Expect |
