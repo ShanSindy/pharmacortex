@@ -6,7 +6,9 @@ Everything here runs on one machine against generated synthetic data. No real pa
 In Windows PowerShell write `npm.cmd` for `npm` where script files are not allowed.
 
 ```
-cd frontend && npm run build && cd ..
+cd frontend
+npm run build
+cd ..
 PY tools/demo.py start     # http://127.0.0.1:8012/ ; Ctrl+C stops the server
 PY tools/demo.py reset     # DELETES the demonstration, everything recorded in it and its passwords; only to start over
 PY tools/dev_db.py stop    # when finished with the local database server altogether
@@ -29,7 +31,7 @@ The backend steps below were run against a real local server and the project-loc
 ```
 PY tools/dev_db.py start
 PY -m alembic upgrade head
-PY -m pharmacortex.cli seed
+PY -m pharmacortex.cli seed      # WARNING: replaces the data in this database and DELETES all tasks and their history
 PHARMACORTEX_NEW_PASSWORD=<choose> PY -m pharmacortex.cli create-user analyst1 analyst
 PHARMACORTEX_NEW_PASSWORD=<choose> PY -m pharmacortex.cli create-user viewer1 viewer
 PYTHONPATH=src PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000

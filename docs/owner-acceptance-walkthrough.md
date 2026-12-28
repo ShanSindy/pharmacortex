@@ -10,7 +10,7 @@ confirm what you have, both `git` commands must print nothing:
 ```powershell
 $candidate = "0ec72dc09fefdecfb850b9dfa1c7e42dfd1e3127"
 git diff --stat $candidate HEAD -- src migrations tools alembic.ini pyproject.toml requirements-lock.txt `
-  frontend/src frontend/public frontend/index.html frontend/vite.config.ts frontend/package.json frontend/package-lock.json
+  frontend/src frontend/public frontend/index.html frontend/vite.config.ts frontend/tsconfig.json frontend/package.json frontend/package-lock.json
 git status --short
 ```
 
@@ -133,6 +133,7 @@ $clusterWasRunning = (& $py tools\dev_db.py status) -eq "running"      # remembe
 $env:PHARMACORTEX_DATABASE_URL = (& $py -c "import sys; sys.path.insert(0, 'tools'); import dev_db; print(dev_db.uri('pharmacortex_demo'))")
 $env:PHARMACORTEX_MIGRATION_DATABASE_URL = (& $py -c "import sys; sys.path.insert(0, 'tools'); import dev_db; print(dev_db.uri('pharmacortex_demo', owner=True))")
 & $py -m alembic upgrade head
+# WARNING: seed replaces the data in pharmacortex_demo and deletes its tasks and history. Skip it if you want to keep what is there.
 & $py -m pharmacortex.cli seed
 $env:PHARMACORTEX_NEW_PASSWORD = "<choose-a-demo-password>"
 & $py -m pharmacortex.cli create-user demo_admin admin
@@ -185,6 +186,7 @@ The first request after a runtime restart can take over a minute; later ones tak
 ### E. Safe shutdown and cleanup
 ```powershell
 Stop-Process -Id $server.Id                                            # only the server you started
+# WARNING: the next line permanently deletes pharmacortex_demo and everything recorded in it. Skip it if you want to keep it.
 & $py -c "import sys; sys.path.insert(0, 'tools'); import dev_db; dev_db.drop_database('pharmacortex_demo')"
 if (-not $clusterWasRunning) { & $py tools\dev_db.py stop }            # stop the cluster only if this walkthrough started it
 Remove-Item Env:PHARMACORTEX_DATABASE_URL, Env:PHARMACORTEX_MIGRATION_DATABASE_URL
