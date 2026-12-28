@@ -25,6 +25,17 @@ describe("app shell", () => {
     expect(within(nav).getByRole("link", { name: "Replenishment" })).toBeInTheDocument();
   });
 
+  it("groups the navigation by kind of work, each group named, and leaves out a group with nothing in it for the role", async () => {
+    await signInAs("viewer");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const links = (group: string) => within(within(nav).getByRole("list", { name: group })).getAllByRole("link").map((a) => a.textContent);
+    expect(links("Shift")).toEqual(["Overview", "Daily huddle", "Tasks"]);
+    expect(links("Stock")).toEqual(["Inventory & lots", "Medications", "Suppliers"]);
+    expect(links("Planning")).toEqual(["Risks", "Replenishment", "Demand & forecast", "Anomalies"]);
+    expect(links("Analysis")).toEqual(["Assistant", "Models & evaluation"]);
+    expect(within(nav).queryByRole("list", { name: "Administration" })).not.toBeInTheDocument();
+  });
+
   it("toggles the colour theme", async () => {
     const { user } = await signInAs("viewer");
     const btn = await screen.findByRole("button", { name: /switch to (dark|light) theme/i });
