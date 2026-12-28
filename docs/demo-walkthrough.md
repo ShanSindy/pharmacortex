@@ -3,10 +3,14 @@
 Everything here runs on one machine against generated synthetic data. No real patient or pharmacy data is involved, nothing is sent anywhere, and the system never places an order: a recommendation is advice that a person accepts or rejects, and that decision is recorded for audit only. Setup commands are in `docs/operations.md`; exact PowerShell commands for an isolated demonstration database that never touches the development database are in `docs/owner-acceptance-walkthrough.md`; `PY` is `.venv/Scripts/python` on Windows or `.venv/bin/python` elsewhere.
 
 ## A ready-made synthetic operation
+In Windows PowerShell write `npm.cmd` for `npm` where script files are not allowed.
+
 ```
-cd frontend && npm run build && cd ..
+cd frontend
+npm run build
+cd ..
 PY tools/demo.py start     # http://127.0.0.1:8012/ ; Ctrl+C stops the server
-PY tools/demo.py reset     # drop the demonstration and its passwords, to start over
+PY tools/demo.py reset     # DELETES the demonstration, everything recorded in it and its passwords; only to start over
 PY tools/dev_db.py stop    # when finished with the local database server altogether
 ```
 `start` uses a database of its own, `pharmacortex_demo_scenario`, so it does not touch the development, test or owner-acceptance databases. Stop the server before `reset`; if you started it with `--port`, give `reset` the same one so it can tell. The first run creates it, seeds synthetic data and adds the accounts; later runs keep what was done in it. If a run was cut off partway, `start` says to `reset`.
@@ -27,7 +31,7 @@ The backend steps below were run against a real local server and the project-loc
 ```
 PY tools/dev_db.py start
 PY -m alembic upgrade head
-PY -m pharmacortex.cli seed
+PY -m pharmacortex.cli seed      # WARNING: replaces the data in this database and DELETES all tasks and their history
 PHARMACORTEX_NEW_PASSWORD=<choose> PY -m pharmacortex.cli create-user analyst1 analyst
 PHARMACORTEX_NEW_PASSWORD=<choose> PY -m pharmacortex.cli create-user viewer1 viewer
 PYTHONPATH=src PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000

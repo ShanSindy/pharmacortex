@@ -34,7 +34,7 @@ See docs/operations.md for setup, start/stop order, backup/restore and tests. In
 ```
 PY tools/dev_db.py start
 PY -m alembic upgrade head
-PY -m pharmacortex.cli seed
+PY -m pharmacortex.cli seed      # WARNING: replaces the data in this database and DELETES all tasks and their history
 PYTHONPATH=src PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000
 ```
 Docker Compose deployment (`deploy/`) verified on macOS/Apple Silicon on 2026-12-14 (build, roles, migrations, browser suite, registry, backup/restore, persistence, exposure); see docs/deployment.md.

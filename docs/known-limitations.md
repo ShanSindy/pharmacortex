@@ -28,6 +28,8 @@ One list, so nothing is hidden in individual documents. Each item names where th
 ## Performance
 - The stockout-probability memo is per snapshot and assumes the snapshot is never modified after construction; a test checks every supported read path, but the type does not enforce it (`docs/probability-optimization.md`). Measured speed-ups are from one machine.
 - No load test beyond four concurrent generations on one snapshot.
+- The team work summary's p95 at 60 simultaneous readers went from 629 ms to 799 ms when discrepancy counts were added (12 statements, was 9). Accepted for the
+  acceptance candidate. One run on one machine, 6,000 synthetic tasks, load generator and server together: not a capacity claim.
 
 ## Verification gaps
 - Browser tests run in CI (Chromium); local browser runs are recorded only where stated. Screens not covered by browser tests are covered by unit and API tests.
