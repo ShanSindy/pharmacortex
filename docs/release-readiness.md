@@ -50,7 +50,7 @@ The review-aware and other non-default recommendation policies (default stays `l
 
 ## 7. Requires owner decision
 * Licence (Apache-2.0 recommended in `docs/open-source-owner-decisions.md`); nothing was changed.
-* GitHub private vulnerability reporting and the held PR #61 (contributor and security files).
+* GitHub private vulnerability reporting (disabled when checked on 2026-12-28); contributor and security files: `CONTRIBUTING.md`, `SECURITY.md`.
 * Whether 1.0 ships the assistant as optional and experimental (recommended) or disabled; the numeric criteria the assistant must meet before it becomes a default feature.
 * The shared model runtime after the other application finishes (final thinking setting, whether to run the frozen assistant evaluation, which needs separate authorization).
 * Which open pull requests to merge and when the macOS runner problem is considered resolved.

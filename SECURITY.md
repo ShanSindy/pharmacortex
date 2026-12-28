@@ -2,6 +2,15 @@
 
 PharmaCortex is a synthetic-data prototype that is not deployed anywhere by this project. Reports are still welcome.
 
-Please do not open a public issue for a vulnerability. Use GitHub's "Report a vulnerability" (private vulnerability reporting) on this repository's Security tab; if it is not available there, open an issue that says only that you have a security report and ask for a private channel, without details.
+## Reporting a vulnerability
+Please do not describe a vulnerability in a public issue or pull request. GitHub private vulnerability reporting is **not currently enabled** on
+this repository, so there is no private form to submit. Open an issue that says only that you have a security report and asks for a private
+channel, without any detail, and wait for the maintainer. If the repository's Security tab offers "Report a vulnerability", use that instead.
+No response time is promised.
 
-Scope: the code in this repository (API, authentication, assistant tool boundary, migrations, deployment files). Out of scope: third-party services and models, and anything requiring real patient data (none is used). The threat model is `docs/threat-model.md`; known accepted limits are listed in `docs/security-review.md` and the feature docs.
+Never include real patient, pharmacy or employer data, or real credentials, in a report.
+
+## Scope
+The code on `main` in this repository (API, authentication, assistant tool boundary, migrations, deployment files). Earlier commits and tags are
+not maintained. Out of scope: third-party services and models, and anything that would require real patient data (none is used). The threat model
+is `docs/threat-model.md`; known accepted limits are listed in `docs/security-review.md` and the feature documents.
