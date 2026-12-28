@@ -39,7 +39,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <a className="skip-link" href="#main">Skip to content</a>
       <header className="topbar">
         <button type="button" className="btn btn-ghost menu-btn" aria-expanded={menuOpen} aria-controls="side-nav" onClick={() => setMenuOpen((o) => !o)}>Menu</button>
-        <span className="brand"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" className="brand-mark" /><path d="M8 12h8M12 8v8" className="brand-cross" /></svg>PharmaCortex</span>
+        <span className="brand"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" className="brand-mark" /><path d="M8 12h8M12 8v8" className="brand-cross" /></svg><span className="brand-name">PharmaCortex</span></span>
         <span className="tag">Synthetic data · advisory only</span>
         <span className="spacer" />
         <button type="button" className="btn btn-ghost" onClick={() => setTheme(next)} aria-label={`Switch to ${next} theme`}>

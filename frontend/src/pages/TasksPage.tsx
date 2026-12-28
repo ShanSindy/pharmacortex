@@ -68,6 +68,9 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invalid, setInvalid] = useState<"title" | "note" | null>(null);
+  const about = (field: "title" | "note") => (invalid === field ? { "aria-invalid": true, "aria-describedby": "nt-error" } : {});
+  const corrected = (field: "title" | "note") => { if (invalid === field) { setInvalid(null); setErr(null); } };
   const blocked = (!!linked || !!from.kind) && asked !== "" && !access.locations.includes(asked);
 
   const [saved, setSaved] = useState<{ id: number; existing: boolean } | null>(null);
@@ -77,8 +80,11 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
 
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (title.trim().length < 3) { setErr("Give the task a title of at least 3 characters."); return; }
-    if (note.trim() && note.trim().length < 3) { setErr("A note needs at least 3 characters."); return; }
+    // a message about one field is tied to it and takes the reader there
+    const wrong = (field: "title" | "note", message: string) => { setErr(message); setInvalid(field); document.getElementById(`nt-${field}`)?.focus(); };
+    setInvalid(null);
+    if (title.trim().length < 3) return wrong("title", "Give the task a title of at least 3 characters.");
+    if (note.trim() && note.trim().length < 3) return wrong("note", "A note needs at least 3 characters.");
     setBusy(true); setErr(null);
     const sentFrom = here();      // the browser's address moves as soon as the reader navigates, before the next page has loaded
     try {
@@ -109,7 +115,7 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
       <h2>New task</h2>
       <p className="muted small">Synthetic operational information only. Never enter patient names, identifiers or medication orders.</p>
       {linked && <p>Linked to recommendation {linked}. The task records who is following it up; it does not accept the recommendation or order anything.</p>}
-      {err && <div className="banner banner-error" role="alert">{err}</div>}
+      {err && <div id="nt-error" className="banner banner-error" role="alert">{err}</div>}
       {saved && <button type="button" className="btn" onClick={() => onDone(saved.existing ? `Task ${saved.id} was already following this up; nothing new was recorded.` : `Task ${saved.id} is the one recorded earlier; your later edits were not saved to it.`, saved.id, here())}>Open task {saved.id}</button>}
       {/* only an answer about exactly this item and location: an earlier answer stays in state while another is asked for */}
       {/^MED-\d{3}$/.test(item) && !open.loading && !open.error && !!open.data?.total && open.data.items.every((t) => t.location_id === location && t.med_id === item) && (
@@ -126,10 +132,10 @@ function NewTaskForm({ access, initial, onDone, onCancel, onRefused }: { onRefus
         <div className="field"><label htmlFor="nt-med">Medication id (optional)</label><input id="nt-med" value={med} onChange={(e) => setMed(e.target.value)} maxLength={16} disabled={!!linked} placeholder="MED-001" /></div>
         {!linked && <div className="field"><label htmlFor="nt-po">Order number (optional)</label><input id="nt-po" value={po} onChange={(e) => setPo(e.target.value)} maxLength={16} placeholder="PO-000001" /></div>}
       </div>
-      <label htmlFor="nt-title">Title</label>
-      <input id="nt-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
-      <label htmlFor="nt-note">Note (optional)</label>
-      <textarea id="nt-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
+      <div className="field"><label htmlFor="nt-title">Title</label>
+        <input id="nt-title" value={title} onChange={(e) => { setTitle(e.target.value); corrected("title"); }} maxLength={120} {...about("title")} /></div>
+      <div className="field"><label htmlFor="nt-note">Note (optional)</label>
+        <textarea id="nt-note" value={note} onChange={(e) => { setNote(e.target.value); corrected("note"); }} maxLength={500} rows={2} {...about("note")} /></div>
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>Save task</button>
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -315,7 +321,7 @@ export default function TasksPage() {
       {data && !error && !nowhere && scope === mine_ && (
         <>
           <p className="muted small">Overdue is judged against today, {data.today} (UTC). Inventory figures elsewhere are as of the data date, {data.data_as_of ?? "unknown"}.</p>
-          <DataTable<Task> caption="Tasks" captionHidden stack rows={data.items} rowKey={(t) => String(t.id)}
+          <DataTable<Task> caption="Tasks" captionHidden rows={data.items} rowKey={(t) => String(t.id)}
             empty={filtered ? "No recorded tasks match these filters." : "No unfinished tasks are recorded. This does not mean there is nothing to do."}
             columns={[
               { key: "priority", header: "Priority", sortValue: (t) => ({ urgent: 0, high: 1, normal: 2 })[t.priority] ?? 3,

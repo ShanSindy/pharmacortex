@@ -5,7 +5,7 @@
   --primary: #4338CA; --primary-hover: #3730A3; --primary-contrast: #FFFFFF; --accent: #6D28D9; --accent-bg: #F5F3FF; --focus: #6366F1;
   --critical: #B91C1C; --critical-bg: #FEF2F2; --warning: #B45309; --warning-bg: #FFFBEB; --ok: #15803D; --ok-bg: #F0FDF4; --info: #1D4ED8; --info-bg: #EFF6FF;
   --series-observed: #4338CA; --series-forecast: #C2410C; --grid: #E2E8F0;
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --radius: 6px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --radius: 6px; --header-h: 56px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
 }
