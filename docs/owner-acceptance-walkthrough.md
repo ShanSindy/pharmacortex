@@ -4,11 +4,12 @@ Everything runs on this machine, on generated synthetic data, in a database of i
 Do not expose it to a network. Nothing here orders, receives or adjusts stock, and nothing is sent anywhere.
 
 ## The candidate
-Application code: **`main` at `0ec72dc09fefdecfb850b9dfa1c7e42dfd1e3127`** (after #150, #152 and #151). Anything merged after it should be tests and documentation
-only. To confirm what you have, both commands must print nothing:
+The candidate is the application code at the commit set in `$candidate` below, on `main`. Anything merged after it should be tests and documentation only. To
+confirm what you have, both `git` commands must print nothing:
 
 ```powershell
-git diff --stat 0ec72dc09fefdecfb850b9dfa1c7e42dfd1e3127 HEAD -- src migrations tools alembic.ini pyproject.toml requirements-lock.txt `
+$candidate = "0ec72dc09fefdecfb850b9dfa1c7e42dfd1e3127"
+git diff --stat $candidate HEAD -- src migrations tools alembic.ini pyproject.toml requirements-lock.txt `
   frontend/src frontend/public frontend/index.html frontend/vite.config.ts frontend/package.json frontend/package-lock.json
 git status --short
 ```
@@ -28,8 +29,10 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install --no-deps -e .
 Push-Location frontend; npm.cmd ci; npm.cmd run build; Pop-Location
 & $py tools\demo.py start          # first start creates and seeds the database; keeps running until Ctrl+C
-# Run it before? `& $py tools\demo.py reset` first gives fresh data.
 ```
+
+`start` keeps what an earlier demonstration recorded. For fresh data, stop the server and run `& $py tools\demo.py reset` first.
+**Warning: `reset` deletes the demonstration database and everything recorded in it, and it cannot be undone.** Run it only if you no longer need that data.
 
 Write `npm.cmd`, not `npm`: where PowerShell does not allow script files (the Windows default), `npm` stops with "running scripts is disabled".
 
@@ -76,12 +79,13 @@ The header shows the account role; the sidebar lists task authority per location
 ## Shut down and clean up
 ```powershell
 # Ctrl+C in the window running demo.py, then:
-& $py tools\demo.py reset          # drops the demonstration database and its password file
+# Only if you are finished with what you recorded: reset permanently deletes the demonstration database and its password file. Otherwise skip it.
+& $py tools\demo.py reset
 & $py tools\dev_db.py stop         # only if nothing else of yours is using this checkout's database server
 ```
 
 ## How this was checked (2026-12-27)
-In a new clone of `0ec72dc` the install commands above were run (with `npm.cmd`), and the demonstration was started with `tools/demo.py`, reset and stopped.
+In a new clone of the candidate the install commands above were run (with `npm.cmd`), and the demonstration was started with `tools/demo.py`, reset and stopped.
 Automated scripts then drove Microsoft Edge: steps 1 to 15; targeted checks of leaving a page during a save, stale task details, access withdrawn or a task changed
 by someone else, and keyboard focus after saving and asking; and a keyboard-only pass. All passed. Axe scans (WCAG 2.2 A and AA rules) of the screens visited in
 steps 1 to 15 reported no violations and no page overflowed sideways. Step 15 used an emulated 390 px window.
@@ -92,13 +96,14 @@ Automated checks find only part of the accessibility problems.
 ## Known limitations of the candidate
 | Behaviour | Status |
 |---|---|
-| In the new-task form at desktop width, the Title box sits beside the Note label | Fixed in #153, open for review |
+| In the new-task form at desktop width, the Title box sits beside the Note label | Cosmetic; fix proposed in #153, not merged |
 | After saving team access, the saved box can show its earlier value for a moment until the list is read again | Minor, not fixed |
 | A new assistant answer is focused but is not itself a live region | Minor, not checked with a screen reader |
 | A task save that answers after the next page has appeared does not show its "recorded" message there | By design of the fix; the task is saved |
 | A change of access shows from the next page or refused action, not instantly | By design |
 | With 60 people reading the work summary at once on the test machine, 95% of answers arrived within 0.8 s (0.6 s before discrepancy counts were added) | Accepted for this candidate |
 | Recording a resolution says what a person concluded. It may be inconclusive, or a record found wrong and not yet corrected | By design |
+| An upgraded database cannot be rolled back without loss or a manual start-up step ([migration 0008](deployment.md#migration-0008-discrepancy-resolutions-upgrade-and-rollback)) | Documented |
 
 ## Screens
 ![Risk rows with follow-up](screenshots/acc-risks.png)
