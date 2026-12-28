@@ -162,7 +162,7 @@ function SourceRecord({ t }: { t: Detail }) {
 
 function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number; access: Access; onChanged: () => void; onClose: () => void; onRefused: () => void }) {
   const { client } = useSession();
-  const { data: t, error, reload } = useApi<Detail>(`/tasks/${id}`);
+  const { data: t, error, loading, reload } = useApi<Detail>(`/tasks/${id}`);
   const involved = !!t && (access.admin || access.supervises.includes(t.location_id) || t.owner === access.username || t.created_by === access.username);
   const assignees = useApi<{ items: string[] }>(involved && t && unfinished(t) ? `/tasks/assignees${qs({ location: t.location_id })}` : null);
   const [note, setNote] = useState("");
@@ -191,8 +191,9 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
 
   if (error) return <><ErrorBanner message={error} onRetry={reload} /><button type="button" className="btn btn-small" onClick={onClose}>Close task</button></>;
   if (!t || t.id !== id) return <Loading label="Loading task" />;
+  // what was read before may be on screen while it is read again: a change sent from it would be refused as out of date
   const button = (action: string, label: string, primary = false) =>
-    <button type="button" className={`btn${primary ? " btn-primary" : ""}`} disabled={busy} onClick={() => act(action)}>{label}</button>;
+    <button type="button" className={`btn${primary ? " btn-primary" : ""}`} disabled={busy || loading} onClick={() => act(action)}>{label}</button>;
   const open = unfinished(t);
   return (
     <section className="card" aria-label={`Task ${t.id}`}>
@@ -209,7 +210,7 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
       </dl>
       {t.escalation && <p><Badge tone={t.escalation.acknowledged_by ? "info" : "warning"}>Escalated</Badge> by {t.escalation.by} on {when(t.escalation.at)}: {t.escalation.reason}. {escalationText(t)}.</p>}
       <SourceRecord t={t} />
-      {t.kind === "inventory_discrepancy" && <Resolutions task={t} resolutions={t.resolutions ?? []} stockNow={t.stock_record ?? null} mayResolve={!!t.may_resolve}
+      {t.kind === "inventory_discrepancy" && <Resolutions task={t} resolutions={t.resolutions ?? []} stockNow={t.stock_record ?? null} mayResolve={!!t.may_resolve} stale={loading}
         onChanged={() => { reload(); onChanged(); }} onRefused={onRefused} />}
       <h3>History</h3>
       <ol>
@@ -238,7 +239,7 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
             <select id="task-owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
               <option value="">Choose a person</option>{assignees.data.items.map((u) => <option key={u}>{u}</option>)}
             </select></div>
-          <button type="button" className="btn" disabled={busy || !owner} onClick={() => act("assign", { owner })}>Assign</button>
+          <button type="button" className="btn" disabled={busy || loading || !owner} onClick={() => act("assign", { owner })}>Assign</button>
         </div>
       )}
     </section>
