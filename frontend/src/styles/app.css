@@ -256,3 +256,7 @@ form.card > .field { margin-top: var(--s2); }
 .login-title { display: flex; align-items: center; gap: var(--s2); }
 .page form.ask { max-width: 900px; }
 .page .grid-2 { align-items: start; }
+
+/* inside the scrolling wrapper an outset ring is cut off: draw it within the sort button */
+.th-sort:focus-visible { outline-offset: -3px; }
+.table-stack thead tr { background: var(--surface-2); }
