@@ -36,8 +36,8 @@ export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.
   const toggle = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === "ascending" ? "descending" : "ascending" } : { key, dir: "ascending" }));
 
   return (
-    <div className={rows.length > 50 ? "table-wrap table-long" : "table-wrap"} tabIndex={0} role="group" aria-label={caption}>
-      <table className={`table table-stack${columns.length >= 10 ? " cols-wide" : columns.length >= 7 ? " cols-mid" : ""}`} role="table">
+    <div className={rows.length > 20 ? "table-wrap table-long" : "table-wrap"} tabIndex={0} role="group" aria-label={caption}>
+      <table className={`table table-stack${columns.length >= 10 ? " cols-wide" : columns.length >= 7 ? " cols-mid" : columns.length <= 5 ? " cols-few" : " cols-six"}`} role="table">
         <caption className={captionHidden ? "visually-hidden" : undefined}>{caption}</caption>
         <thead role="rowgroup">
           <tr role="row">

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../useApi";
 import type { Paged } from "../types";
 import { LocationSelect, PageHeader, qs } from "../components/Page";
@@ -20,6 +20,9 @@ export default function InventoryPage() {
   const lots = useApi<{ snapshot_date: string; items: Lot[] }>(`/lots/expiring${qs({ days, location: loc })}`);
   const mov = useApi<{ items: Movement[] }>(series ? `/inventory/movements${qs({ location: series.loc, med: series.med, days: 30 })}` : null);
   const pages = bal.data ? Math.max(1, Math.ceil(bal.data.total / SIZE)) : 1;
+  // the movements open below both tables, out of sight of the button that asked for them: go there
+  const movements = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (series) movements.current?.focus(); }, [series]);
   return (
     <div className="page">
       <PageHeader title="Inventory and lot expiry" asOf={bal.data?.as_of}>On-hand balances at the latest data date and lots approaching expiry.</PageHeader>
@@ -57,7 +60,7 @@ export default function InventoryPage() {
       </div>
       {series && (
         <section className="card" aria-labelledby="mv-h">
-          <h2 id="mv-h">Movements: {series.med} at {series.loc} (last 30 days)</h2>
+          <h2 id="mv-h" ref={movements} tabIndex={-1}>Movements: {series.med} at {series.loc} (last 30 days)</h2>
           {mov.error && <ErrorBanner message={mov.error} onRetry={mov.reload} />}
           {mov.loading && !mov.data && <Loading />}
           {mov.data && (

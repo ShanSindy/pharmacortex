@@ -262,11 +262,13 @@ export default function HuddlePage() {
         <>
           <div className="toolbar"><LocationSelect value={location} onChange={setLocation} only={locations} allLabel="All my locations" /></div>
           <RoleHere access={who.error ? undefined : who.data} location={location} />
+          <div className="grid-2">
+            <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
+            <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
+            <TaskSummary key={`urgent:${key}`} who={who} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
+            <TaskSummary key={`unowned:${key}`} who={who} title="Unfinished tasks with no owner" filter={{ unowned: "true" }} query="unowned" location={location} none="No unfinished task is without an owner" />
+          </div>
           {(location ? [location] : locations).map((l) => <SinceHandoff key={`since:${l}:${who.mine}:${round}`} location={l} who={who} />)}
-          <TaskSummary key={`escalated:${key}`} who={who} title="Escalations waiting" filter={{ escalated: "true" }} query="escalated" location={location} none="No escalation is waiting" />
-          <TaskSummary key={`overdue:${key}`} who={who} title="Overdue tasks" filter={{ overdue: "true" }} query="overdue" location={location} none="Nothing is overdue" />
-          <TaskSummary key={`urgent:${key}`} who={who} title="Urgent tasks" filter={{ priority: "urgent" }} query="" location={location} none="No unfinished urgent task" />
-          <TaskSummary key={`unowned:${key}`} who={who} title="Unfinished tasks with no owner" filter={{ unowned: "true" }} query="unowned" location={location} none="No unfinished task is without an owner" />
           <TeamWork key={`work:${key}:${round}`} who={who} location={location} />
           <Handoffs key={key} location={location} who={who} onChanged={() => setRound((r) => r + 1)} />
         </>

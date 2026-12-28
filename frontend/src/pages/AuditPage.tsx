@@ -26,7 +26,7 @@ export default function AuditPage() {
           { key: "username", header: "User", render: (r) => r.username ?? "—" }, { key: "action", header: "Action", render: (r) => <code>{r.action}</code> },
           { key: "outcome", header: "Outcome", render: (r) => <Badge tone={r.outcome === "ok" ? "ok" : r.outcome === "fallback" ? "neutral" : "critical"}>{r.outcome}</Badge> },
           { key: "entity", header: "Entity", render: (r) => (r.entity ? `${r.entity}${r.entity_id ? ` #${r.entity_id}` : ""}` : "—") },
-          { key: "detail", header: "Detail", render: (r) => (r.detail ? <code className="detail">{JSON.stringify(r.detail)}</code> : "—") },
+          { key: "detail", header: "Detail", render: (r) => (r.detail && Object.keys(r.detail).length ? <code className="detail">{JSON.stringify(r.detail)}</code> : "—") },
         ]} />
       )}
     </div>

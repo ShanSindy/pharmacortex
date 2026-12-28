@@ -123,10 +123,10 @@ export function OverviewPage() {
             {data.outstanding_orders && <Stat label="Open purchase orders" value={data.outstanding_orders.open_orders} hint={`${data.outstanding_orders.open_units} units; ${data.outstanding_orders.overdue_orders} past expected date`} />}
             <Stat label="Medications · locations" value={`${data.medications} · ${data.locations}`} />
           </section>
-          <RecordedWork />
-          {data.review_queue && <ReviewQueueCard q={data.review_queue} />}
-          {data.records && <Records r={data.records} />}
-          <ForecastReliability />
+          <div className="grid-2">
+            <RecordedWork />
+            {data.review_queue && <ReviewQueueCard q={data.review_queue} />}
+          </div>
           <div className="grid-2">
             <section className="card" aria-labelledby="top-so">
               <h2 id="top-so">Highest stockout risk</h2>
@@ -148,6 +148,8 @@ export function OverviewPage() {
               <p><Link to="/inventory">Inventory and lots</Link></p>
             </section>
           </div>
+          {data.records && <Records r={data.records} />}
+          <ForecastReliability />
           <p className="muted small"><Badge tone="info">Note</Badge> {data.note}</p>
         </>
       )}

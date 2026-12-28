@@ -55,7 +55,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <p id={`nav-${group}`} className="nav-title">{group}</p>
             <ul aria-labelledby={`nav-${group}`}>
               {navFor(user.role).filter((n) => n.group === group).map((n) => (
-                <li key={n.path}><NavLink to={n.path} end={n.path === "/"} className={({ isActive }) => (isActive ? "navlink active" : "navlink")}>{n.label}</NavLink></li>
+                <li key={n.path}><NavLink to={n.path} end={n.path === "/"} className={({ isActive }) => (isActive ? "navlink active" : "navlink")}
+                  onClick={() => { if (menuOpen) { setMenuOpen(false); mainRef.current?.focus(); } }}>{n.label}</NavLink></li>
               ))}
             </ul>
           </div>

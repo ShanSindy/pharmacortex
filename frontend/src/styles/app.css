@@ -120,42 +120,53 @@ th.num .th-sort { justify-content: flex-end; }
 .sort-mark { color: var(--text-muted); font-size: 0.75em; }
 .empty-cell { text-align: left !important; color: var(--text-muted); padding: var(--s5) !important; }
 .cell { min-width: 0; max-width: 100%; }
-.table-stack .btn { white-space: normal; text-align: left; overflow-wrap: anywhere; }   /* a long title wraps instead of pushing later columns off screen */
-@media (min-width: 601px) { .table-stack .btn { min-width: 9rem; } }
+.table-stack td[data-label="Task"] .btn { white-space: normal; text-align: left; overflow-wrap: anywhere; }   /* a long title wraps instead of pushing later columns off screen */
+@media (min-width: 601px) { .table-stack td[data-label="Task"] .btn { min-width: 9rem; } }
 /* a long list on a large screen keeps its column headings in sight by scrolling in its own box; everywhere else the page does the scrolling */
-@media (min-width: 1200px) and (min-height: 700px) { .table-wrap.table-long { max-height: 75vh; overflow: auto; } }
+@media (min-width: 1340px) and (min-height: 700px) { .table-wrap.table-long { max-height: 75vh; overflow: auto; } }
 @container (max-width: 720px) {
-  .table-stack, .table-stack caption, .table-stack thead, .table-stack tbody, .table-stack td { display: block; }
-  .table-stack thead tr { display: flex; overflow-x: auto; }                   /* the sort buttons stay usable above the rows, in one line */
-  .table-stack thead th { position: static; flex: none; }
-  .table-stack thead .th-sort { white-space: nowrap; }
-  .table-stack tbody tr { display: block; padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
-  .table-stack td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s2); justify-items: start; text-align: left; border: 0; padding: var(--s1) var(--s3); overflow-wrap: anywhere; }
-  .table-stack td[data-label]::before { content: attr(data-label); font-weight: 600; color: var(--text-muted); }
-  .table-stack td.empty-cell { display: block; }
-  .table-stack .btn { min-width: 0; }
+  .table-stack.cols-six, .table-stack.cols-six caption, .table-stack.cols-six thead, .table-stack.cols-six tbody, .table-stack.cols-six td { display: block; }
+  .table-stack.cols-six thead tr { display: flex; flex-wrap: wrap; }                   /* the sort buttons stay usable above the rows */
+  .table-stack.cols-six thead th { position: static; flex: 0 1 auto; min-width: 0; }
+  .table-stack.cols-six thead .th-sort { white-space: normal; }
+  .table-stack.cols-six tbody tr { display: block; padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
+  .table-stack.cols-six td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s2); justify-items: start; text-align: left; border: 0; padding: var(--s1) var(--s3); overflow-wrap: anywhere; }
+  .table-stack.cols-six td[data-label]::before { content: attr(data-label); font-weight: 600; color: var(--text-muted); }
+  .table-stack.cols-six td.empty-cell { display: block; }
+  .table-stack.cols-six .btn { min-width: 0; }
+}
+@container (max-width: 500px) {
+  .table-stack.cols-few, .table-stack.cols-few caption, .table-stack.cols-few thead, .table-stack.cols-few tbody, .table-stack.cols-few td { display: block; }
+  .table-stack.cols-few thead tr { display: flex; flex-wrap: wrap; }                   /* the sort buttons stay usable above the rows */
+  .table-stack.cols-few thead th { position: static; flex: 0 1 auto; min-width: 0; }
+  .table-stack.cols-few thead .th-sort { white-space: normal; }
+  .table-stack.cols-few tbody tr { display: block; padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
+  .table-stack.cols-few td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s2); justify-items: start; text-align: left; border: 0; padding: var(--s1) var(--s3); overflow-wrap: anywhere; }
+  .table-stack.cols-few td[data-label]::before { content: attr(data-label); font-weight: 600; color: var(--text-muted); }
+  .table-stack.cols-few td.empty-cell { display: block; }
+  .table-stack.cols-few .btn { min-width: 0; }
 }
 @container (max-width: 900px) {
   .table-stack.cols-mid, .table-stack.cols-mid caption, .table-stack.cols-mid thead, .table-stack.cols-mid tbody, .table-stack.cols-mid td { display: block; }
-  .table-stack.cols-mid thead tr { display: flex; overflow-x: auto; }                   /* the sort buttons stay usable above the rows, in one line */
-  .table-stack.cols-mid thead th { position: static; flex: none; }
-  .table-stack.cols-mid thead .th-sort { white-space: nowrap; }
+  .table-stack.cols-mid thead tr { display: flex; flex-wrap: wrap; }                   /* the sort buttons stay usable above the rows */
+  .table-stack.cols-mid thead th { position: static; flex: 0 1 auto; min-width: 0; }
+  .table-stack.cols-mid thead .th-sort { white-space: normal; }
   .table-stack.cols-mid tbody tr { display: block; padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
   .table-stack.cols-mid td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s2); justify-items: start; text-align: left; border: 0; padding: var(--s1) var(--s3); overflow-wrap: anywhere; }
   .table-stack.cols-mid td[data-label]::before { content: attr(data-label); font-weight: 600; color: var(--text-muted); }
-  .table-stack.cols-mid td.empty-cell { display: block; }
+  .table-stack.cols-mid td.empty-cell { display: block; grid-column: 1 / -1; }
   .table-stack.cols-mid .btn { min-width: 0; }
   .table-stack.cols-mid tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 }
 @container (max-width: 1320px) {
   .table-stack.cols-wide, .table-stack.cols-wide caption, .table-stack.cols-wide thead, .table-stack.cols-wide tbody, .table-stack.cols-wide td { display: block; }
-  .table-stack.cols-wide thead tr { display: flex; overflow-x: auto; }                   /* the sort buttons stay usable above the rows, in one line */
-  .table-stack.cols-wide thead th { position: static; flex: none; }
-  .table-stack.cols-wide thead .th-sort { white-space: nowrap; }
+  .table-stack.cols-wide thead tr { display: flex; flex-wrap: wrap; }                   /* the sort buttons stay usable above the rows */
+  .table-stack.cols-wide thead th { position: static; flex: 0 1 auto; min-width: 0; }
+  .table-stack.cols-wide thead .th-sort { white-space: normal; }
   .table-stack.cols-wide tbody tr { display: block; padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
   .table-stack.cols-wide td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s2); justify-items: start; text-align: left; border: 0; padding: var(--s1) var(--s3); overflow-wrap: anywhere; }
   .table-stack.cols-wide td[data-label]::before { content: attr(data-label); font-weight: 600; color: var(--text-muted); }
-  .table-stack.cols-wide td.empty-cell { display: block; }
+  .table-stack.cols-wide td.empty-cell { display: block; grid-column: 1 / -1; }
   .table-stack.cols-wide .btn { min-width: 0; }
   .table-stack.cols-wide tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 }
@@ -223,6 +234,7 @@ th.num .th-sort { justify-content: flex-end; }
 /* Touch screens: every standalone control is at least 44 px tall (WCAG 2.5.5, platform guidance); desktop density is unchanged.
    Kept last so it overrides the component rules above. */
 @media (pointer: coarse) {
+  .topbar .btn { min-width: 44px; }
   .btn, .btn-small, .chip, input, select, textarea, summary, .check { min-height: 44px; }
   .navlink { min-height: 44px; display: flex; align-items: center; }
   input, select, textarea { font-size: 1rem; }                 /* smaller text makes iOS zoom the page on focus */
@@ -239,3 +251,12 @@ form.card > .field { margin-top: var(--s2); }
 .card .table-wrap { border-inline: 0; border-radius: 0; }
 .table-wrap + .table-wrap { margin-top: var(--s4); }
 .state-empty { padding: var(--s3); }
+
+/* page hierarchy */
+.login-title { display: flex; align-items: center; gap: var(--s2); }
+.page form.ask { max-width: 900px; }
+.page .grid-2 { align-items: start; }
+
+/* inside the scrolling wrapper an outset ring is cut off: draw it within the sort button */
+.th-sort:focus-visible { outline-offset: -3px; }
+.table-stack thead tr { background: var(--surface-2); }

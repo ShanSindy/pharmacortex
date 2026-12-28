@@ -26,7 +26,7 @@ export function LoginPage() {
   return (
     <main className="login" id="main">
       <form className="login-card" onSubmit={submit} noValidate aria-describedby="login-note">
-        <h1>PharmaCortex</h1>
+        <h1 className="login-title"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" className="brand-mark" /><path d="M8 12h8M12 8v8" className="brand-cross" /></svg>PharmaCortex</h1>
         <p className="muted" id="login-note">Pharmacy operations intelligence on synthetic data. Advisory only; not clinical software.</p>
         {notice && <div className="banner banner-info" role="status"><Icon name="info" /> {notice}</div>}
         {error && <div className="banner banner-error" role="alert"><Icon name="alert" /> {error}</div>}

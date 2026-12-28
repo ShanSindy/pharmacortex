@@ -114,11 +114,14 @@ export default function RecommendationsPage() {
             { key: "current_stockout_p_7d", header: "Stockout risk estimate (7 days)", numeric: true, sortValue: (r) => r.current_stockout_p_7d ?? -1,
               render: (r) => stockoutText(r) },
             { key: "readiness", header: "Readiness", render: (r) => { const s = readinessSummary(r.readiness); return <Badge tone={s.tone}>{s.text}</Badge>; } },
-            { key: "status", header: "Status", render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
-            { key: "reviewed_by", header: "Reviewer", render: (r) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },
             { key: "created_at", header: "Created", render: (r) => when(r.created_at) },
-            { key: "reviewed_at", header: "Reviewed", render: (r) => when(r.reviewed_at) },
-            { key: "review_note", header: "Review note", render: (r) => r.review_note ?? "—" },
+            // a row still waiting for review has no reviewer: when every listed row is waiting, those columns say nothing
+            ...(status === "pending" && rows.every((r) => r.status === "pending") ? [] : [
+              { key: "status", header: "Status", render: (r: Recommendation) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
+              { key: "reviewed_by", header: "Reviewer", render: (r: Recommendation) => r.reviewed_by ? <span title={r.review_note ?? ""}>{r.reviewed_by}</span> : "—" },
+              { key: "reviewed_at", header: "Reviewed", render: (r: Recommendation) => when(r.reviewed_at) },
+              { key: "review_note", header: "Review note", render: (r: Recommendation) => r.review_note ?? "—" },
+            ]),
             { key: "task", header: "Follow-up", render: (r: Recommendation) => <Link to={`/tasks${qs({ location: r.location_id, recommendation: r.id, med: r.med_id })}`} aria-label={`Raise task for ${r.med_id} at ${r.location_id}`}>Raise task</Link> },
             ...(analyst ? [{ key: "act", header: "Action", render: (r: Recommendation) => r.status === "pending"
               ? <button type="button" className="btn btn-small" aria-label={`Review ${r.med_id} at ${r.location_id}`} onClick={() => { setMsg(null); setActive(r); }}>Review</button> : "—" }] : []),
