@@ -19,8 +19,12 @@ Apache-2.0 can include MIT, BSD, ISC, PSF and Apache-2.0 dependencies without co
 ## Development tooling (root `package.json`)
 The root `package-lock.json` pins Ruflo, an optional development tool that the application neither imports nor ships. Its tree (748 entries,
 including optional and platform variants) is mostly MIT and Apache-2.0, and also has LGPL-3.0 (the `sharp`/libvips binaries), MPL-2.0 and a few
-entries with no license field. No package from it is committed, so it does not restrict the license of this repository's code; review it before
-redistributing an installed `node_modules`.
+entries with no license field. It also includes `@anthropic-ai/claude-agent-sdk`, whose license field says only "SEE LICENSE IN README.md" and is not an open-source identifier.
+CI's `npm audit` covers `frontend/`, not this root tree. `node_modules` is not committed; review these before redistributing an installed copy.
+
+**Committed third-party files.** `docs/ruflo-init-originals/` holds files that `ruflo init` generated (skills, settings and a `CLAUDE.md`), kept as
+evidence. Ruflo is MIT-licensed, and no copy of its notice accompanies them. Before adding a project license, either add that notice or remove the
+copies; otherwise the project license would appear to cover them.
 
 ## Contributor guidance and security reporting
 `CONTRIBUTING.md` and `SECURITY.md` state the ground rules (synthetic data only, read-only assistant, evaluation integrity), the checks to run and

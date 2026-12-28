@@ -4,9 +4,9 @@ PharmaCortex is a synthetic-data prototype that is not deployed anywhere by this
 
 ## Reporting a vulnerability
 Please do not describe a vulnerability in a public issue or pull request. GitHub private vulnerability reporting is **not currently enabled** on
-this repository, so there is no private form to submit. Open an issue that says only that you have a security report and asks for a private
-channel, without any detail, and wait for the maintainer. If the repository's Security tab offers "Report a vulnerability", use that instead.
-No response time is promised.
+this repository. If the repository's Security tab offers "Report a vulnerability", use it. Otherwise open an issue that says only that you have a
+security report and asks for a private channel, without any detail, and wait for the maintainer to arrange one. Do not open a pull request that
+fixes or demonstrates an unfixed vulnerability either. No response time is promised.
 
 Never include real patient, pharmacy or employer data, or real credentials, in a report.
 

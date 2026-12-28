@@ -6,7 +6,8 @@ contributions must keep it that way.
 **No license has been chosen yet.** There is no `LICENSE` file, so the code is not licensed for reuse or redistribution. Until the maintainer
 chooses one, please open an issue before preparing a change.
 
-Report vulnerabilities as described in `SECURITY.md`, not in an ordinary issue.
+Report vulnerabilities as described in `SECURITY.md`, not in an ordinary issue or pull request. The pull request description below applies to
+hardening work and to fixes agreed with the maintainer; it is not a place to disclose an unfixed vulnerability.
 
 ## Ground rules
 - No real patient, employer or pharmacy data, ever, in code, tests, fixtures, screenshots, issues or pull requests.
@@ -17,7 +18,8 @@ Report vulnerabilities as described in `SECURITY.md`, not in an ordinary issue.
 - The default recommendation policy changes only through the protocol in `docs/candidate-selection-protocol.md`.
 
 ## Setup and checks
-Setup, ports, test databases and what CI runs are in `docs/operations.md`. Before opening a pull request, run the checks that cover your change:
+Setup, ports, test databases and what CI runs are in `docs/operations.md`. Use the project's virtual environment. Before opening a pull request,
+run `python tools/check.py --full`; page changes also need the browser and accessibility suite, which CI runs. The individual checks are:
 `python -m ruff check src tests tools evals experiments`, `python -m mypy src`, `python -m pytest -q`, and in `frontend/` `npm test`,
 `npx --no-install tsc --noEmit -p .` and `npm run build` (in Windows PowerShell use `npm.cmd` and `npx.cmd`).
 
