@@ -24,7 +24,7 @@ Scope of 1.0: the synthetic-data portfolio release of PharmaCortex. It is **not*
 
 ## C. Owner decisions (not engineering tasks)
 - [ ] Licence (Apache-2.0 recommended; `docs/open-source-owner-decisions.md`), added by the owner if chosen
-- [ ] Private vulnerability reporting enabled or not (repository setting); `SECURITY.md` and `CONTRIBUTING.md` (held PR #61)
+- [ ] Private vulnerability reporting enabled or not (repository setting); `SECURITY.md` and `CONTRIBUTING.md` reviewed
 - [ ] The assistant's role in 1.0. Recommended: ship it optional and labelled experimental (first `qwen3:8b` development measurement: 69.1% / 77.5% grounded correctness, `docs/local-model-qwen3-8b-failure-analysis.md`); the alternative is to disable it by default. The numeric criteria for making it a default feature are the owner's
 - [ ] Whether the frozen assistant evaluation runs (separate authorization, after the shared runtime is free and a bounded development-only correction cycle); sealed seeds 9401-9403 stay sealed
 - [ ] Release notes wording reviewed; no endorsement, clinical, regulatory or production claim
