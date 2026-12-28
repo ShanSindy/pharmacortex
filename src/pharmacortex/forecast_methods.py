@@ -46,7 +46,8 @@ def ets_weekly(W: pd.DataFrame, h: int, alpha: float = 0.1) -> pd.DataFrame:
     for t in range(T):
         f_today = fac[t, dow[t], :]
         x = arr[t] / np.where(f_today > 0.05, f_today, 1.0)
-        level = np.where(np.isnan(level), x, alpha * x + (1 - alpha) * level)
+        upd = np.where(np.isnan(level), x, alpha * x + (1 - alpha) * level)
+        level = np.where(np.isnan(x), level, upd)          # an unknown day (NaN) leaves the level as it was: it is neither zero nor a reason to restart
         lv[t] = level
     return pd.DataFrame(lv * _future_mult(W, h), index=W.index, columns=W.columns)
 
@@ -61,17 +62,18 @@ def croston(W: pd.DataFrame, h: int, alpha: float = 0.1, variant: str = "sba") -
     out = np.full((T, S), np.nan)
     for t in range(T):
         d = arr[t]
-        nz = d > 0
+        known = ~np.isnan(d)                  # unknown days (NaN) are skipped: they say nothing about the demand interval or size
+        nz = known & (d > 0)
         if variant == "tsb":
             prob = (d > 0).astype(float)
-            p = np.where(np.isnan(p), np.maximum(prob, 0.05), p + alpha * (prob - p))
+            p = np.where(known, np.where(np.isnan(p), np.maximum(prob, 0.05), p + alpha * (prob - p)), p)
             z = np.where(nz, np.where(np.isnan(z), d, z + alpha * (d - z)), z)
             out[t] = p * np.nan_to_num(z, nan=0.0)
         else:
             new_z = np.where(np.isnan(z), d, z + alpha * (d - z))
             new_p = np.where(np.isnan(p), q, p + alpha * (q - p))
             z = np.where(nz, new_z, z); p = np.where(nz, new_p, p)
-            q = np.where(nz, 1.0, q + 1)
+            q = np.where(nz, 1.0, np.where(known, q + 1, q))
             est = np.nan_to_num(z / np.where(p > 0, p, 1), nan=0.0)
             out[t] = est * (1 - alpha / 2) if variant == "sba" else est
     return pd.DataFrame(out, index=W.index, columns=W.columns)
@@ -90,5 +92,5 @@ def moving_average(W: pd.DataFrame, h: int, window: int = 28) -> pd.DataFrame:
 def robust_ma(W: pd.DataFrame, h: int, window: int = 28) -> pd.DataFrame:
     """Moving average after clipping each value at the trailing median + 5*MAD-scale (reduces spike contamination)."""
     med = W.rolling(window, min_periods=14).median()
-    clipped = W.where(W <= med * 2.5 + 8, med * 2.5 + 8)
+    clipped = W.where(W.isna() | (W <= med * 2.5 + 8), med * 2.5 + 8)      # unknown days stay unknown (a NaN fails the comparison and was being replaced by the cap)
     return clipped.rolling(window, min_periods=14).mean()

@@ -52,3 +52,45 @@ def test_the_command_line_exit_codes(tmp_path):
     good.mkdir()
     ok = subprocess.run([sys.executable, str(Path(repo_guard.__file__)), "--repo", str(make(good, GOOD_REMOTE, GOOD_EMAIL))], capture_output=True, text=True)
     assert ok.returncode == 0 and "OK root=" in ok.stdout
+
+
+def committed(tmp_path: Path) -> Path:
+    repo = make(tmp_path, GOOD_REMOTE, GOOD_EMAIL)
+    subprocess.run(["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "x"], check=True, capture_output=True)
+    return repo
+
+
+@pytest.mark.parametrize("args", [["remote", "set-url", "--push", "origin", "https://github.com/Other/x.git"],
+                                  ["remote", "set-url", "--add", "origin", "https://github.com/Other/x.git"],
+                                  ["config", "url.https://github.com/Other/.pushInsteadOf", "https://github.com/ShanSindy/"]])
+def test_a_push_that_would_go_elsewhere_is_refused(tmp_path, args):
+    repo = make(tmp_path, GOOD_REMOTE, GOOD_EMAIL)
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    assert any("URL" in p for p in repo_guard.check(repo))
+
+
+def test_an_inherited_git_dir_is_refused_and_not_followed(tmp_path, monkeypatch):
+    here, there = tmp_path / "here", tmp_path / "there"
+    here.mkdir()
+    there.mkdir()
+    make(here, "https://github.com/Other/x.git", GOOD_EMAIL)
+    make(there, GOOD_REMOTE, GOOD_EMAIL)
+    monkeypatch.setenv("GIT_DIR", str(there / ".git"))
+    found = repo_guard.check(here)
+    assert any("GIT_DIR" in p for p in found) and any("URL" in p for p in found)
+
+
+def test_head_and_cleanliness_are_checked_when_asked(tmp_path):
+    repo = committed(tmp_path)
+    head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    assert repo_guard.check(repo, expect=head, clean=True) == []
+    (repo / "stray.txt").write_text("x", encoding="utf-8")
+    assert any("HEAD" in p for p in repo_guard.check(repo, expect="0" * 40)) and any("clean" in p for p in repo_guard.check(repo, clean=True))
+
+
+def test_the_command_line_refuses_a_plain_folder_inside_a_repository(tmp_path):
+    """The incident: git run in a leftover folder resolves upward and acts on the checkout around it."""
+    leftover = committed(tmp_path) / "leftover"
+    leftover.mkdir()
+    out = subprocess.run([sys.executable, str(Path(repo_guard.__file__)), "--repo", str(leftover)], capture_output=True, text=True)
+    assert out.returncode == 3 and "repository root" in out.stderr

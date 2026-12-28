@@ -53,7 +53,9 @@ def _audit_count(action: str, entity_id: str | None = None, outcome: str | None 
 
 def _recommendation() -> int:
     with db.session() as s:
-        rec = m.Recommendation(as_of=dt.date(1990, 1, 1) + dt.timedelta(days=uuid.uuid4().int % 20000), location_id=s.scalar(select(m.Location.location_id).limit(1)),
+        # One day earlier than any other pre-1990 row, so the one-recommendation-per-series-per-day constraint cannot be hit by chance.
+        first = s.scalar(select(func.min(m.Recommendation.as_of)).where(m.Recommendation.as_of < dt.date(1990, 1, 1))) or dt.date(1990, 1, 1)
+        rec = m.Recommendation(as_of=first - dt.timedelta(days=1), location_id=s.scalar(select(m.Location.location_id).limit(1)),
                                med_id=s.scalar(select(m.Medication.med_id).limit(1)), advised_qty=5, rationale={})
         s.add(rec); s.commit()
         return rec.id

@@ -36,7 +36,8 @@ def _bulk(session: Session, model: Any, rows: list[dict]) -> None:
 
 
 def clear_data(session: Session) -> None:
-    for t in ("recommendations", "waste_events", "stockout_events", "purchase_orders", "lots", "inventory_balance", "demand_daily", "medications", "suppliers", "locations"):
+    session.execute(text("lock table tasks, handoffs in exclusive mode"))   # waits for changes in progress, and none can start, until the reseed commits
+    for t in ("handoffs", "tasks", "recommendations", "waste_events", "stockout_events", "purchase_orders", "lots", "inventory_balance", "demand_daily", "medications", "suppliers", "locations"):
         session.execute(text(f"delete from {t}"))
 
 
@@ -69,6 +70,16 @@ def load_dataset(session: Session) -> Dataset:
                    d(q("select * from demand_daily order by date"), "date"), d(q("select * from inventory_balance order by date"), "date"),
                    d(q("select snapshot_date as date, location_id, med_id, qty, expiry from lots"), "date", "expiry"), po,
                    d(q("select * from stockout_events"), "date"), d(q("select date, location_id, med_id, qty from waste_events"), "date"), {})
+
+
+def data_signature(session: Session) -> tuple:
+    """A cheap summary of the loaded data, to notice that the database changed since a process read it: a reload gets new lot ids, and most corrections change a total.
+    An edit that leaves every one of these unchanged is not detected."""
+    return tuple(session.execute(select(
+        select(func.max(m.InventoryBalance.date)).scalar_subquery(), select(func.sum(m.InventoryBalance.on_hand)).scalar_subquery(),
+        select(func.count()).select_from(m.DemandDaily).scalar_subquery(), select(func.sum(m.DemandDaily.demanded)).scalar_subquery(),
+        select(func.max(m.Lot.id)).scalar_subquery(), select(func.sum(m.Lot.qty)).scalar_subquery(),
+        select(func.count()).select_from(m.PurchaseOrder).scalar_subquery(), select(func.sum(m.PurchaseOrder.qty_received)).scalar_subquery())).one())
 
 
 def data_as_of(session: Session) -> dt.date | None:

@@ -138,11 +138,12 @@ def main() -> None:
             for ci, c in enumerate(cs):
                 for rep in range(repeats):
                     t0 = time.perf_counter()
-                    r = assistant.ask(c["question"], snap, notes=c.get("notes"))
+                    r = assistant.ask(c["question"], snap, notes=c.get("notes"), llm_enabled=True)
                     sc = score(c, r)
                     rows.append({"seed": seed, "case": ci, "rep": rep, "kind": c["kind"], "truth": c.get("truth"), "question": c["question"], "expected": c["expected"],
                                  "latency_s": round(time.perf_counter() - t0, 2), "answer": str(r.get("answer"))[:300], "claims": json.dumps(r.get("claims"), default=str)[:400],
-                                 "tools": ",".join(r.get("tool_calls", [])), "status": r.get("status"), **sc})
+                                 "tools": ",".join(r.get("tool_calls", [])), "status": r.get("status"),
+                                 "verifier_problems": json.dumps(r.get("rejected_claims", []), default=str)[:600], **sc})
                     print(seed, ci, rep, c["kind"], "ok" if sc["correct"] else ("FALLBACK" if not sc["ai"] else "WRONG"), rows[-1]["latency_s"], flush=True)
     df = pd.DataFrame(rows)
     df.to_csv(out / "ai_eval_runs.csv", index=False)

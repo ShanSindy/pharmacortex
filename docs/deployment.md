@@ -34,6 +34,23 @@ All services use `restart: "no"`, project name `pharmacortex`, and project-prefi
 7. `docker compose -f deploy/compose.yaml down` (keeps volumes) and `down -v` only when the data may be discarded.
 Record results in docs/progress.md.
 
+## Migration 0008 (discrepancy resolutions): upgrade and rollback
+Back up first. 0008 only adds a table, so upgrading changes no existing row, and a failed upgrade leaves the database at 0007. Migrate before starting the new
+application: it cannot open a discrepancy task without the table. Rolling back:
+- **Application only, keeping schema 0008:** the previous application works against it and the resolutions stay, but its `alembic upgrade head` **fails**, because
+  that release does not know revision 0008. Both documented start-ups run it first (Compose's `migrate` service and `tools/demo.py`), so start the previous `api`
+  without the migration step (Compose: `up -d --no-deps api` with `db` already healthy; not drilled). That release does not know resolutions: an owner or creator
+  who is not a supervisor can again reopen a resolved task.
+- **`alembic downgrade 0007`:** run it with the **new** release, after stopping the application (the old release lacks the file). It drops the table **and every
+  resolution**; tasks, history and audit entries remain.
+- **Restoring a backup** taken before the upgrade returns schema 0007 and also discards everything recorded since it was taken.
+
+None of these is a lossless rollback: each keeps an application that cannot run its usual start-up, or discards recorded data. Prefer to fix and roll forward on
+0008, and keep a backup taken before any upgrade.
+
+Drilled on throwaway local databases on 2026-12-27 (forced failure part way, `pg_dump -Fc` and restore with `--no-owner --role=pharmacortex_owner`, restore of a 0007
+backup then upgrade, downgrade and upgrade): data and the append-only privileges were as expected each time. Not drilled on a container deployment.
+
 ## Verification results (macOS, 2026-12-14)
 Host: MacBook Pro, Apple M6, 32 GB, macOS 27.2.1. Engine: Colima 0.10.3 (Lima 2.3.1, Apple Virtualization.framework, 4 CPU / 6 GB / 40 GB VM)
 running Docker Engine 29.5.2 (arm64); Docker CLI 29.10.2 and Compose 5.8.1, all project-local under `.local/` (`tools/docker_mac.sh`).
@@ -50,6 +67,7 @@ This Mac had no other Docker workloads, so the Windows-era blocker (engine start
 | Authentication and roles | no token / tampered token 401; viewer and analyst 403 on audit, analyst 403 on model registration, viewer 403 on generating recommendations; admin 200 |
 | Frontend + backend | Playwright + axe suite against `http://127.0.0.1:8180`: 12/12 passed (axe 0 violations on 11 pages in both themes), before and after the role fix |
 | Model registry | `cli train-model` in the container (test WAPE 0.138, interval coverage 0.795), registered via the API, all 4 gate checks passed, promoted; forecasts cite the active version; a second version promoted, then rollback restored v1; non-schema configuration rejected (422); every step audited |
+| AI off by default | the application calls the model only with `PHARMACORTEX_ASSISTANT_LLM=on`; a deployment that runs a model service must set it (the Compose file passes it through from the shell; statically edited, not run) |
 | AI unavailable | with no model reachable, the assistant returned the labelled deterministic summary (e2e test 8) |
 | Local AI | `deploy/compose.macos.yaml` points the api at the native Metal Ollama via `host.docker.internal:11437`; the container reached Ollama 0.40.22 while Ollama stayed bound to host 127.0.0.1. Model results: docs/ai-evaluation.md |
 | Backup and restore | `pg_dump -Fc` from the running stack (872 KB); restored into a new database created by the admin role and owned by the app role; row counts identical in all 14 tables and MD5 of ordered rows identical for `demand_daily`, `lots` and `audit_log`; scratch database dropped |

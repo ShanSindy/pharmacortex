@@ -5,12 +5,13 @@ Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Py
 
 ## First-time setup
 1. Python 3.14 venv: `python -m venv .venv`, then `PY -m pip install --require-hashes -r requirements-lock.txt` (exact versions and file hashes) and `PY -m pip install -e .`.
-2. Frontend: `cd frontend && npm ci` (`.npmrc`: exact versions, install scripts disabled), then `npm run build`.
+2. Frontend: `cd frontend && npm ci` (`.npmrc`: exact versions, install scripts disabled), then `npm run build`. In Windows PowerShell write `npm.cmd` where script files are not allowed, and run the commands one at a time (Windows PowerShell 5.1 does not accept `&&`).
 3. Database: `PY tools/dev_db.py start` creates `.local/pg16` (PostgreSQL 16, 127.0.0.1:54329, SCRAM), the database `pharmacortex` and two roles: `pharmacortex_owner` owns the schema and runs migrations; `pharmacortex_app` is the runtime role and owns nothing (`deploy/initdb/roles.psql`, via `tools/db_roles.py`). Each start re-applies the role script, which also upgrades a database created before the split. Note: the script's `REASSIGN OWNED` also hands over any *other* database in the same cluster that the runtime role owned (a shared object), but not the tables inside it; run the role script in each such database before using it (`tools/dev_db.py` does this for `pharmacortex`, `pharmacortex_test` and restore targets). Secrets are generated into `.local/secrets` (git-ignored).
-4. Schema and data: `PY -m alembic upgrade head` (connects as `pharmacortex_owner`; set `PHARMACORTEX_MIGRATION_DATABASE_URL` for another server; it refuses to run as the runtime role), then `PY -m pharmacortex.cli seed` (synthetic data, default seed 2026; runs as the runtime role).
+4. Schema and data: `PY -m alembic upgrade head` (connects as `pharmacortex_owner`; set `PHARMACORTEX_MIGRATION_DATABASE_URL` for another server; it refuses to run as the runtime role), then `PY -m pharmacortex.cli seed` (synthetic data, default seed 2026; runs as the runtime role). A seed replaces the data and **deletes all operational tasks and their history**.
 5. Users: `PHARMACORTEX_NEW_PASSWORD=<pw> PY -m pharmacortex.cli create-user <name> viewer|analyst|admin` (or omit the variable to be prompted).
-6. Optional forecasting model: `PY -m pharmacortex.cli train-model --out .local/router.json`, then register and promote it as an admin on the Models page (paste the JSON) or via `POST /api/models` and `POST /api/models/{id}/promote`. Without it the API uses the built-in fallback forecaster with uncalibrated interval bounds.
-7. Optional local model: Ollama portable in `.local/ollama`, model `gpt-oss:20b` (docs/capability-matrix.md).
+6. Optional, for operational tasks: `PY -m pharmacortex.cli grant-tasks <name> LOC-A` adds a user to that location's task team, who may read and write its tasks (`--supervisor` to manage others' tasks; `revoke-tasks` removes; administrators need no grant). See [operational-tasks.md](operational-tasks.md).
+7. Optional forecasting model: `PY -m pharmacortex.cli train-model --out .local/router.json`, then register and promote it as an admin on the Models page (paste the JSON) or via `POST /api/models` and `POST /api/models/{id}/promote`. Without it the API uses the built-in fallback forecaster with uncalibrated interval bounds.
+8. Optional local model (experimental, **off by default**; the application calls it only with `PHARMACORTEX_ASSISTANT_LLM=on`): Ollama portable in `.local/ollama`, model `gpt-oss:20b` (docs/capability-matrix.md).
 
 ## Start (in this order)
 | Step | Command | Check |
@@ -18,9 +19,9 @@ Verified on Windows 11 (PowerShell execution policy unchanged; all tooling is Py
 | Database | `PY tools/dev_db.py start` | `PY tools/dev_db.py status` -> running |
 | Local model (optional) | `PY tools/ollama_ctl.py start` | `... status` -> running; loopback 127.0.0.1:11437 only |
 | App (API + UI) | `PY -m uvicorn pharmacortex.server:app --host 127.0.0.1 --port 8000` with `PYTHONPATH=src` | `http://127.0.0.1:8000/api/health` -> `{"status":"ok"}`; UI at `http://127.0.0.1:8000/` |
-| Frontend dev server (optional) | `cd frontend && npm run dev` | Vite proxies `/api` to 127.0.0.1:8000 |
+| Frontend dev server (optional) | `cd frontend && npm run dev` | Serves http://127.0.0.1:5183 (override with `PHARMACORTEX_UI_PORT`; fails if the port is taken). Vite proxies `/api` to 127.0.0.1:8000 |
 
-Without the local model the assistant still works: every answer is the labelled deterministic summary.
+Without the local model, or without `PHARMACORTEX_ASSISTANT_LLM=on`, the assistant still works: every answer is the labelled deterministic summary. The model is experimental and measured only on synthetic development cases.
 
 ## Stop (reverse order)
 Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, then `PY tools/dev_db.py stop` (fast shutdown, consistent).
@@ -40,6 +41,12 @@ Stop uvicorn (Ctrl+C or end the process), then `PY tools/ollama_ctl.py stop`, th
 | Browser + accessibility (axe) | start the app on 127.0.0.1:8000, then `cd frontend && npx playwright test`. Global setup **re-seeds the synthetic data in the dev database** (recommendations are cleared; users, audit log and model versions are kept); set `PHARMACORTEX_E2E_NO_RESEED=1` to skip. Uses the system Microsoft Edge channel. Screenshots: `PHARMACORTEX_SHOTS=../docs/screenshots`. |
 | Dependency audit | `npm audit` (frontend), `PY -m pip_audit -r requirements-lock.txt` |
 | AI evaluation | development: `evals/ai_eval.py`; frozen hold-out v1 has been run and refuses to run again (evals/holdout/SPEC.md) |
+
+### Before pushing
+1. `git fetch origin main` (the check compares against the main you last fetched), commit, then `PY tools/check.py && git push ...`. It refuses to run while anything is uncommitted or untracked, because the tests would then run against files you are not pushing (`--dirty` is for checks while working). Chain the push with `&&`, never `;` or a new line; `set -e` does not protect a line inside every shell wrapper.
+2. What runs: documentation runs only the tests that name it; a frontend change runs its type check, unit tests and build (and backend tests that read the changed file); everything else runs ruff, mypy and the whole backend suite, about five minutes; CI configuration and anything unrecognised run both sides.
+3. Before asking for review or merge: `PY tools/check.py --full`. For a page change, also run the browser tests (table above); this check never runs them.
+4. Stage files by name. A pass here does not install from the lock files or audit dependencies, and does not replace the required CI checks on the pull request.
 
 ### Test databases
 The tests migrate their database from scratch every session, so two checkouts on different migration revisions must not share one. `PY tools/dev_db.py test-db-name` prints this checkout's database: `pharmacortex_test` in the primary checkout (and in CI), `pharmacortex_test_<8 hex of the path>` in a linked `git worktree`. Set `PHARMACORTEX_TEST_DB_NAME=pharmacortex_test_<a-z0-9>` to give a second session in the same checkout its own. Only names matching `pharmacortex_test[_suffix]` are accepted, for both the local database and `PHARMACORTEX_TEST_DATABASE_URL` / `..._MIGRATION_DATABASE_URL`; until the database fixture runs, the runtime URL points at an unreachable sentinel, so a test cannot reach the operational `pharmacortex` database by mistake. `PY tools/dev_db.py drop-test-db <name>` drops a test database and refuses any other name. Nothing is dropped automatically; a leftover test database is only disk space, and it is re-migrated from scratch on its next use.

@@ -1,7 +1,8 @@
+import { BarCell } from "./BarCell";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AssistantAnswer } from "./AssistantAnswer";
+import { AssistantAnswer, friendlyReason } from "./AssistantAnswer";
 import { DataTable } from "./DataTable";
 import { ForecastChart } from "./ForecastChart";
 
@@ -62,5 +63,19 @@ describe("ForecastChart", () => {
     expect(screen.getByRole("img", { name: /forecast 4\.2 units per day/i })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /show data table/i }));
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+});
+
+describe("friendlyReason", () => {
+  it("says the language model is switched off when it was not opted in", () => {
+    expect(friendlyReason("language model disabled")).toMatch(/switched off \(it is experimental and optional\)/);
+  });
+});
+
+describe("a simulated probability", () => {
+  it("is never printed as a certain 0% or 100%", () => {
+    render(<><BarCell value={0} /><BarCell value={1} /></>);
+    expect(screen.getByText("<1%")).toBeInTheDocument();
+    expect(screen.getByText(">99%")).toBeInTheDocument();
   });
 });

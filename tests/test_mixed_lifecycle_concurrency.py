@@ -44,8 +44,10 @@ def _family(statuses: list[str]) -> tuple[str, list[int]]:
 def _recommendations(n: int) -> list[int]:
     with db.session() as s:
         loc, med = s.scalar(select(m.Location.location_id).limit(1)), s.scalar(select(m.Medication.med_id).limit(1))
-        rows = [m.Recommendation(as_of=dt.date(1980, 1, 1) + dt.timedelta(days=uuid.uuid4().int % 30000), location_id=loc, med_id=med, advised_qty=3, rationale={})
-                for _ in range(n)]
+        # Distinct days in a range no other test writes to (they use 1998 and later), so the one-recommendation-per-series-per-day constraint cannot be hit by chance.
+        first = s.scalar(select(func.min(m.Recommendation.as_of)).where(m.Recommendation.as_of < dt.date(1990, 1, 1))) or dt.date(1990, 1, 1)
+        rows = [m.Recommendation(as_of=first - dt.timedelta(days=i + 1), location_id=loc, med_id=med, advised_qty=3, rationale={})
+                for i in range(n)]
         s.add_all(rows); s.commit()
         return [r.id for r in rows]
 

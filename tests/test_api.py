@@ -204,8 +204,9 @@ def test_stockout_simulation_is_computed_once_per_loaded_snapshot(client, tokens
     """The Monte Carlo stockout estimate is deterministic for a snapshot, so repeated requests must reuse it; a data refresh must recompute."""
     from pharmacortex.api import db, services
     calls = []
-    real = services.stockout_probability
-    monkeypatch.setattr(services, "stockout_probability", lambda snap, loc, med: calls.append((loc, med)) or real(snap, loc, med))
+    from pharmacortex import risk_prob
+    real = risk_prob._compute_stockout_probability       # the memo now lives inside risk_prob.stockout_probability, so count actual computations
+    monkeypatch.setattr(risk_prob, "_compute_stockout_probability", lambda snap, loc, med, *a, **k: calls.append((loc, med)) or real(snap, loc, med, *a, **k))
     with db.session() as s:
         services.STATE.refresh(s)
     first = services.stockout_risks(limit=500)
@@ -335,7 +336,7 @@ def test_every_table_grants_the_runtime_role_exactly_the_intended_privileges(cli
     from sqlalchemy import text
 
     from pharmacortex.api import db
-    special = {"audit_log": {"SELECT", "INSERT"}, "alembic_version": {"SELECT"}}
+    special = {"audit_log": {"SELECT", "INSERT"}, "task_events": {"SELECT", "INSERT"}, "discrepancy_resolutions": {"SELECT", "INSERT"}, "handoffs": {"SELECT", "INSERT", "DELETE"}, "alembic_version": {"SELECT"}}
     with db.session() as s:
         tables = s.execute(text("select tablename from pg_tables where schemaname = 'public'")).scalars().all()
         for t in tables:
@@ -369,3 +370,120 @@ def test_a_failed_provisioning_never_echoes_a_password(monkeypatch):
     with pytest.raises(SystemExit) as e:
         db_roles.provision("127.0.0.1", 1, "admin", "somedb", "hunter2-secret", "other-secret", {})
     assert "hunter2" not in str(e.value) and "password" not in str(e.value) and "boom" in str(e.value)
+
+
+def test_pending_recommendations_carry_the_current_stockout_estimate_and_decided_ones_do_not(client, tokens):
+    client.post("/recommendations/generate", headers=tokens["ana"])
+    items = client.get("/recommendations", headers=tokens["vera"]).json()["items"]
+    pending = [r for r in items if r["status"] == "pending"]
+    assert pending and all(0.0 <= r["current_stockout_p_7d"] <= 1.0 for r in pending)
+    first = pending[0]
+    client.post(f"/recommendations/{first['id']}/review", headers=tokens["ana"], json={"decision": "rejected", "note": "checking the column"})
+    after = {r["id"]: r for r in client.get("/recommendations", headers=tokens["vera"]).json()["items"]}
+    assert after[first["id"]]["current_stockout_p_7d"] is None
+
+
+def test_no_estimate_is_shown_when_the_evidence_does_not_support_one(monkeypatch):
+    from pharmacortex.api import services
+
+    class Snap:
+        as_of = None
+
+    class State:
+        snap = Snap()
+
+        def stockout_prob(self, loc, med):
+            return {"p_stockout": 0.42}
+
+    monkeypatch.setattr(services, "STATE", State())
+    for state, demand, shown, evidence in (("ready", "ok", 0.42, "ready"), ("ready_with_warnings", "ok", 0.42, "ready_with_warnings"), ("not_ready", "ok", None, "not_ready"),
+                                           ("ready_with_warnings", "warning", None, "incomplete_demand")):      # little or patchy recent demand: the estimate would rest on older records
+        monkeypatch.setattr(services, "assess", lambda *a, state=state, demand=demand: {"state": state, "checks": [{"check": "demand_history", "status": demand}]})
+        assert services.current_stockout_estimate("LOC-A", "MED-001") == {"p": shown, "evidence": evidence}
+
+    monkeypatch.setattr(services, "assess", lambda *a: {"state": "ready", "checks": [{"check": "demand_history", "status": "ok"}]})
+    State.stockout_prob = lambda self, loc, med: {"p_stockout": 0.0, "n_sims": 0}     # no recent demand: nothing was simulated, so 0 is not an estimate
+    assert services.current_stockout_estimate("LOC-A", "MED-001") == {"p": None, "evidence": "no_recent_demand"}
+
+    def broken(*a):
+        raise ValueError("no usable demand")
+
+    monkeypatch.setattr(services, "assess", broken)
+    assert services.current_stockout_estimate("LOC-A", "MED-001") == {"p": None, "evidence": "unavailable"}
+
+
+def test_an_estimate_is_withheld_when_the_loaded_snapshot_is_behind_the_database(client, tokens, monkeypatch):
+    import datetime as dt
+
+    from pharmacortex.api import db, repo
+    from pharmacortex.api import models as m
+    with db.session() as s:     # a pending row of its own, so the test does not depend on what earlier tests reviewed
+        s.add(m.Recommendation(as_of=dt.date(2025, 1, 1), location_id="LOC-A", med_id="MED-001", advised_qty=1, rationale={}, status="pending"))
+        s.commit()
+    client.get("/recommendations", headers=tokens["vera"])      # make sure a snapshot is loaded
+    monkeypatch.setattr(repo, "data_signature", lambda session: ("reloaded with the same last date",))
+    pending = [r for r in client.get("/recommendations", headers=tokens["vera"]).json()["items"] if r["status"] == "pending"]
+    assert pending and all(r["current_stockout_p_7d"] is None and r["current_stockout_evidence"] == "stale_snapshot" for r in pending)
+
+
+def test_the_estimate_gate_works_on_real_assessments_of_complete_and_gappy_data(monkeypatch):
+    import pandas as pd
+
+    from pharmacortex.api import services
+    from pharmacortex.risk import Snapshot
+    from pharmacortex.risk_prob import stockout_probability
+    from pharmacortex.synth import generate
+
+    ds = generate(seed=5, n_meds=3, days=200, slow_movers=0)
+    as_of = ds.inventory.date.max()
+
+    def estimate(dataset):
+        snap = Snapshot(dataset, as_of)
+
+        class State:
+            pass
+
+        State.snap = snap
+        State.stockout_prob = staticmethod(lambda loc, med: stockout_probability(snap, loc, med))
+        monkeypatch.setattr(services, "STATE", State)
+        return services.current_stockout_estimate("LOC-A", "MED-001")
+
+    full = estimate(ds)
+    assert full["p"] is not None and full["evidence"] in ("ready", "ready_with_warnings")
+    gap = ds.demand[~((ds.demand.location_id == "LOC-A") & (ds.demand.med_id == "MED-001") & (ds.demand.date > as_of - pd.Timedelta(days=20)))]
+    assert estimate(type(ds)(**{**vars(ds), "demand": gap}))["p"] is None
+
+
+def test_the_data_signature_changes_when_the_data_changes_without_a_new_date(client):
+    from sqlalchemy import select
+
+    from pharmacortex.api import db, repo
+    from pharmacortex.api import models as m
+    with db.session() as s:
+        before = repo.data_signature(s)
+        row = s.scalars(select(m.DemandDaily).limit(1)).one()
+        row.demanded += 1
+        s.flush()
+        assert repo.data_signature(s) != before
+        s.rollback()
+
+
+def test_the_overview_record_figures_are_those_of_the_guided_lookups(client, tokens):
+    h = tokens["vera"]
+    records = client.get("/overview", headers=h).json()["records"]
+    assert records["dates"]["inventory"] and records["dates"]["latest_demand"] and records["window_days"] == {"waste": 30, "supplier": 90}
+    for row in records["locations"]:
+        ask = lambda category, extra="": client.get(f"/assistant/query?category={category}&location_id={row['location_id']}{extra}", headers=h).json()  # noqa: E731, B023
+        assert row["with_record_gaps"] == ask("completeness")["completeness"]["unassessed"]
+        waste = ask("waste", "&days=30")["tables"][0]["rows"]
+        assert row["waste_units"] == sum(r["units"] for r in waste) and row["waste_cost"] == round(sum(r["cost"] for r in waste), 2)
+        assert 0 <= row["stock_without_lot_record"] <= records["medications"]
+    assert records["suppliers"] == client.get("/assistant/query?category=supplier&days=90", headers=h).json()["tables"][0]["rows"]
+
+
+def test_the_overview_record_figures_are_computed_once_per_loaded_snapshot(client, tokens, monkeypatch):
+    from pharmacortex.api import services
+    h = tokens["vera"]
+    first = client.get("/overview", headers=h).json()["records"]
+    monkeypatch.setattr(services, "_record_attention", lambda snap: pytest.fail("computed again for the same snapshot"))
+    assert client.get("/overview", headers=h).json()["records"] == first

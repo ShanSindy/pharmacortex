@@ -75,6 +75,13 @@ def tokens(client):
 
 
 @pytest.fixture(autouse=True)
+def _wide_source_inflight_cap(monkeypatch):
+    """The test client is one source, and concurrency tests start many logins from it; the per-source in-flight cap is tested explicitly where it matters."""
+    from pharmacortex.api import security
+    monkeypatch.setattr(security, "SOURCE_INFLIGHT_MAX", 64)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_login_throttle(request):
     """Every test starts with an empty per-source failure table: the test client is one source, so counters from earlier tests would otherwise block it."""
     if "client" in request.fixturenames:

@@ -6,6 +6,7 @@ import { useApi } from "../useApi";
 import type { ModelVersion } from "../types";
 import { PageHeader } from "../components/Page";
 import { DataTable } from "../components/DataTable";
+import { MonitoringPanel } from "../components/MonitoringPanel";
 import { Badge, Empty, ErrorBanner, Icon, Loading } from "../components/States";
 
 interface Metrics { precision: number; recall: number; F1?: number; F2?: number }
@@ -214,6 +215,7 @@ export default function ModelsPage() {
     <div className="page">
       <PageHeader title="Models and evaluation">Registry of forecasting configurations and the measured evidence behind them, read from the committed evaluation results.</PageHeader>
       <Registry />
+      <MonitoringPanel />
       <Evaluation />
     </div>
   );

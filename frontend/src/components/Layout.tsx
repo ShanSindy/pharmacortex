@@ -4,6 +4,9 @@ import { useSession } from "../session";
 import { navFor } from "../nav";
 import { applyTheme, initialTheme, type Theme } from "../theme";
 import { Icon } from "./States";
+import { TaskAccess } from "./TaskAccess";
+import { ACCESS_READ, useApi, type AccessRead } from "../useApi";
+import type { Access } from "../useMembership";
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, signOut } = useSession();
@@ -11,6 +14,13 @@ export function Layout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const loc = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  const { reload: readAgain } = useApi<Access>(user ? "/tasks/access" : null);
+  const [latest, setLatest] = useState<AccessRead | null>(null);      // the answer to the newest question, including one a page asked
+  useEffect(() => {
+    const read = (e: Event) => { const d = (e as CustomEvent<AccessRead>).detail; setLatest((was) => (was && was.order > d.order ? was : d)); };
+    window.addEventListener(ACCESS_READ, read);
+    return () => window.removeEventListener(ACCESS_READ, read);
+  }, []);
   useEffect(() => applyTheme(theme), [theme]);
   // Move focus to the page on navigation so keyboard and screen-reader users land on the new content.
   // Not on first mount, so the skip link stays the first Tab stop after sign-in.
@@ -19,8 +29,9 @@ export function Layout({ children }: { children: ReactNode }) {
     if (prevPath.current === loc.pathname) return;
     prevPath.current = loc.pathname;
     setMenuOpen(false);
-    mainRef.current?.focus();
-  }, [loc.pathname]);
+    if (!mainRef.current?.contains(document.activeElement)) mainRef.current?.focus();      // a page that already focused its own content keeps it
+    readAgain();      // a grant given or withdrawn since shows from the next page on
+  }, [loc.pathname, readAgain]);
   if (!user) return null;
   const next: Theme = theme === "dark" ? "light" : "dark";
   return (
@@ -34,10 +45,11 @@ export function Layout({ children }: { children: ReactNode }) {
         <button type="button" className="btn btn-ghost" onClick={() => setTheme(next)} aria-label={`Switch to ${next} theme`}>
           <Icon name={next === "dark" ? "moon" : "sun"} />
         </button>
-        <span className="who"><span className="who-name">{user.username}</span> <span className="role">{user.role}</span></span>
+        <span className="who"><span className="who-name">{user.username}</span> <span className="role">{user.role} account</span></span>
         <button type="button" className="btn btn-small" onClick={() => signOut()}>Sign out</button>
       </header>
       <nav id="side-nav" className={menuOpen ? "sidenav open" : "sidenav"} aria-label="Main">
+        {latest?.access != null && <TaskAccess access={latest.access as Access} />}
         <ul>
           {navFor(user.role).map((n) => (
             <li key={n.path}><NavLink to={n.path} end={n.path === "/"} className={({ isActive }) => (isActive ? "navlink active" : "navlink")}>{n.label}</NavLink></li>

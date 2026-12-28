@@ -12,17 +12,37 @@ import jwt
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
 
-from .. import assistant, lifecycle
+from .. import assistant, insights, lifecycle
 from ..assistant_metrics import METRICS
-from . import audit, db, evaluation, repo, security, services, settings, throttle
+from ..reco_readiness import read_snapshot
+from . import (
+    access,
+    audit,
+    db,
+    evaluation,
+    follow_ups,
+    handoffs,
+    repo,
+    resolutions,
+    security,
+    services,
+    settings,
+    task_questions,
+    tasks,
+    throttle,
+    work_summary,
+)
 from . import models as m
+from .routing import ReleasingRoute
 
 LOCKOUT_AFTER = 5
 LOCKOUT_MINUTES = 15
 SessionDep = Annotated[Session, Depends(db.get_session)]
+log = logging.getLogger("pharmacortex.api")
 
 
 class Principal(BaseModel):
@@ -34,6 +54,7 @@ def create_app() -> FastAPI:
     throttle.config()      # a bad throttle setting stops startup instead of failing every login later
     app = FastAPI(title="PharmaCortex API", version="0.1.0", docs_url="/docs", redoc_url=None,
                   description="Synthetic-data pharmacy operations intelligence. Advisory only; not clinical software.")
+    app.router.route_class = ReleasingRoute      # before any route is added
 
     @app.middleware("http")
     async def headers(request: Request, call_next: Callable) -> Any:
@@ -46,10 +67,19 @@ def create_app() -> FastAPI:
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
         return JSONResponse({"error": {"code": exc.status_code, "message": exc.detail}}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
+    # Both handlers are plain functions on purpose: they then run in a worker thread. A blocking database write on the event loop stalls every request.
+    @app.exception_handler(PoolTimeout)
+    def busy(request: Request, exc: PoolTimeout) -> JSONResponse:
+        log.warning("no database connection was free (%s) path=%s", db.engine().pool.status(), request.url.path)      # counts and the path: no parameters, body, user or token
+        return JSONResponse({"error": {"code": 503, "message": "the service is busy; try again"}}, status_code=503, headers={"Retry-After": "2"})
+
     @app.exception_handler(Exception)
-    async def unhandled(request: Request, exc: Exception) -> JSONResponse:
+    def unhandled(request: Request, exc: Exception) -> JSONResponse:
         rid = uuid.uuid4().hex[:12]
-        audit.record(None, "unhandled_error", outcome="error", request_id=rid, path=request.url.path, type=type(exc).__name__)
+        try:
+            audit.record(None, "unhandled_error", outcome="error", request_id=rid, path=request.url.path, type=type(exc).__name__)
+        except Exception as failed:    # noqa: BLE001  (the database may be what failed; the caller still gets the answer and the log gets the id)
+            log.error("unhandled error %s (%s) could not be recorded: %s", rid, type(exc).__name__, type(failed).__name__)
         return JSONResponse({"error": {"code": 500, "message": "internal error", "request_id": rid}}, status_code=500)
 
     def current(request: Request) -> Principal:
@@ -67,17 +97,19 @@ def create_app() -> FastAPI:
             user = session.scalar(select(m.User).where(m.User.username == p.username))
             if user is None or not user.is_active:                 # role comes from the DB, not from the token
                 raise HTTPException(401, "account unavailable")
-            if security.RANK.get(user.role, 0) < security.RANK[role]:
-                audit.record(user.username, "forbidden", outcome="denied", required=role)
+            who = Principal(username=user.username, role=user.role)
+            session.commit()          # ends the read: the pooled connection goes back before the endpoint does anything slow
+            if security.RANK.get(who.role, 0) < security.RANK[role]:
+                audit.record(who.username, "forbidden", outcome="denied", required=role)
                 raise HTTPException(403, "insufficient role")
-            return Principal(username=user.username, role=user.role)
+            return who
         return dep
 
     viewer, analyst, admin = require("viewer"), require("analyst"), require("admin")
 
     def ensure_loaded(session: Session) -> None:
         if not services.STATE.ready():
-            services.STATE.refresh(session)
+            services.STATE.load_if_empty(session)
         if not services.STATE.ready():
             raise HTTPException(503, "no data loaded; run the seed command")
 
@@ -108,36 +140,63 @@ def create_app() -> FastAPI:
                     audit.record(None, "login", outcome="denied", reason="source_blocked", source=source)
             except Exception:    # noqa: BLE001
                 logging.getLogger("pharmacortex.auth").exception("could not record a login failure for source throttling")
-        # Row lock: attempts on one account are counted one at a time, so parallel guesses cannot hide behind lost counter updates.
-        user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())
-        now = dt.datetime.now(dt.UTC)
-        if user is None:
-            security.verify_password(body.password, security.DUMMY_HASH)
-            session.rollback()      # release the pooled connection and the row lock before the independent audit write
-            audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        # One password verification whatever the account's state (locked, inactive, wrong or right password), so the response and the work done
-        # do not reveal which of them applies. A locked account answers exactly like a wrong password: the same status and body as an unknown user.
-        password_ok = security.verify_password(body.password, user.password_hash)
-        if user.locked_until and user.locked_until > now:
-            session.rollback()      # release the pooled connection and the row lock before the independent audit write
-            audit.record(user.username, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        if not user.is_active or not password_ok:
-            user.failed_logins += 1
-            if user.failed_logins >= LOCKOUT_AFTER:
-                user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+        settings.jwt_secret()           # fail before any state changes if tokens cannot be signed
+        # Read, verify, lock, revalidate. The expensive Argon2 verification runs with NO database connection and NO row lock held; only the short
+        # decision step takes the account's row lock, and it re-reads the account under that lock, so a verification result never outlives a change
+        # to the credentials, the account's state or its lockout counter. If the stored hash changed while verifying, the result is discarded and
+        # the attempt is verified once more against the new hash.
+        for _ in range(2):
+            snap = session.execute(select(m.User.password_hash).where(m.User.username == body.username)).first()
+            session.rollback()          # end the read transaction: the pooled connection goes back before the slow work starts
+            try:    # one verification whatever the account's state (unknown, locked, inactive, wrong or right password), so work and answer reveal none of them
+                password_ok, upgrade = security.verify_bounded(body.password, snap[0] if snap else security.DUMMY_HASH, source)
+            except security.VerifierBusy:
+                raise HTTPException(503, "authentication is busy; try again", headers={"Retry-After": "5"}) from None
+            user = session.scalar(select(m.User).where(m.User.username == body.username).with_for_update())     # short critical section starts here
+            now = dt.datetime.now(dt.UTC)
+            if (user.password_hash if user else None) != (snap[0] if snap else None):
+                session.rollback()      # stale: the account appeared, vanished or changed credentials since the snapshot
+                continue
+            if user is None:
+                session.rollback()      # release the pooled connection and the row lock before the independent audit write
+                audit.record(body.username[:64], "login", outcome="failed", reason="unknown_user")
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            if user.locked_until and user.locked_until > now:       # the lockout is judged on the row as locked, not as first read
+                uname = user.username       # read before the rollback expires the object (a later read would check out a second connection)
+                session.rollback()
+                audit.record(uname, "login", outcome="denied", reason="locked")     # the audit log keeps the distinct reason
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            if not user.is_active or not password_ok:
+                user.failed_logins += 1         # counted on the locked row: parallel guesses cannot hide behind lost counter updates
+                if user.failed_logins >= LOCKOUT_AFTER:
+                    user.locked_until = now + dt.timedelta(minutes=LOCKOUT_MINUTES); user.failed_logins = 0
+                uname = user.username
+                session.commit()
+                audit.record(uname, "login", outcome="failed", reason="bad_password")
+                failed()
+                raise HTTPException(401, "invalid credentials")
+            user.failed_logins = 0; user.locked_until = None
+            audit.add(session, user.username, "login")
+            username, role, uid, old_hash = user.username, user.role, user.id, user.password_hash
             session.commit()
-            audit.record(user.username, "login", outcome="failed", reason="bad_password")
-            failed()
-            raise HTTPException(401, "invalid credentials")
-        user.failed_logins = 0; user.locked_until = None
-        audit.add(session, user.username, "login")
-        token = security.create_token(user.username, user.role)   # issued only if the reset and its audit row commit
-        session.commit()
-        return {"access_token": token, "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": user.role}
+            if upgrade:     # after the decision and the commit, so a rehash is never part of what a wrong or locked attempt costs; best effort
+                try:
+                    new_hash = security.upgraded_hash(body.password)
+                    session.execute(update(m.User).where(m.User.id == uid, m.User.password_hash == old_hash).values(password_hash=new_hash))     # compare-and-set
+                    session.commit()
+                except Exception as exc:    # noqa: BLE001  (busy slot, database error: the login already succeeded; the upgrade is retried on the next login)
+                    try:
+                        session.rollback()
+                    except Exception:    # noqa: BLE001  (a dead connection must not turn a committed, audited success into an error)
+                        pass
+                    # the exception text is not logged: a database error can carry the statement parameters, which here are password hashes
+                    logging.getLogger("pharmacortex.auth").warning("password hash upgrade skipped (%s)", type(exc).__name__)
+            return {"access_token": security.create_token(username, role), "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_MINUTES * 60, "role": role}    # signed only after the commit
+        audit.record(body.username[:64], "login", outcome="failed", reason="credentials_changed")
+        failed()
+        raise HTTPException(401, "invalid credentials")
 
     @app.get("/auth/me")
     def me(p: Annotated[Principal, Depends(viewer)]) -> Principal:
@@ -171,6 +230,11 @@ def create_app() -> FastAPI:
     @app.get("/evaluation/summary")
     def evaluation_summary(p: Annotated[Principal, Depends(viewer)]) -> dict:
         return evaluation.summary()
+
+    @app.get("/monitoring/forecast")
+    def forecast_monitoring(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
+        ensure_loaded(session)
+        return services.forecast_monitoring(session)
 
     @app.get("/suppliers")
     def suppliers(p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
@@ -221,6 +285,10 @@ def create_app() -> FastAPI:
             raise HTTPException(404, "series not found")
         return {"location_id": location, "med_id": med, "unit": "units per day", "items": [{"date": str(r.date), "demanded": r.demanded, "dispensed": r.dispensed} for r in rows]}
 
+    def check_location(location: str | None) -> None:
+        if location and not services.known_location(location):
+            raise HTTPException(404, "location not found")       # an empty list would read as "nothing at risk there"
+
     # ---- analytics -----------------------------------------------------------------------------
     @app.get("/forecast/{location}/{med}")
     def forecast(location: str, med: str, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
@@ -231,37 +299,64 @@ def create_app() -> FastAPI:
             raise HTTPException(404, "series not found") from None
 
     @app.get("/risks/stockout")
-    def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
+    def risks_stockout(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None, min_p: Annotated[float, Query(ge=0, le=1)] = 0.0, limit: Annotated[int, Query(ge=1, le=1000)] = 50) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit)}
+        check_location(location)
+        return {"as_of": str(services.STATE.snap.as_of.date()), "threshold": services.P_THRESHOLD, "items": services.stockout_risks(location, min_p, limit),
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("stockout", location), "series": services.series_count(location),
+                "ranked": services.ranked_count("stockout", location)}
 
     @app.get("/risks/expiry")
     def risks_expiry(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location)}
+        check_location(location)
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.expiry_risks(location),
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("expiry", location), "series": services.series_count(location)}
 
     @app.get("/anomalies")
     def anomalies(p: Annotated[Principal, Depends(viewer)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
-        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location)}
+        check_location(location)
+        return {"as_of": str(services.STATE.snap.as_of.date()), "items": services.anomalies(location),
+                "unavailable": services.unavailable_series(location), "unassessed": services.unassessed("anomaly", location), "series": services.series_count(location)}
 
     # ---- recommendations (advisory, human review) --------------------------------------------
     @app.get("/recommendations")
     def recommendations(p: Annotated[Principal, Depends(viewer)], session: SessionDep, status: str | None = None) -> dict:
+        if not services.STATE.ready():
+            services.STATE.load_if_empty(session)        # the list itself needs no snapshot, so an empty database is not an error here
         stmt = select(m.Recommendation).order_by(m.Recommendation.id.desc()).limit(200)
         if status:
             stmt = stmt.where(m.Recommendation.status == status)
         rows = session.scalars(stmt).all()
-        return {"advisory_only": True, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
-                                                   "reviewed_by": r.reviewed_by, "review_note": r.review_note, "rationale": r.rationale} for r in rows]}
+        reviewed_at = services.review_times(session, [r for r in rows if r.status != "pending"])
+        # Today's estimate is not part of the stored recommendation; it is given only for items still awaiting a decision.
+        series = {(r.location_id, r.med_id) for r in rows if r.status == "pending"}
+        data_date = services.STATE.snap.as_of.date() if services.STATE.ready() else None
+        if not series:
+            est = {}                                              # nothing pending: skip the data check
+        elif data_date is None:
+            est = {k: {"p": None, "evidence": "unavailable"} for k in series}
+        elif repo.data_signature(session) != services.STATE.signature:       # the data changed after this process read it
+            est = {k: {"p": None, "evidence": "stale_snapshot"} for k in series}
+        else:
+            session.commit()                                      # everything needed is read: compute without a connection
+            est = {k: services.current_stockout_estimate(*k) for k in series}
+        none = {"p": None, "evidence": None}
+        return {"advisory_only": True, "estimate_data_date": str(data_date) if data_date else None, "items": [{"id": r.id, "as_of": str(r.as_of), "location_id": r.location_id, "med_id": r.med_id, "advised_qty": r.advised_qty, "status": r.status,
+                                                   "reviewed_by": r.reviewed_by, "review_note": r.review_note, "created_at": r.created_at.isoformat() if r.created_at else None, "reviewed_at": reviewed_at.get(r.id), "rationale": r.rationale,
+                                                   "readiness": read_snapshot(r.rationale),
+                                                   "current_stockout_p_7d": (e := est.get((r.location_id, r.med_id), none) if r.status == "pending" else none)["p"],
+                                                   "current_stockout_evidence": e["evidence"]} for r in rows]}
 
     @app.post("/recommendations/generate")
     def generate(p: Annotated[Principal, Depends(analyst)], session: SessionDep, location: str | None = None) -> dict:
         ensure_loaded(session)
         created = services.make_recommendations(session, location)
-        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created))
+        skipped = len(services.unavailable_series(location))
+        audit.add(session, p.username, "recommendations.generate", entity="recommendation", created=len(created), skipped=skipped)
         session.commit()
-        return {"created": len(created)}
+        return {"created": len(created), "skipped": skipped}
 
     class Review(BaseModel):
         decision: Annotated[str, Field(pattern="^(accepted|rejected)$")]
@@ -362,17 +457,64 @@ def create_app() -> FastAPI:
         checks["no_regression_vs_active"] = True if active is None else mt.get("test_WAPE", 9) <= (active.metrics or {}).get("test_WAPE", 9) * 1.02
         return {"passed": all(checks.values()), "checks": checks}
 
+    work_summary.register_routes(app, viewer)
+    follow_ups.register_routes(app, viewer)      # before /tasks/{task_id}
+    tasks.register_routes(app, viewer)
+    resolutions.register_routes(app, viewer)
+    access.register_routes(app, admin)
+    handoffs.register_routes(app, viewer)
+
     # ---- assistant -----------------------------------------------------------------------------
     class Ask(BaseModel):
         question: Annotated[str, Field(min_length=3, max_length=500)]
         location: Annotated[str | None, Field(pattern=r"^LOC-[A-C]$")] = None
 
+    @app.get("/assistant/categories")
+    def assistant_categories(p: Annotated[Principal, Depends(viewer)]) -> dict:
+        return {"items": [{"category": k, **v} for k, v in insights.CATEGORIES.items()]}
+
+    @app.get("/assistant/query")
+    def assistant_query(p: Annotated[Principal, Depends(viewer)], session: SessionDep, category: str,
+                        location_id: Annotated[str | None, Query(pattern=r"^LOC-[A-Z]$")] = None, med_id: Annotated[str | None, Query(pattern=r"^MED-\d{3}$")] = None,
+                        supplier_id: Annotated[str | None, Query(pattern=r"^SUP-\d{1,2}$")] = None, days: Annotated[int, Query(ge=7, le=180)] = 90,
+                        cover_days: Annotated[int | None, Query(ge=1, le=365)] = None) -> dict:
+        """Guided read-only query: the category and filters choose the records; the application writes the answer. No model."""
+        ensure_loaded(session)
+        rows = services.recommendation_rows(session, location_id) if category in ("recommendations", "review_history") else None
+        open_tasks = None
+        if category == "tasks" and location_id and session.get(m.Location, location_id) is not None:      # an unknown one is refused by the query itself
+            open_tasks = tasks.lookup_rows(session, session.scalars(select(m.User).where(m.User.username == p.username)).one(), location_id, insights.ROW_LIMIT, med_id)
+        session.commit()          # the records are read: compute without a connection (a forecast reads again when it needs to)
+        try:
+            return insights.query(services.STATE.snap, category, location_id=location_id, med_id=med_id, supplier_id=supplier_id, days=days, cover_days=cover_days, threshold=services.P_THRESHOLD,
+                                  forecast=lambda loc, med: services.forecast(session, loc, med), recommendations=rows, tasks=open_tasks)
+        except insights.QueryError as e:
+            raise HTTPException(422, str(e)) from None
+
     @app.post("/assistant/ask")
     def assistant_ask(body: Ask, p: Annotated[Principal, Depends(viewer)], session: SessionDep) -> dict:
         ensure_loaded(session)
-        out = assistant.ask(body.question, services.STATE.snap, location=body.location)
+        work = task_questions.parse(body.question)
+        if work is not None:        # recorded work: deterministic, under the same membership as the Tasks page, never a model
+            kind, named = work
+            if named and body.location and named != body.location:
+                found: dict[str, Any] = {"status": "needs_clarification", "answer": f"The question names {named} and the location chosen is {body.location}. Which one is meant?", "sources": []}
+            else:
+                user = session.scalars(select(m.User).where(m.User.username == p.username)).one()
+                found = task_questions.answer(session, user, kind, named or body.location)
+            session.rollback()
+            audit.record(p.username, "assistant.ask", entity="assistant", outcome="fallback", ai=False, verified=False, repaired=False, reason="recorded work",
+                         tools=["recorded_work"], question=body.question[:200], location=body.location, status=found["status"])
+            return {"question": body.question, "as_of": str(services.STATE.snap.as_of.date()), "ai_generated": False, "verified": False, "claims": [], "tool_calls": ["recorded_work"],
+                    "fallback_reason": "answered from recorded work; no model", **found,
+                    "disclaimer": "Recorded operational work on synthetic data. Not clinical advice."}
+        out = assistant.ask(body.question, services.STATE.snap, location=body.location, readiness=lambda: services.readiness_evidence(session),
+                            llm_enabled=settings.assistant_llm_enabled(), structured=True,
+                            forecast=lambda loc, med: services.forecast(session, loc, med))
+        session.rollback()        # nothing was written here, and the record below takes its own connection
         audit.record(p.username, "assistant.ask", entity="assistant", outcome="ok" if out["ai_generated"] else "fallback", ai=out["ai_generated"], verified=out["verified"], repaired=out.get("repaired", False),
-                     reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200])
+                     reason=out["fallback_reason"], tools=out.get("tool_calls", []), question=body.question[:200],
+                     location=body.location, status=out.get("status"))
         return {**out, "disclaimer": "Operational decision support on synthetic data. Not clinical advice. AI text is checked against deterministic results; figures come from the cited sources."}
 
     @app.get("/assistant/metrics")

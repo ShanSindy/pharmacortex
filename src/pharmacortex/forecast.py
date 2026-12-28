@@ -16,7 +16,13 @@ H = 7
 
 def wide_demand(demand: pd.DataFrame) -> pd.DataFrame:
     """Rows = date, columns = (location_id, med_id); units demanded per day."""
-    return demand.pivot_table(index="date", columns=["location_id", "med_id"], values="demanded", aggfunc="sum").sort_index()
+    W = demand.pivot_table(index="date", columns=["location_id", "med_id"], values="demanded", aggfunc="sum").sort_index()
+    if len(W) > 1:
+        # A date with no record for any series is unknown demand, not a missing row: put it on the calendar as NaN so rolling windows, weekday factors and the
+        # 364-day seasonal lag count days, not rows. (A date missing for only some series was already NaN.) Complete data is unchanged.
+        W = W.reindex(pd.date_range(W.index.min(), W.index.max(), freq="D"))
+        W.index.name = "date"
+    return W
 
 
 def _features(W: pd.DataFrame, origins: pd.DatetimeIndex) -> pd.DataFrame:
