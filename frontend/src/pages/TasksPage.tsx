@@ -212,13 +212,6 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
       <SourceRecord t={t} />
       {t.kind === "inventory_discrepancy" && <Resolutions task={t} resolutions={t.resolutions ?? []} stockNow={t.stock_record ?? null} mayResolve={!!t.may_resolve} stale={loading}
         onChanged={() => { reload(); onChanged(); }} onRefused={onRefused} />}
-      <h3>History</h3>
-      <ol>
-        {t.history.map((e, i) => (
-          <li key={i}>{when(e.at)}: {e.by} {DID[e.action] ?? e.action}{e.from_state && e.from_state !== e.to_state ? ` (${STATES[e.from_state]} to ${STATES[e.to_state]})` : ""}
-            {e.action === "assign" && ` to ${e.owner}`}{e.changes && ` (${e.action === "resolve" ? OUTCOMES[e.changes] ?? e.changes : e.changes})`}{e.note && `: ${e.note}`}</li>
-        ))}
-      </ol>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       <label htmlFor="task-note">Note (required to comment, escalate, cancel or reopen)</label>
       <textarea id="task-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
@@ -242,6 +235,13 @@ function TaskDetail({ id, access, onChanged, onClose, onRefused }: { id: number;
           <button type="button" className="btn" disabled={busy || loading || !owner} onClick={() => act("assign", { owner })}>Assign</button>
         </div>
       )}
+      <h3>History</h3>
+      <ol>
+        {t.history.map((e, i) => (
+          <li key={i}>{when(e.at)}: {e.by} {DID[e.action] ?? e.action}{e.from_state && e.from_state !== e.to_state ? ` (${STATES[e.from_state]} to ${STATES[e.to_state]})` : ""}
+            {e.action === "assign" && ` to ${e.owner}`}{e.changes && ` (${e.action === "resolve" ? OUTCOMES[e.changes] ?? e.changes : e.changes})`}{e.note && `: ${e.note}`}</li>
+        ))}
+      </ol>
     </section>
   );
 }

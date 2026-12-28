@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ApiError } from "../api";
 import { useSession } from "../session";
 import { canAct } from "../nav";
@@ -111,11 +111,29 @@ function Registry() {
   );
 }
 
-function Evaluation() {
+// The limitations open the page, ahead of `children`: the figures below them are only meaningful with them.
+// `children` stays in the same place in the tree in every state, so those panels are never rebuilt (and re-read) when the figures arrive.
+function Evaluation({ children }: { children: ReactNode }) {
   const { data, error, loading, reload } = useApi<Summary>("/evaluation/summary");
-  if (error) return <ErrorBanner message={error} onRetry={reload} />;
-  if (loading && !data) return <Loading />;
-  if (!data) return null;
+  const shown = error ? null : data;
+  return (
+    <>
+      {shown && (
+        <section className="card limits" aria-labelledby="lim-h">
+          <h2 id="lim-h"><Icon name="alert" /> Known limitations</h2>
+          <ul>{shown.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
+          {shown.sources.length > 0 && <p className="muted small">Details: {shown.sources.join(", ")}</p>}
+        </section>
+      )}
+      {children}
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      {!error && !data && loading && <Loading />}
+      {shown && <Figures data={shown} />}
+    </>
+  );
+}
+
+function Figures({ data }: { data: Summary }) {
   const h7 = data.forecast.horizon_7;
   const wape = Object.entries(h7?.test_wape ?? {}).map(([method, v]) => ({ method, v }));
   if (h7?.routed_test_wape !== undefined) wape.push({ method: "class-routed (production)", v: h7.routed_test_wape });
@@ -124,11 +142,6 @@ function Evaluation() {
   const so = data.stockout, ai = data.assistant;
   return (
     <>
-      <section className="card limits" aria-labelledby="lim-h">
-        <h2 id="lim-h"><Icon name="alert" /> Known limitations</h2>
-        <ul>{data.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
-        {data.sources.length > 0 && <p className="muted small">Details: {data.sources.join(", ")}</p>}
-      </section>
       {h7 && (
         <section className="card" aria-labelledby="fc-h">
           <h2 id="fc-h">Forecast accuracy, 7-day horizon (test window)</h2>
@@ -214,9 +227,10 @@ export default function ModelsPage() {
   return (
     <div className="page">
       <PageHeader title="Models and evaluation">Registry of forecasting configurations and the measured evidence behind them, read from the committed evaluation results.</PageHeader>
-      <Registry />
-      <MonitoringPanel />
-      <Evaluation />
+      <Evaluation>
+        <Registry />
+        <MonitoringPanel />
+      </Evaluation>
     </div>
   );
 }

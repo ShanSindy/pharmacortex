@@ -61,6 +61,7 @@ describe("DataTable", () => {
     expect(table).toHaveClass("table-stack");
     expect(table).not.toHaveClass("cols-wide");
     expect(table).not.toHaveClass("cols-mid");
+    expect(table).toHaveClass("cols-few");   // up to five columns stack only when the table is really narrow
   });
 
   it("shows an explicit empty state", () => {
