@@ -50,6 +50,19 @@ describe("DataTable", () => {
     expect(qtyHeader).toHaveAttribute("aria-sort", "descending");
   });
 
+  it("can turn any table into labelled rows: one element per cell, and a class saying how many columns there are", () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({ key: `c${i}`, header: `Column ${i}`, render: () => <>part one<span> part two</span></> }));
+    const { unmount } = render(<DataTable caption="Stock" rows={rows} columns={many} rowKey={(r) => r.id} />);
+    expect(screen.getByRole("table")).toHaveClass("table-stack", "cols-wide");
+    for (const cell of screen.getAllByRole("cell")) expect(cell.children).toHaveLength(1);      // a second element would land under the label
+    unmount();
+    render(<DataTable caption="Stock" rows={rows} columns={[...cols]} rowKey={(r) => r.id} />);
+    const table = screen.getByRole("table");
+    expect(table).toHaveClass("table-stack");
+    expect(table).not.toHaveClass("cols-wide");
+    expect(table).not.toHaveClass("cols-mid");
+  });
+
   it("shows an explicit empty state", () => {
     render(<DataTable caption="Stock" rows={[]} columns={[...cols]} rowKey={(r: { id: string }) => r.id} empty="No items match." />);
     expect(screen.getByText("No items match.")).toBeInTheDocument();

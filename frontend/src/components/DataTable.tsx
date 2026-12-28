@@ -15,11 +15,9 @@ interface Props<T> {
   rowKey: (row: T) => string;
   empty?: string;
   captionHidden?: boolean;
-  /** On a narrow screen show each row as a labelled list instead of scrolling sideways. Each cell must render a single element or text. */
-  stack?: boolean;
 }
 
-export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.", captionHidden, stack }: Props<T>) {
+export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.", captionHidden }: Props<T>) {
   const [sort, setSort] = useState<{ key: string; dir: "ascending" | "descending" } | null>(null);
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -38,8 +36,8 @@ export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.
   const toggle = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === "ascending" ? "descending" : "ascending" } : { key, dir: "ascending" }));
 
   return (
-    <div className="table-wrap" tabIndex={0} role="group" aria-label={caption}>
-      <table className={stack ? "table table-stack" : "table"} role="table">
+    <div className={rows.length > 50 ? "table-wrap table-long" : "table-wrap"} tabIndex={0} role="group" aria-label={caption}>
+      <table className={`table table-stack${columns.length >= 10 ? " cols-wide" : columns.length >= 7 ? " cols-mid" : ""}`} role="table">
         <caption className={captionHidden ? "visually-hidden" : undefined}>{caption}</caption>
         <thead role="rowgroup">
           <tr role="row">
@@ -60,7 +58,7 @@ export function DataTable<T>({ caption, rows, columns, rowKey, empty = "No rows.
             sorted.map((r) => (
               <tr key={rowKey(r)} role="row">
                 {columns.map((c) => (
-                  <td key={c.key} role="cell" data-label={c.header} className={c.numeric ? "num" : undefined}>{c.render ? c.render(r) : String((r as Record<string, unknown>)[c.key] ?? "—")}</td>
+                  <td key={c.key} role="cell" data-label={c.header} className={c.numeric ? "num" : undefined}><div className="cell">{c.render ? c.render(r) : String((r as Record<string, unknown>)[c.key] ?? "—")}</div></td>
                 ))}
               </tr>
             ))
